@@ -48,6 +48,7 @@ const SW: Record<string, string> = {
   'African stories': 'Hadithi za Kiafrika',
   // Quick pick
   'What fits right now?': 'Nini kinatosha sasa hivi?',
+  "Can't decide? Face-off": 'Huwezi kuamua? Shindanisha',
   'Time you have': 'Muda ulio nao',
   'In the mood for': 'Unajisikia',
   'Light & funny': 'Ya kuchekesha',
