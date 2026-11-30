@@ -1,5 +1,6 @@
 import { recordSourceOutcome, rankSources } from './sportsSources.ts';
 import { mergeEvents, newYorkTime, type FeedLink } from './sportsMerge.ts';
+import { noteSandboxRefusers } from './adShield.ts';
 /**
  * Live sports fixtures.
  *
@@ -261,7 +262,8 @@ export function ppvToEvent(s: PpvStream, category: string, nowSec: number): Feed
     live,
     teams: withColors(US_AT.has(category) ? atTeams(s.name) || ppvTeams(s.name) : ppvTeams(s.name), s.colors),
     embeds: [s.iframe],
-    feeds: [{ url: s.iframe, label: 'PPV', rank: 1 }],
+    // First (owner, 2026-11-29: "use ppv.st for sports"): its HD/SD player, then StreamFree's.
+    feeds: [{ url: s.iframe, label: 'PPV', rank: 0 }],
   };
 }
 
@@ -282,6 +284,8 @@ async function loadPpvFeed(): Promise<Feed | null> {
     }
   }
   shareEmbedHosts([...hosts]);
+  // Its player will not run sandboxed on the website (services/adShield.ts).
+  noteSandboxRefusers([...hosts]);
   return { events };
 }
 
@@ -330,7 +334,7 @@ export function sfToEvent(s: SfStream, nowMs: number): FeedEvent | null {
     teams,
     embeds: [`${base}1080p`, `${base}540p`],
     feeds: [
-      { url: `${base}1080p`, label: '1080p', hd: true, rank: 0 },
+      { url: `${base}1080p`, label: '1080p', hd: true, rank: 1 },
       { url: `${base}540p`, label: '540p backup', rank: 3 },
     ],
   };

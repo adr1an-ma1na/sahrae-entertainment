@@ -62,13 +62,13 @@ eq('never across sports: New York Jets are not Winnipeg Jets', sameMatch(ev('a',
 
 console.log('\nmerged: every feed of the match, best first');
 const m = mergeEvents(
-  [ev('ppv-1', 'Lazio', 'Cagliari', T0, 'football', [{ url: 'https://p.test/1', label: 'PPV', rank: 1 }])],
-  [ev('sf-1', 'Cagliari', 'Lazio', T0, 'football', [{ url: 'https://s.test/1080p', label: 'Full HD', hd: true, rank: 0 }, { url: 'https://s.test/540p', label: 'SD backup', rank: 3 }]),
+  [ev('ppv-1', 'Lazio', 'Cagliari', T0, 'football', [{ url: 'https://p.test/1', label: 'PPV', rank: 0 }])],
+  [ev('sf-1', 'Cagliari', 'Lazio', T0, 'football', [{ url: 'https://s.test/1080p', label: 'Full HD', hd: true, rank: 1 }, { url: 'https://s.test/540p', label: 'SD backup', rank: 3 }]),
    ev('sf-2', 'Genoa', 'Lecce', T0, 'football', [{ url: 'https://s.test/g', label: 'Full HD', rank: 0 }])],
 );
 eq('one match per game, the new game added', m.map((e) => e.id), ['ppv-1', 'sf-2']);
-eq('Full HD first, then PPV, the SD backup last', m[0].embeds, ['https://s.test/1080p', 'https://p.test/1', 'https://s.test/540p']);
-eq('the same address is not offered twice', mergeEvents(m, [ev('x', 'Lazio', 'Cagliari', T0, 'football', [{ url: 'https://p.test/1', label: 'PPV', rank: 1 }])])[0].embeds.length, 3);
+eq('PPV first (owner, 2026-11-29), then Full HD, the SD backup last', m[0].embeds, ['https://p.test/1', 'https://s.test/1080p', 'https://s.test/540p']);
+eq('the same address is not offered twice', mergeEvents(m, [ev('x', 'Lazio', 'Cagliari', T0, 'football', [{ url: 'https://p.test/1', label: 'PPV', rank: 0 }])])[0].embeds.length, 3);
 
 console.log('\nStreamFree and Tim Streams');
 const sf = sfToEvent({ stream_key: 'cagliari-vs-lazio', name: 'Cagliari vs Lazio', category: 'soccer', league: 'Serie A', match_timestamp: T0 / 1000, team1: { name: 'Cagliari', logo: 'https://a.espncdn.com/c.png' }, team2: { name: 'Lazio' } }, T0 + 60_000);
@@ -82,7 +82,7 @@ eq('Tim: 09:00 in New York on 1 Jul 2026 (EDT) is 13:00 UTC', new Date(newYorkTi
 const tim = timToEvent({ url: 'cagliari-v-lazio-1', name: 'Cagliari @ Lazio', genre: 1, time: '2026-11-01T09:00', streams: [{ name: 'DAZN1 Italia', url: 'https://e.test/a' }, { name: 'VIP', url: 'https://e.test/v', vip: true }] }, T0);
 eq('Tim: the channel is the feed name, VIP-only feeds left out', tim.feeds.map((f) => f.label), ['DAZN1 Italia']);
 eq('Tim: live shows are not sport', timToEvent({ url: 'x', name: 'Show', genre: 17, time: '2026-11-01T09:00', streams: [{ name: 'a', url: 'https://e.test/a' }] }, T0), null);
-eq('all three pair up as one match', mergeEvents(mergeEvents([ev('ppv-1', 'Lazio', 'Cagliari', T0, 'football', [{ url: 'https://p.test/1', label: 'PPV', rank: 1 }])], [sf]), [tim]).length, 1);
+eq('all three pair up as one match', mergeEvents(mergeEvents([ev('ppv-1', 'Lazio', 'Cagliari', T0, 'football', [{ url: 'https://p.test/1', label: 'PPV', rank: 0 }])], [sf]), [tim]).length, 1);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exitCode = fail ? 1 : 0;

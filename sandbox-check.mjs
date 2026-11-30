@@ -30,6 +30,7 @@ eq('...and not when the viewer turned it off', playerSandbox(false, 'https://pla
 eq('a look-alike host is not exempt', refusesSandbox('https://embed.st.evil.example/x'), false);
 eq('a sub-domain of an exempt host is', refusesSandbox('https://cdn.vidlink.pro/x'), true);
 eq('junk is not exempt', refusesSandbox('not a url'), false);
+eq('ppv.st refuses it ("Remove sandbox attributes", 2026-11-29), on its player host too', refusesSandbox('https://taifood-blog.asia/embed/nfl/x') && refusesSandbox('https://ppv.st/live/x'), true);
 
 console.log('\nevery film server is accounted for');
 const pool = JSON.parse(fs.readFileSync('src/data/servers.json', 'utf8'));

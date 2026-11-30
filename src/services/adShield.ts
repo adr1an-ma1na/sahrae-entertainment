@@ -93,12 +93,22 @@ const SANDBOX_REFUSERS = [
   'mappletv.uk',
   // 2026-11-14: CinemaOS "Iframe Sandbox Detected"; VidCore is VidFast's kind of player.
   'cinemaos.tech', 'vidcore.io', 'vidcore.net',
+  // 2026-11-29: ppv.st's player (on its rotating host, taifood-blog.asia today) shows
+  // "Remove sandbox attributes on the iframe tag", even with only allow-scripts,
+  // allow-same-origin and allow-presentation. Its hosts are also noted as the feed loads.
+  'ppv.st', 'taifood-blog.asia',
 ];
+
+/** Player hosts found to refuse it as their feed loads (ppv.st moves its player between domains). */
+const learnedRefusers = new Set<string>();
+export function noteSandboxRefusers(hosts: string[]): void {
+  hosts.forEach((h) => { if (h) learnedRefusers.add(h.toLowerCase()); });
+}
 
 export function refusesSandbox(url: string): boolean {
   try {
     const h = new URL(url).hostname.toLowerCase();
-    return SANDBOX_REFUSERS.some((r) => h === r || h.endsWith('.' + r));
+    return learnedRefusers.has(h) || SANDBOX_REFUSERS.some((r) => h === r || h.endsWith('.' + r));
   } catch {
     return false;
   }
