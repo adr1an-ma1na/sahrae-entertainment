@@ -1351,7 +1351,11 @@ html.tv-mode .quiet-focus a:focus { transform: scale(1.05); filter: brightness(1
 @media (prefers-reduced-motion: reduce) { .tab-in { animation: none; } }
 /* A TV: a shorter swing with depth only (a turned page is a lot to redraw); weak phones: the fade. */
 @keyframes tab-in-tv { from { opacity: 0; transform: perspective(1400px) translate3d(0, 0, -160px); } to { opacity: 1; transform: none; } }
-html.tv-mode .tab-in { animation: tab-in-tv 0.38s cubic-bezier(.22, 1, .36, 1) backwards; }
+/* A section kept for when it is returned to (services/keepScreens.ts): built, not drawn, out of the page's length. */
+.tab-kept { position: absolute; top: 0; left: 0; right: 0; height: 0; overflow: hidden; content-visibility: hidden; }
+/* On a TV the new section is simply there: swinging a page several screens long made the TV
+   draw all of it twice, on top of building it (measured 2026-12-04). */
+html.tv-mode .tab-in { animation: none; }
 @keyframes tab-fade { from { opacity: 0; } to { opacity: 1; } }
 html.low-gfx .tab-in { animation: tab-fade 0.14s ease-out backwards; }
 
@@ -1484,6 +1488,28 @@ html.tv-mode [class*="backdrop-blur"] { -webkit-backdrop-filter: none !important
 html.tv-mode .poster-card-ph { font-size: 0.8rem; }
 /* On a TV a picture that has arrived is shown at once, not faded up over half a second. */
 html.tv-mode .poster-card img { transition-duration: 0.12s; }
+/* The remote passes over posters; it does not change them (measured 2026-12-04 with the
+   processor slowed to a TV's: growing, shading and easing each poster as the remote passed
+   was redrawn on every frame of the row moving). The ring and the large preview say where it is. */
+html.tv-mode [data-tv-preview], html.tv-mode [data-tv-preview] * { transition: none !important; }
+html.tv-mode [data-tv-preview] > div { transform: none !important; translate: none !important; scale: none !important; }
+/* Rows away from the screen are laid out but not drawn. Their size is remembered, so the page keeps its length. */
+html.tv-mode .tv-row { content-visibility: auto; contain-intrinsic-size: auto 420px; }
+html.tv-mode .tv-grid > * { content-visibility: auto; contain-intrinsic-size: auto 190px; }
+/* Phones the same: a section builds and comes back sooner when only its first screens are drawn. */
+@media (pointer: coarse) {
+  .tv-row { content-visibility: auto; contain-intrinsic-size: auto 300px; }
+  .tv-grid > * { content-visibility: auto; contain-intrinsic-size: auto 150px; }
+}
+/* A pulsing dot is a moving layer of its own. Live TV has over a hundred "Live" dots, and
+   sorting that many layers took 57 ms of every frame at a TV's speed: the dots stay, still. */
+html.tv-mode main .animate-pulse { animation: none !important; }
+/* The same for placeholders: 88 of them shimmered on Movies, and went on shimmering unseen
+   after the viewer had left it, a fifth to a third of a TV's time with nothing happening. */
+html.tv-mode .skeleton::after, .tab-kept .skeleton::after { animation: none !important; display: none; }
+/* What still moved in a kept section had no picture to move, so it ran on the main thread, 60 times a second. */
+.tab-kept .lux-slide-fill, .tab-kept .kenburns, .tab-kept .animate-pulse, .tab-kept .animate-ping, .tab-kept .animate-spin, .tab-kept .illo-float, .tab-kept .illo-twinkle { animation: none !important; }
+html.tv-mode .lux-card, html.tv-mode .lux-card * { transition: none !important; }
 /* Reserve: a fine gold edge on every poster, and a warm glow under the one in
    hand. Plain shadows, no blur filters; the TV keeps its own ring and no glow. */
 .poster-card > div:first-child { border-color: rgb(var(--acc-rgb) / .16); box-shadow: 0 6px 16px -10px rgba(0,0,0,.7); }

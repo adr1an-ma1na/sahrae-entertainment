@@ -1,47 +1,15 @@
 /**
  * Geometry tests for the TV D-pad picker.
  *
- * Mirrors pickInDirection() from src/tv/spatialNavigation.ts against a layout
+ * Runs the app's own src/tv/spatialPick.ts against a layout
  * shaped like the real app: a sidebar, stacked horizontal poster rails, and a
  * bottom row. These are the moves a remote makes constantly, and the failure
  * they catch — diagonal drift between rails — is what makes D-pad navigation
  * feel unusable.
  */
-function pickInDirection(current, dir, candidates) {
-  const c = current.rect;
-  const horizontal = dir === 'left' || dir === 'right';
-  let bestAligned = null, bestAlignedDist = Infinity, bestAlignedOverlap = -1;
-  let bestLoose = null, bestLooseScore = Infinity, bestLooseReach = Infinity;
-
-  for (const el of candidates) {
-    if (el === current) continue;
-    const r = el.rect;
-    let primary;
-    switch (dir) {
-      case 'right': if (r.left < c.right - 2) continue; primary = r.left - c.right; break;
-      case 'left':  if (r.right > c.left + 2) continue; primary = c.left - r.right; break;
-      case 'down':  if (r.top < c.bottom - 2) continue; primary = r.top - c.bottom; break;
-      default:      if (r.bottom > c.top + 2) continue; primary = c.top - r.bottom; break;
-    }
-    if (primary < 0) primary = 0;
-    const overlap = horizontal
-      ? Math.min(c.bottom, r.bottom) - Math.max(c.top, r.top)
-      : Math.min(c.right, r.right) - Math.max(c.left, r.left);
-    if (overlap > 0) {
-      const nearer = primary < bestAlignedDist - 1;
-      const tied = primary <= bestAlignedDist + 1 && overlap > bestAlignedOverlap;
-      if (nearer || tied) { bestAlignedDist = primary; bestAlignedOverlap = overlap; bestAligned = el; }
-    } else {
-      const cross = horizontal
-        ? Math.abs((r.top + r.bottom) / 2 - (c.top + c.bottom) / 2)
-        : Math.abs((r.left + r.right) / 2 - (c.left + c.right) / 2);
-      const score = primary + cross * 2;
-      if (score < bestLooseScore) { bestLooseScore = score; bestLooseReach = primary + cross; bestLoose = el; }
-    }
-  }
-  if (bestAligned && bestLoose && bestLooseReach < bestAlignedDist) return bestLoose;
-  return bestAligned || bestLoose;
-}
+const { pickInDirection: fullPick, pickGrouped, anyInDirection, takeHeldPress, pickOnPage, HELD_STEP_MS, STALE_PRESS_MS, glideFor, averageFrame } = await import('./src/tv/spatialPick.ts');
+const rectOf = (e) => e.rect;
+const pickInDirection = (current, dir, candidates) => fullPick(current, dir, candidates, rectOf);
 
 const box = (id, left, top, w, h) => ({ id, rect: { left, top, right: left + w, bottom: top + h } });
 
@@ -184,6 +152,114 @@ same('an old size (70%) steps from the standard', stepZoom(70, 1), 110);
   same('a page swing leaves no transform behind (fill: backwards)', /.tab-in { animation: tab-in [^;]*backwards;/.test(css), true);
   same('only the poster in hand is a 3D layer', css.includes('.poster-card.is-tilted > div:first-child { transform:'), true);
   same('weak phones: a plain fade between pages', /html.low-gfx .tab-in { animation: tab-fade/.test(css), true);
+}
+
+
+// The remote opens only the shelves that can change the answer (spatialPick.ts). It must
+// always land exactly where measuring everything would: thousands of random pages of
+// shelves scrolled to random places, a side menu, a grid, and loose buttons.
+{
+  let seed = 7; const rnd = (n) => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
+  let measured = 0, asked = 0, wrong = 0, anyWrong = 0;
+  for (let page = 0; page < 1500; page++) {
+    const groups = [], all = [];
+    const add = (items, box) => { groups.push({ items, box: () => box }); all.push(...items); };
+    const side = Array.from({ length: 12 }, (_, i) => box('s' + i, 10, 60 + i * (50 + rnd(6)) - rnd(200), 280, 44));
+    add(side, { left: 0, right: 318, top: -Infinity, bottom: Infinity });
+    let y = 100 - rnd(3000);
+    for (let r = 0; r < 8; r++) {
+      const h = 120 + rnd(260), w = 120 + rnd(200), x0 = 340 - rnd(2400), gap = 8 + rnd(30);
+      const row = Array.from({ length: 4 + rnd(16) }, (_, i) => box('r' + r + 'c' + i, x0 + i * (w + gap), y + rnd(6), w, h));
+      add(row, { left: -Infinity, right: Infinity, top: y, bottom: y + h + 6 });
+      y += h + 10 + rnd(140);
+    }
+    const gw = 200 + rnd(200), grid = Array.from({ length: 12 }, (_, i) => box('g' + i, 340 + (i % 4) * (gw + 16), y + Math.floor(i / 4) * 170, gw, 150));
+    add(grid, { left: 340, right: 340 + 4 * (gw + 16), top: y, bottom: y + 3 * 170 });
+    const loose = Array.from({ length: 6 }, (_, i) => box('l' + i, 330 + rnd(1500), rnd(2600) - 600, 40 + rnd(200), 30 + rnd(40)));
+    add(loose, null);
+    for (let k = 0; k < 8; k++) {
+      const from = all[rnd(all.length)], dir = ['up', 'down', 'left', 'right'][rnd(4)];
+      let n = 0;
+      const got = pickGrouped(from, dir, groups, (e) => { n++; return e.rect; });
+      if (got !== pickInDirection(from, dir, all)) wrong++;
+      if (anyInDirection(from, dir, groups, rectOf) !== (pickInDirection(from, dir, all) !== null)) anyWrong++;
+      measured += n; asked += all.length;
+    }
+  }
+  same('12,000 presses on random pages: the same control every time', wrong, 0);
+  same('and the same answer to "is there anything that way"', anyWrong, 0);
+  same('measuring less than half of the controls (a real page: far fewer)', measured < asked / 2, true);
+}
+console.log('\nholding an arrow down');
+same('one move at a time', takeHeldPress(1000, 999, 1000 - HELD_STEP_MS + 5), false);
+same('the next when the last has had its time', takeHeldPress(1000, 999, 1000 - HELD_STEP_MS), true);
+same('a press that waited too long is dropped, never played late', takeHeldPress(1000, 1000 - STALE_PRESS_MS - 1, 0), false);
+
+console.log('\nthe slide suits the screen');
+same('a screen that keeps up: the full slide', [glideFor(17, false), glideFor(17, true)].join(), '170,80');
+same('a slower one: a shorter slide, none when held', [glideFor(30, false), glideFor(30, true)].join(), '94,0');
+same('one that cannot: straight there', [glideFor(50, false), glideFor(50, true)].join(), '0,0');
+same('one late frame does not decide it', glideFor(averageFrame(17, 100), false), 170);
+
+// The side menu is for Left only, as on Netflix (found 2026-12-04: Down from Home's Play
+// button landed in the menu, whose items were nearer than the first row).
+{
+  console.log('\nthe side menu');
+  const menu = Array.from({ length: 16 }, (_, i) => box('m' + i, 10, 60 + i * 60, 280, 48));
+  const hero = [box('play', 380, 640, 160, 60), box('trailer', 560, 640, 160, 60)];
+  const row = Array.from({ length: 9 }, (_, i) => box('p' + i, 380 + i * 210, 980, 190, 285));
+  const low = [box('chip', 900, 1900, 120, 40)];
+  const groups = [{ menu: true, items: menu, box: () => ({ left: 0, right: 318, top: -Infinity, bottom: Infinity }) }, { items: hero, box: () => null }, { items: row, box: () => ({ left: -Infinity, right: Infinity, top: 975, bottom: 1270 }) }, { items: low, box: () => null }];
+  const at = (id) => [...menu, ...hero, ...row, ...low].find((e) => e.id === id);
+  const ways = { back: () => at('p3'), section: () => at('m2') };
+  const go = (id, dir, w = ways) => pickOnPage(at(id), dir, groups, rectOf, w)?.id ?? null;
+  same('Down from Play: the first row, not the menu beside it', go('play', 'down'), 'p0');
+  same('Up from the row: back to Play', go('p0', 'up'), 'play');
+  same('Left from the first of a row: the menu, on the section you are in', go('p0', 'left'), 'm2');
+  same('Right from the menu: back to where you were', go('m9', 'right'), 'p3');
+  same('nowhere to go back to: the nearest on the page', go('m9', 'right', { back: () => null, section: () => null }), 'play');
+  same('Down in the menu stays in the menu', go('m9', 'down'), 'm10');
+  same('Down past the end of the menu: nothing, not the page', go('m15', 'down'), null);
+  same('Right at the end of a row: it is the end, not another row', go('p8', 'right'), null);
+}
+
+// Work that can wait, waits for the remote to rest (src/tv/restful.ts).
+{
+  const { restLeft, REST_MS, LONGEST_MS } = await import('./src/tv/restful.ts');
+  console.log('\nshelves are built between presses');
+  same('no remote in use: at once', restLeft(5000, 0, 5000), 0);
+  same('just pressed: the whole pause', restLeft(5000, 5000, 5000), REST_MS);
+  same('rested: now', restLeft(5000 + REST_MS, 5000, 5000), 0);
+  same('never kept waiting longer than this, however long the button is held', restLeft(5000 + LONGEST_MS, 5000 + LONGEST_MS, 5000), 0);
+}
+// Sections kept for the way back (src/services/keepScreens.ts).
+{
+  const { keepAfter, keepLimit } = await import('./src/services/keepScreens.ts');
+  console.log('\nsections kept for the way back');
+  const go = (list, max) => list.reduce((k, t) => keepAfter(k, t, max), []).join();
+  same('the last ones visited, the newest first', go(['home', 'movies', 'music'], 5), 'music,movies,home');
+  same('Live TV, Sports and Flow Channels are never kept: leaving them stops what is playing', go(['home', 'sports', 'tv', 'channels', 'movies'], 5), 'movies,home');
+  same('Home is the last to be let go', go(['home', 'movies', 'series', 'music'], 3), 'music,series,home');
+  same('a small phone keeps two, a TV five, the rest four', [keepLimit(3, false), keepLimit(2, true), keepLimit(8, false), keepLimit(0, false)].join(), '2,5,4,4');
+}
+// What the measurements of 2026-12-04 found, so it does not come back.
+{
+  const { readFileSync } = await import('node:fs');
+  const css = readFileSync(new URL('./src/index.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const nav = readFileSync(new URL('./src/tv/spatialNavigation.ts', import.meta.url), 'utf8');
+  const app = readFileSync(new URL('./src/App.tsx', import.meta.url), 'utf8');
+  console.log('\nthe TV stays smooth');
+  same('posters hold still under the remote', css.includes('html.tv-mode [data-tv-preview], html.tv-mode [data-tv-preview] * { transition: none !important; }'), true);
+  same('rows away from the screen are not drawn', css.includes('html.tv-mode .tv-row { content-visibility: auto;') && css.includes('html.tv-mode .tv-grid > * { content-visibility: auto;'), true);
+  same('a hundred "Live" dots do not pulse', css.includes('html.tv-mode main .animate-pulse { animation: none !important; }'), true);
+  same('a kept section is skipped, by nothing its contents inherit', /\.tab-kept \{[^}]*content-visibility: hidden; \}/.test(css) && !/\.tab-kept \{[^}]*(visibility: hidden;[^}]*pointer|pointer-events|opacity)/.test(css), true);
+  same('walking the side menu never scrolls the page', nav.includes("if (!sp && el.closest('.tv-full, .tv-rail')) dy = 0;"), true);
+  same('back in a kept section, the remote knows what is on it', nav.includes('section !== cachedSection'), true);
+  same('a remote can leave a search box', nav.includes('!(onTelevision() && leavesField(active, dir))'), true);
+  same('never onto a greyed-out button', nav.includes("if (el.matches(':disabled')) return false;"), true);
+  same('a press opens only the shelves it needs', nav.includes('pickOnPage(current, dir, cachedGroups, rectOf, menuWays)'), true);
+  same('asking what lies on top only where a picture lies there', nav.includes('if (!under) return true;'), true);
+  same('the menu answers before the section is built', app.includes('setMenuTab(tab);') && app.includes('startTransition(() => {'), true);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

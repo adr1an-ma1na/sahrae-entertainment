@@ -1,9 +1,13 @@
+import { memo } from 'react';
 import { t } from '../i18n';
 import { registerPreview } from '../tv/focusPreview';
 import { Play, Star } from 'lucide-react';
 import { MediaItem, getImageUrl } from '../services/tmdb';
 import { RailHeader } from './ui/Lux';
 import { useRail } from '../hooks/useRail';
+import { isTelevision } from '../tv/spatialNavigation';
+
+const TV = isTelevision(); // the poster stays still there (PosterCard.tsx)
 
 interface Top10RowProps {
   items: MediaItem[];
@@ -12,14 +16,14 @@ interface Top10RowProps {
   kicker?: string;
 }
 
-export default function Top10Row({ items, onPlay, title = "Top 10 Trending Today", kicker = "Trending this week" }: Top10RowProps) {
+function Top10Row({ items, onPlay, title = "Top 10 Trending Today", kicker = "Trending this week" }: Top10RowProps) {
   const top10Items = items.slice(0, 10);
   const rail = useRail([items]);
 
   if (!top10Items || top10Items.length === 0) return null;
 
   return (
-    <div className="px-4 md:px-12 py-6 relative">
+    <div className="tv-row px-4 md:px-12 py-6 relative">
       <RailHeader
         title={t(title)} kicker={kicker}
         canPrev={rail.canPrev} canNext={rail.canNext} onPrev={rail.prev} onNext={rail.next}
@@ -63,14 +67,14 @@ export default function Top10Row({ items, onPlay, title = "Top 10 Trending Today
                   </div>
                 ) : null}
 
-                <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-3 md:p-4">
+                {!TV && <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/30 to-transparent opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-300 flex flex-col justify-end p-3 md:p-4">
                   <h3 className="text-[#fff] font-display font-semibold text-xs md:text-sm line-clamp-2 mb-2 drop-shadow-md">
                     {item.title || item.name}
                   </h3>
                   <span className="btn-gold w-8 h-8 rounded-full flex items-center justify-center shadow-lg">
                     <Play className="w-4 h-4 fill-current ml-0.5" />
                   </span>
-                </div>
+                </div>}
               </div>
             </div>
           );
@@ -82,3 +86,6 @@ export default function Top10Row({ items, onPlay, title = "Top 10 Trending Today
     </div>
   );
 }
+
+/** Drawn again only when its own titles change, not whenever Home is. */
+export default memo(Top10Row);

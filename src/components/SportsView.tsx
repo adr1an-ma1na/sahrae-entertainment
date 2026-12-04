@@ -149,6 +149,8 @@ const TV_TITLES_BACK_MS = 3500;
 const NO_PICTURE_MS = 30_000;
 /** A feed moved to because the last one died: the viewer is already waiting. */
 const NO_PICTURE_AFTER_DROP_MS = 12_000;
+/** The same for the first feed of a match that has others. */
+const NO_PICTURE_WITH_OTHERS_MS = 18_000;
 /** Still playing after this long counts as a feed that holds up. */
 const HELD_UP_MS = 3 * 60_000;
 /** How often the match's feed list is read again while it plays: links change during a game. */
@@ -1508,7 +1510,9 @@ export default function SportsView() {
       const timers = [
         ...[0, 250, 700, 1500, 5000, 9000].map((ms) => setTimeout(() => { if (!playing) tellFrame(frame(), 'play'); }, ms)),
         setTimeout(() => { const el = sportFrameRef.current; if (!playing && el && !pointerOut()) tapCenterOf(el, isTelevision() ? el : null); }, 15000),
-        setTimeout(() => { if (!playing) giveWay(); }, afterDrop.current ? NO_PICTURE_AFTER_DROP_MS : NO_PICTURE_MS),
+        setTimeout(() => { if (!playing) giveWay(); }, afterDrop.current ? NO_PICTURE_AFTER_DROP_MS
+          // With somewhere else to go, a feed gets 18 s to show a picture, not 30.
+          : (playingRef.current?.sources.length || 0) > 1 ? NO_PICTURE_WITH_OTHERS_MS : NO_PICTURE_MS),
       ];
       return () => { window.removeEventListener('message', onMsg); timers.forEach(clearTimeout); window.clearTimeout(warmNext); window.clearTimeout(heldUp); };
     }
@@ -1882,7 +1886,7 @@ export default function SportsView() {
       <Coachmark id="sports" text="Tap any event to watch the match. If a feed stalls, switch to another one below the player." />
 
       {tab === 'channels' ? (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
+        <div className="tv-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {CHANNELS.map((ch) => (
             <div key={ch.name} onClick={() => setPlaying({
               title: ch.name,
@@ -1984,7 +1988,7 @@ export default function SportsView() {
                     <span className="text-xs font-bold text-zinc-500 tabular px-2 py-0.5 rounded-full bg-white/[0.05]">{g.events.length}</span>
                     <span aria-hidden className="flex-1 h-px bg-gradient-to-r from-white/10 to-transparent" />
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-4">
+                  <div className="tv-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-4">
                     {g.events.map(renderEvent)}
                   </div>
                 </section>

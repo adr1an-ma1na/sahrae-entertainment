@@ -37,6 +37,37 @@ export function sameTeam(a: string, b: string): boolean {
 
 const TWO_HOURS = 2 * 3600_000;
 
+/** What a race weekend's session is: "practice 2", "qualifying", "race"; empty when it does not say. */
+function session(t: string): string {
+  const s = fold(t);
+  const n = (/(?:practice|fp|session)\s*(\d)/.exec(s) || [])[1] || '';
+  if (/\b(practice|fp\d?)\b/.test(s)) return 'practice' + (n || (/fp(\d)/.exec(s) || [])[1] || '');
+  if (/shootout|sprint quali/.test(s)) return 'sprint qualifying';
+  if (/quali/.test(s)) return 'qualifying';
+  if (/sprint/.test(s)) return 'sprint';
+  if (/\brace\b/.test(s)) return 'race';
+  return '';
+}
+const series = (t: string) => (/\b(f1|f2|f3|f4|formula e|motogp|moto2|moto3|nascar|indycar|wec)\b/.exec(fold(t).replace(/formula (\d)/g, 'f$1')) || [])[1] || '';
+/** Words that name the event, not its sponsor's "grand prix". */
+const PLACE_NOISE = new Set(['grand', 'prix', 'gp', 'free', 'practice', 'qualifying', 'sprint', 'race', 'shootout', 'session', 'the', 'of', 'at', 'live', 'formula', 'f1', 'f2', 'f3', 'world', 'championship', 'round']);
+
+/**
+ * One race session under two names ("Abu Dhabi Grand Prix: Practice 2", "Etihad Airways Abu
+ * Dhabi Grand Prix - Free Practice 2"): the same session, starting together, at the same
+ * place. Two championships share a weekend, so a series that is named must agree.
+ */
+export function sameSession(a: FeedEvent, b: FeedEvent): boolean {
+  if (a.category !== 'motor-sports' || b.category !== 'motor-sports' || !a.date || !b.date || Math.abs(a.date - b.date) > 20 * 60_000) return false;
+  const sa = session(a.title), sb = session(b.title);
+  if (!sa || sa !== sb) return false;
+  const ra = series(a.title), rb = series(b.title);
+  if (ra && rb && ra !== rb) return false;
+  const words = (t: string) => new Set(fold(t).split(' ').filter((w) => w.length > 2 && !PLACE_NOISE.has(w) && !/^\d+$/.test(w)));
+  const x = words(a.title), y = words(b.title);
+  return [...x].some((w) => y.has(w));
+}
+
 /** The same match: both teams agree (either order) and, when both have a kick-off, within two hours of each other. */
 export function sameMatch(a: FeedEvent, b: FeedEvent): boolean {
   if (a.date && b.date && Math.abs(a.date - b.date) > TWO_HOURS) return false;
@@ -45,7 +76,7 @@ export function sameMatch(a: FeedEvent, b: FeedEvent): boolean {
   const ah = a.teams?.home?.name, aa = a.teams?.away?.name, bh = b.teams?.home?.name, ba = b.teams?.away?.name;
   if (ah && aa && bh && ba) return (sameTeam(ah, bh) && sameTeam(aa, ba)) || (sameTeam(ah, ba) && sameTeam(aa, bh));
   // No teams (a race, a channel): the same title on the same day.
-  return !!a.date && !!b.date && fold(a.title) === fold(b.title);
+  return (!!a.date && !!b.date && fold(a.title) === fold(b.title)) || sameSession(a, b);
 }
 
 /**

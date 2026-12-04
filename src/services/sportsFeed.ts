@@ -48,7 +48,7 @@ const FALLBACK_URLS = [
   'https://raw.githubusercontent.com/adr1an-ma1na/sahrae-sports-feed/main/feed.json',
   'https://cdn.jsdelivr.net/gh/adr1an-ma1na/sahrae-sports-feed@main/feed.json',
 ];
-const CACHE_KEY = 'sahrae.sportsFeed.v4'; // v4: ppv.st + StreamFree + Tim Streams, merged
+const CACHE_KEY = 'sahrae.sportsFeed.v5'; // v5: every feed ppv.st lists, not only the first
 const CACHE_TTL_MS = 5 * 60_000;
 
 interface ApiSource { source: string; id: string }
@@ -202,6 +202,10 @@ interface PpvStream {
   id: number; name: string; tag?: string; poster?: string; uri_name?: string;
   starts_at: number; ends_at: number; always_live?: number; category_name?: string;
   iframe?: string; viewers?: string | number; colors?: string[];
+  /** "HD | Sky Sports F1": the picture and whose broadcast it is. */
+  source_tag?: string; locale?: string;
+  /** The same match again: the SD copy, and other broadcasters' pictures of it. */
+  substreams?: { uri_name?: string; source_tag?: string; locale?: string; iframe?: string }[];
 }
 const PPV_API = 'https://api.ppv.st/api/streams';
 
@@ -246,8 +250,36 @@ export function atTeams(name: string): FeedEvent['teams'] {
   return m ? { home: { name: m[2].trim() }, away: { name: m[1].trim() } } : null;
 }
 
+const LANGS: Record<string, string> = { nl: 'Dutch', de: 'German', es: 'Spanish', fr: 'French', it: 'Italian', pt: 'Portuguese', pl: 'Polish', cs: 'Czech', sv: 'Swedish', da: 'Danish', no: 'Norwegian', ar: 'Arabic', tr: 'Turkish', ro: 'Romanian', el: 'Greek', ru: 'Russian', hi: 'Hindi' };
+const isEnglish = (l?: string) => !l || /^en\b/i.test(l);
+
+/**
+ * Every picture ppv.st has of a match, best first. It lists more than the one Sahrae
+ * used: an SD copy of nearly every match, and for the big ones other broadcasters'
+ * (2026-12-04: 120 of its 121 events, 174 more feeds, none of them offered). A match had
+ * one feed there and nowhere to go when it died, which is what "dead servers" was
+ * (owner, 2026-12-04). Its own picture first, the other HD ones (English before the rest),
+ * then SD, which holds on a line that HD stalls on.
+ */
+export function ppvFeeds(s: Pick<PpvStream, 'iframe' | 'source_tag' | 'locale' | 'substreams'>): FeedLink[] {
+  const one = (x: { iframe?: string; source_tag?: string; locale?: string; uri_name?: string }, main: boolean) => {
+    if (!x.iframe || !/^https:\/\//.test(x.iframe)) return null;
+    const [q, ...who] = (x.source_tag || '').split('|').map((t) => t.trim());
+    const sd = /^sd$/i.test(q) || /_540p$/.test(x.uri_name || '') || /_540p$/.test(x.iframe);
+    const lang = isEnglish(x.locale) ? '' : LANGS[(x.locale || '').slice(0, 2).toLowerCase()] || (x.locale || '').toUpperCase();
+    return { url: x.iframe, label: [who.join(' ') || 'PPV', sd ? 'SD' : 'HD', lang].filter(Boolean).join(' · ').slice(0, 40), hd: !sd || undefined, sd, lang: !!lang, main };
+  };
+  const all = [one(s, true), ...(s.substreams || []).map((x) => one(x, false))].filter(Boolean) as NonNullable<ReturnType<typeof one>>[];
+  const hd = all.filter((f) => !f.sd).sort((a, b) => Number(b.main) - Number(a.main) || Number(a.lang) - Number(b.lang)).slice(0, 5);
+  // One SD copy is enough: of the first picture where there is one.
+  const sd = all.filter((f) => f.sd).sort((a, b) => Number(a.lang) - Number(b.lang));
+  const first = hd[0] && sd.find((f) => f.url.startsWith(hd[0].url));
+  return [...hd.map((f, i) => ({ url: f.url, label: f.label, hd: f.hd, rank: i ? 0.5 + i / 10 : 0 })), ...[first || sd[0]].filter(Boolean).map((f) => ({ url: f!.url, label: f!.label, hd: undefined, rank: 2.9 }))];
+}
+
 export function ppvToEvent(s: PpvStream, category: string, nowSec: number): FeedEvent | null {
   if (!s.iframe || !/^https:\/\//.test(s.iframe)) return null;
+  const feeds = ppvFeeds(s);
   const always = !!s.always_live;
   const live = always || (s.starts_at > 0 && s.starts_at <= nowSec && nowSec <= (s.ends_at || s.starts_at + 3 * 3600));
   return {
@@ -261,9 +293,9 @@ export function ppvToEvent(s: PpvStream, category: string, nowSec: number): Feed
     league: s.tag || undefined,
     live,
     teams: withColors(US_AT.has(category) ? atTeams(s.name) || ppvTeams(s.name) : ppvTeams(s.name), s.colors),
-    embeds: [s.iframe],
-    // First (owner, 2026-11-29: "use ppv.st for sports"): its HD/SD player, then StreamFree's.
-    feeds: [{ url: s.iframe, label: 'PPV', rank: 0 }],
+    // First (owner, 2026-11-29: "use ppv.st for sports"), then StreamFree's.
+    embeds: feeds.map((f) => f.url),
+    feeds,
   };
 }
 

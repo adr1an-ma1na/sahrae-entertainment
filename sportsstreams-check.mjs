@@ -208,5 +208,13 @@ console.log('\nfeed order: HD first, then the most watched');
   ok('ties keep the order given', JSON.stringify(rankFeeds([{ id: 'a', hd: true }, { id: 'b', hd: true }]).map((f) => f.id)) === '["a","b"]');
   ok('empty in, empty out', rankFeeds([]).length === 0);
 }
+// A feed with no picture: another site before the same site's SD copy (owner, 2026-12-04).
+{
+  const { nextStream: nx } = await import('./src/services/sportsStreams.ts');
+  const st = (id, source, healthScore = 50) => ({ id, eventId: 'e', source, embed: 'https://' + source + '/' + id, url: 'https://' + source + '/' + id, kind: 'server', type: 'hls', label: id, status: 'unverified', healthScore, consecutiveFailures: 0, consecutiveSuccesses: 0 });
+  const l = [st('a-hd', 'a.test'), st('a-sd', 'a.test'), st('b', 'b.test'), st('c', 'c.test')];
+  const got = [nx(l, 'a-hd', new Set(['a-hd']), 1)?.id, nx(l, 'b', new Set(['a-hd', 'b']), 1)?.id, nx(l, 'c', new Set(['a-hd', 'b', 'c']), 1)?.id].join();
+  if (got === 'b,c,a-sd') { pass++; console.log('  ok   each site once, then the other copy on the first'); } else { fail++; console.log('  FAIL site by site: ' + got); }
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

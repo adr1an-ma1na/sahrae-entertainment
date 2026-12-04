@@ -46,7 +46,7 @@ export default function ContinueRow({
   const tv = isTelevision();
 
   return (
-    <div className="px-4 md:px-12 py-6">
+    <div className="tv-row px-4 md:px-12 py-6">
       <RailHeader
         title={t('Jump back in')} kicker="Your sessions"
         canPrev={rail.canPrev} canNext={rail.canNext} onPrev={rail.prev} onNext={rail.next}

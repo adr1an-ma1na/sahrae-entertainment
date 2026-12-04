@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { isTelevision } from '../../tv/spatialNavigation';
 
 /**
  * The section header every destination shares, in the Live Sports language:
@@ -69,12 +70,12 @@ export function RailHeader({ title, kicker, icon, count, unit = "titles", canPre
       {(onPrev || onNext || count) ? (
         <div className="shrink-0 flex items-center gap-2">
           {count ? <span className="hidden sm:inline text-xs font-semibold text-zinc-500 tabular mr-1">{count} {unit}</span> : null}
-          {onPrev && (
+          {onPrev && !isTelevision() && (
             <button type="button" onClick={onPrev} disabled={!canPrev} aria-label="Scroll back" className="lux-arrow hidden md:inline-flex">
               <ChevronLeft className="w-4 h-4" />
             </button>
           )}
-          {onNext && (
+          {onNext && !isTelevision() && (
             <button type="button" onClick={onNext} disabled={!canNext} aria-label="Scroll on" className="lux-arrow hidden md:inline-flex">
               <ChevronRight className="w-4 h-4" />
             </button>

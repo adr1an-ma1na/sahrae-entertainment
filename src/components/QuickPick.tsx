@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Clock3, Sparkles, Swords } from 'lucide-react';
 import MediaRow from './MediaRow';
 import { discoverWith, type MediaItem } from '../services/tmdb';
@@ -15,7 +15,7 @@ import { pickContenders, readSeen } from '../services/faceoff';
 
 const KEY = 'sahrae.quickPick.v1';
 
-export default function QuickPick({ onPlay }: { onPlay: (id: number, type: 'movie' | 'tv', startInInfo?: boolean) => void }) {
+function QuickPick({ onPlay }: { onPlay: (id: number, type: 'movie' | 'tv', startInInfo?: boolean) => void }) {
   const [time, setTime] = useState<TimeSlot>(() => { try { return (JSON.parse(localStorage.getItem(KEY) || '{}').time as TimeSlot) || 95; } catch { return 95; } });
   const [mood, setMood] = useState<Mood>(() => { try { return (JSON.parse(localStorage.getItem(KEY) || '{}').mood as Mood) || 'light'; } catch { return 'light'; } });
   const [items, setItems] = useState<MediaItem[] | null>(null);
@@ -65,3 +65,6 @@ export default function QuickPick({ onPlay }: { onPlay: (id: number, type: 'movi
     </section>
   );
 }
+
+/** Drawn again only when its own titles change, not whenever Home is. */
+export default memo(QuickPick);

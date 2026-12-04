@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { Suspense, useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { Suspense, useState, useEffect, useLayoutEffect, useCallback, useRef, useMemo, startTransition, type ReactNode } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import Navbar from './components/Navbar';
 import Hero from './components/Hero';
@@ -13,6 +13,7 @@ import Top10Row from './components/Top10Row';
 import MediaGrid from './components/MediaGrid';
 const PlayerModal = lazyView(() => import('./components/PlayerModal'));
 import { openPlayer, closePlayer, usePlayerConfig, usePlayerOpen } from './services/playerStore';
+import { keepAfter, keepLimit } from './services/keepScreens';
 import RemotePanel from './components/RemotePanel';
 import QuickPick from './components/QuickPick';
 import TasteCard from './components/TasteCard';
@@ -129,6 +130,17 @@ export default function App() {
     return () => { clearTimeout(t); stop(); };
   }, [user, authLoading]);
   const [activeTab, setActiveTab] = useState('home');
+  // The menu answers at once; the section itself is built in small slices (startTransition),
+  // so the remote and the finger are never locked out while it is.
+  const [menuTab, setMenuTab] = useState('home');
+  // Sections kept built but not drawn (services/keepScreens.ts), each as it was last drawn.
+  const keptScreens = useRef<{ order: string[]; made: Map<string, ReactNode>; scroll: Map<string, number>; last: string }>({ order: [], made: new Map(), scroll: new Map(), last: 'home' });
+  useLayoutEffect(() => {
+    const k = keptScreens.current;
+    if (k.last === activeTab) return;
+    k.last = activeTab;
+    window.scrollTo(0, k.scroll.get(activeTab) ?? 0);
+  }, [activeTab]);
   // Screens are fetched once the opening has finished, so they never compete with it.
   useEffect(() => {
     const t = window.setTimeout(preloadViews, 3500);
@@ -435,7 +447,7 @@ export default function App() {
 
     const seq = ++searchSeq.current;
     setSearchQuery(actualQuery);
-    setActiveTab('search');
+    setActiveTab('search'); setMenuTab('search');
     setSearchPage(1);
     setHasMoreSearch(true);
     setSearchLoading(true);
@@ -780,7 +792,7 @@ export default function App() {
   useEffect(() => {
     const open = (e: Event) => {
       const n = ((e as CustomEvent).detail || {}) as { kind?: string; mediaId?: number; mediaType?: 'movie' | 'tv'; eventId?: string; title?: string };
-      if (n.kind === 'sport') { askForMatch(n.eventId, n.title || ''); setActiveTab('sports'); return; }
+      if (n.kind === 'sport') { askForMatch(n.eventId, n.title || ''); setActiveTab('sports'); setMenuTab('sports'); return; }
       if (n.mediaId && n.mediaId > 0) handlePlay(n.mediaId, n.mediaType === 'tv' ? 'tv' : 'movie', true);
     };
     window.addEventListener(OPEN_EVENT, open);
@@ -790,8 +802,13 @@ export default function App() {
   // Shared navigation handler for the sidebar, bottom tabs, and top bar.
   const navigate = (tab: string) => {
     haptics.tap();
-    setActiveTab(tab);
-    if (tab !== 'search') setSearchQuery('');
+    setMenuTab(tab);
+    // Where this section was left, for when it comes back.
+    keptScreens.current.scroll.set(keptScreens.current.last, window.scrollY);
+    startTransition(() => {
+      setActiveTab(tab);
+      if (tab !== 'search') setSearchQuery('');
+    });
   };
 
   // What a paired phone may ask this screen to do (services/remote.ts). Kept
@@ -806,6 +823,17 @@ export default function App() {
   // A TV is always ready for a phone: the code is there the moment it is asked for.
   useEffect(() => { if (isTelevision()) startScreen(); }, []);
 
+
+  /** The section on screen, drawn now, and the kept ones exactly as they were last drawn. */
+  const screens = (): [string, ReactNode][] => {
+    if (!introShown) return [[activeTab, null]];
+    const k = keptScreens.current;
+    k.order = keepAfter(k.order, activeTab, keepLimit((navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 0, isTelevision()));
+    k.made.set(activeTab, renderContent());
+    for (const t of [...k.made.keys()]) if (!k.order.includes(t)) { k.made.delete(t); k.scroll.delete(t); }
+    // Always in the same order on the page: moving one would rebuild its pictures.
+    return [...k.order].sort().map((t) => [t, k.made.get(t)]);
+  };
 
   const renderAppLayout = () => {
     if (authLoading) {
@@ -843,8 +871,8 @@ export default function App() {
             but behind all content (root is `isolate` so -z stays contained). */}
         <div className="aurora-glow pointer-events-none fixed inset-0 -z-10" aria-hidden="true" />
         {/* ── Spotify-style shell: left sidebar (desktop) + bottom tabs (mobile) ── */}
-        <Sidebar activeTab={activeTab} setActiveTab={navigate} collapsed={navCollapsed} onToggle={() => setNavCollapsed((v) => !v)} />
-        <BottomTabBar activeTab={activeTab} setActiveTab={navigate} />
+        <Sidebar activeTab={menuTab} setActiveTab={navigate} collapsed={navCollapsed} onToggle={() => setNavCollapsed((v) => !v)} />
+        <BottomTabBar activeTab={menuTab} setActiveTab={navigate} />
 
         {/* Main column shifts right of the sidebar on desktop; pads for the
             bottom tab bar + mini player on mobile. */}
@@ -861,11 +889,11 @@ export default function App() {
                 .tab-in, 2026-11-17). Its transform lasts only the swing (fill:
                 backwards), so fixed overlays inside it (the Sports player) are
                 anchored to the screen once it has arrived. */}
-            <div key={activeTab} className="tab-in">
-              <Suspense fallback={<div className="min-h-screen" aria-hidden />}>
-                {introShown ? renderContent() : null}
-              </Suspense>
-            </div>
+            {screens().map(([tab, made]) => (
+              <div key={tab} className={tab === activeTab ? 'tab-in' : 'tab-kept'} aria-hidden={tab === activeTab ? undefined : true}>
+                <Suspense fallback={<div className="min-h-screen" aria-hidden />}>{made}</Suspense>
+              </div>
+            ))}
           </main>
         </div>
 

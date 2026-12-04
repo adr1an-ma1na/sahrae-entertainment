@@ -411,7 +411,7 @@ function ChannelRail({ title, kicker, channels, favs, onOpen, onFav }: {
   const rail = useRail([channels.length]);
   if (!channels.length) return null;
   return (
-    <div className="px-4 md:px-12 py-5">
+    <div className="tv-row px-4 md:px-12 py-5">
       <RailHeader
         title={title} kicker={kicker} count={channels.length} unit="channels"
         canPrev={rail.canPrev} canNext={rail.canNext} onPrev={rail.prev} onNext={rail.next}
@@ -704,7 +704,7 @@ export default function LiveTVView() {
               <p className="text-zinc-400 text-sm max-w-xs">{cat === 'Favorites' ? 'Tap the heart on any channel to keep it here.' : 'Try a different search or category.'}</p>
             </div>
           ) : (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-4">
+            <div className="tv-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-4">
               {visible.map(renderCard)}
             </div>
           )}

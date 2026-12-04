@@ -2,8 +2,8 @@
  * Posters that lean toward you (owner, 2026-11-17: "3D motion graphics that
  * is interactive"). The card under the mouse turns toward it with a glint of
  * light where the pointer is; a finger pressing a card tips it in under the
- * finger; on a TV the poster the remote lands on turns slightly toward the
- * middle of the screen, as if lifted off the row.
+ * finger. Not on a TV: turning a poster on every press redrew it each frame while the
+ * row was moving, part of the lag viewers reported (owner, 2026-12-04).
  *
  * Only CSS variables on one card at a time are written (--rx, --ry, --gx,
  * --gy, read by `.poster-card > div:first-child` in index.css), once per
@@ -64,20 +64,4 @@ export function initTilt(): void {
   document.documentElement.addEventListener('pointerleave', release, { passive: true });
   window.addEventListener('scroll', () => { if (on && last?.press) release(); }, { passive: true, capture: true });
 
-  // The remote: the poster it lands on turns a little toward the middle of the screen.
-  let tvOn: HTMLElement | null = null;
-  window.addEventListener('sahrae:tv-focused', (e) => {
-    const el = (e as CustomEvent).detail as HTMLElement | null;
-    if (tvOn && tvOn !== el) reset(tvOn);
-    tvOn = null;
-    if (!el || weak() || !el.matches?.(CARD)) return;
-    const s = surface(el);
-    if (!s) return;
-    const r = el.getBoundingClientRect();
-    const toward = ((r.left + r.width / 2) / window.innerWidth - 0.5) * -12;
-    s.style.setProperty('--ry', `${toward.toFixed(2)}deg`);
-    s.style.setProperty('--rx', '4deg');
-    el.classList.add('is-tilted');
-    tvOn = el;
-  });
 }

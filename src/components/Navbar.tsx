@@ -35,6 +35,9 @@ export default function Navbar({ activeTab, setActiveTab, onPlay }: NavbarProps)
   const { user, activeProfile } = useAuth();
 
   useEffect(() => {
+    // The bar is not drawn on a TV (index.css), and asking where the page is on every step
+    // of a scroll made the browser work it out again each time.
+    if (isTelevision()) return;
     const handleScroll = () => {
       setIsScrolled(window.scrollY > 0);
     };

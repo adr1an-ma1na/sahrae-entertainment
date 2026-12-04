@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isTelevision } from '../tv/spatialNavigation';
 
 /**
  * A horizontal shelf's scroll state: whether there is more to either side, and
@@ -10,6 +11,9 @@ export function useRail<T extends HTMLElement = HTMLDivElement>(deps: unknown[] 
   const [canNext, setCanNext] = useState(false);
 
   useEffect(() => {
+    // A remote walks the row; its arrow buttons are not drawn on a TV (ui/Lux RailHeader), so
+    // nothing needs to know where the row is. Measuring it on every step of a scroll cost each press.
+    if (isTelevision()) return;
     const el = ref.current;
     const check = () => {
       if (!el) return;

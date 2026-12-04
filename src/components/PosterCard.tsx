@@ -1,6 +1,12 @@
 import { Play, Star, Trash2 } from 'lucide-react';
 import { MediaItem, getImageUrl } from '../services/tmdb';
 import { usePreviewRef } from '../tv/focusPreview';
+import { isTelevision } from '../tv/spatialNavigation';
+
+/** On a TV the gold ring and the large preview say which poster the remote is on. The
+ *  poster itself stays still: growing, tilting and shading each one as the remote passed
+ *  was redrawn every frame, the larger part of the lag (measured 2026-12-04). */
+const TV = isTelevision();
 
 /**
  * Single shared movie/series poster card — used by every shelf and grid (Home,
@@ -66,9 +72,9 @@ export default function PosterCard({ item, type, onPlay, onRemove, eager = false
         )}
         {/* A gradient from the foot of the card rather than a flat wash — it
             keeps the artwork readable while still seating the play button. */}
-        <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-300 flex items-center justify-center">
+        {!TV && <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-300 flex items-center justify-center">
           <span className="btn-gold w-9 h-9 rounded-full flex items-center justify-center shadow-lg scale-90 group-hover:scale-100 group-focus-visible:scale-100 transition-transform duration-300"><Play className="w-4 h-4 fill-current ml-0.5" /></span>
-        </div>
+        </div>}
       </div>
       <p className="poster-card-title mt-1.5 text-[13px] font-semibold text-white truncate leading-tight group-hover:text-amber-300 transition-colors">{item.title || item.name}</p>
       {year ? <p className="poster-card-year text-[11px] text-zinc-400 truncate">{year}</p> : null}

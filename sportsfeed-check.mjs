@@ -84,5 +84,26 @@ eq('Tim: the channel is the feed name, VIP-only feeds left out', tim.feeds.map((
 eq('Tim: live shows are not sport', timToEvent({ url: 'x', name: 'Show', genre: 17, time: '2026-11-01T09:00', streams: [{ name: 'a', url: 'https://e.test/a' }] }, T0), null);
 eq('all three pair up as one match', mergeEvents(mergeEvents([ev('ppv-1', 'Lazio', 'Cagliari', T0, 'football', [{ url: 'https://p.test/1', label: 'PPV', rank: 0 }])], [sf]), [tim]).length, 1);
 
+// Every feed ppv.st has of a match, not only the first (owner, 2026-12-04: "dead servers").
+{
+  const { ppvFeeds, ppvToEvent } = await import('./src/services/sportsFeed.ts');
+  const { sameSession } = await import('./src/services/sportsMerge.ts');
+  const u = (x) => 'https://p.test/embed/' + x;
+  const one = ppvFeeds({ iframe: u('a'), source_tag: 'HD | ESPN', locale: 'en', substreams: [{ iframe: u('a_540p'), uri_name: 'a_540p', source_tag: 'SD | ESPN', locale: 'en' }] });
+  eq('a match with its SD copy: two feeds, HD first', one.map((f) => f.label + (f.hd ? '+' : '')), ['ESPN · HD+', 'ESPN · SD']);
+  const f1 = ppvFeeds({ iframe: u('f1'), source_tag: 'HD | Sky Sports F1', locale: 'en-gb', substreams: [
+    { iframe: u('f1_540p'), source_tag: 'SD | Sky Sports F1', locale: 'en-gb' }, { iframe: u('dazn'), source_tag: 'HD | DAZN F1', locale: 'es' }, { iframe: u('dazn_540p'), source_tag: 'SD | DAZN F1', locale: 'es' },
+    { iframe: u('tv'), source_tag: 'HD | Apple TV (F1TV)', locale: 'en-us' }, { iframe: u('de'), source_tag: 'HD | Sky Sport F1', locale: 'de' }, { iframe: u('sv'), source_tag: 'HD | V Sport', locale: 'sv' }, { iframe: u('nl'), source_tag: 'HD | Viaplay', locale: 'nl' }, { iframe: u('http'), source_tag: '', locale: '' }] });
+  eq('a race: its own picture, the other English ones, then others, one SD copy last', f1.map((f) => f.label), ['Sky Sports F1 · HD', 'Apple TV (F1TV) · HD', 'PPV · HD', 'DAZN F1 · HD · Spanish', 'Sky Sport F1 · HD · German', 'Sky Sports F1 · SD']);
+  eq('only secure addresses', ppvFeeds({ iframe: u('a'), substreams: [{ iframe: 'http://x.test/b' }] }).length, 1);
+  eq('the event carries them all', ppvToEvent({ id: 1, name: 'A vs. B', starts_at: 100, ends_at: 200, iframe: u('a'), substreams: [{ iframe: u('a_540p'), source_tag: 'SD | X' }] }, 'football', 150).embeds.length, 2);
+  const ev2 = (title, date, category = 'motor-sports') => ({ id: title, title, category, date, embeds: [], teams: null });
+  const T = 1796371200000;
+  eq('one race session under two names', sameSession(ev2('F1 Abu Dhabi Grand Prix: Practice 2', T), ev2('Etihad Airways Abu Dhabi Grand Prix - Free Practice 2', T)), true);
+  eq('not another session', sameSession(ev2('F1 Abu Dhabi Grand Prix: Practice 1', T), ev2('Abu Dhabi Grand Prix - Free Practice 2', T)), false);
+  eq('not another championship the same hour', sameSession(ev2('F2 Abu Dhabi: Qualifying', T), ev2('F1 Abu Dhabi Grand Prix: Qualifying', T)), false);
+  eq('not another place', sameSession(ev2('Qatar Grand Prix: Race', T), ev2('Abu Dhabi Grand Prix: Race', T)), false);
+}
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exitCode = fail ? 1 : 0;

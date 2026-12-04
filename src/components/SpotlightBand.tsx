@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { Play, Info } from 'lucide-react';
 import { MediaItem, getImageUrl } from '../services/tmdb';
 import { isBigScreen } from '../services/deviceTier';
@@ -15,7 +15,7 @@ import { haptics } from '../services/haptics';
  * Takes its wash from the artwork (see services/posterColor), so it belongs to
  * the title rather than being generic chrome.
  */
-export default function SpotlightBand({
+function SpotlightBand({
   item,
   onPlay,
   eyebrow = 'Tonight’s pick',
@@ -99,3 +99,6 @@ export default function SpotlightBand({
     </section>
   );
 }
+
+/** Drawn again only when its own titles change, not whenever Home is. */
+export default memo(SpotlightBand);

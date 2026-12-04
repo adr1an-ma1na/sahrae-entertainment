@@ -309,7 +309,12 @@ export function nextStream(
   const fresh = selectableStreams(streams, now).filter(
     (s) => s.id !== currentId && !failedThisSession.has(s.id),
   );
-  if (fresh.length) return fresh[0];
+  // Another site first: when one feed gives no picture its site is often the reason, and
+  // the next feed along may be the same site's SD copy of it.
+  const site = currentId ? streams.find((s) => s.id === currentId)?.source : undefined;
+  const gone = new Set(streams.filter((s) => failedThisSession.has(s.id)).map((s) => s.source));
+  if (site) gone.add(site);
+  if (fresh.length) return fresh.find((s) => !gone.has(s.source) && s.healthScore >= fresh[0].healthScore - 25) || fresh[0];
 
   // Everything has been tried. Allow a second pass over failures that are
   // retryable and out of cooldown, so a recovered stream can come back.

@@ -20,8 +20,8 @@
  */
 
 import { haptics } from '../services/haptics';
-
-type Dir = 'up' | 'down' | 'left' | 'right';
+import { noteRemote, whenRemoteRests } from './restful';
+import { anyInDirection, averageFrame, glideFor, pickGrouped, pickOnPage, takeHeldPress, type Dir, type Group, type Rect } from './spatialPick';
 
 const FOCUSABLE_SELECTOR = [
   'a[href]',
@@ -43,6 +43,7 @@ function enableTvMode() {
   if (tvMode) return;
   tvMode = true;
   document.documentElement.classList.add('tv-mode');
+  noteRemote(); // From here on, work that can wait takes turns (restful.ts).
 }
 
 /**
@@ -103,20 +104,78 @@ function topLayerRoot(): HTMLElement | null {
 // reads geometry (cheap), instead of re-querying + re-filtering the whole tree.
 let cacheDirty = true;
 let cachedScope: ParentNode | null = null;
+let cachedSection: Element | null = null;
 let cachedFocusables: HTMLElement[] = [];
-function invalidateFocusCache() { cacheDirty = true; }
+/** The controls by shelf, side menu and grid, so a press opens only the ones that matter (spatialPick.ts). */
+let cachedGroups: Group<HTMLElement>[] = [];
+let cachedSet = new Set<HTMLElement>();
+/** What each control scrolls in, found once: the search reads the style of every parent. */
+let scrollers = new WeakMap<HTMLElement, HTMLElement | null>();
+let rails = new WeakMap<HTMLElement, HTMLElement | null>();
+/** Pictures that could lie over a control (a film, a match); most pages have none on show. */
+let covers: HTMLElement[] = [];
+let refreshing = () => {};
+function invalidateFocusCache() {
+  cacheDirty = true;
+  // Found again while the remote rests, so the next press does not wait for it.
+  refreshing();
+  if (tvMode) refreshing = whenRemoteRests(() => { refreshing = () => {}; window.setTimeout(() => { if (cacheDirty && !document.hidden) getFocusables(); }, 60); });
+}
+
+const RAIL = '.overflow-x-auto';
+const rectOf = (el: HTMLElement): Rect => el.getBoundingClientRect();
+
+function groupUp(list: HTMLElement[]): Group<HTMLElement>[] {
+  const by = new Map<Element | null, HTMLElement[]>();
+  for (const el of list) {
+    const key = el.closest('.tv-full') || el.closest(RAIL) || el.closest('.grid');
+    const g = by.get(key); if (g) g.push(el); else by.set(key, [el]);
+  }
+  return [...by].map(([box, items]) => ({
+    items,
+    menu: !!box?.closest('.tv-full'),
+    box: () => {
+      if (!box) return null;
+      const r = box.getBoundingClientRect();
+      // A shelf runs on sideways and the side menu up and down, past what is on show.
+      if (box.matches(RAIL)) return { left: -Infinity, right: Infinity, top: r.top, bottom: r.bottom };
+      if (box.matches('.tv-full')) return { left: r.left, right: r.right, top: -Infinity, bottom: Infinity };
+      return r;
+    },
+  }));
+}
 
 function getFocusables(): HTMLElement[] {
   const scope: ParentNode = topLayerRoot() ?? document;
-  if (cacheDirty || scope !== cachedScope) {
+  // Going back to a kept section adds and removes nothing: only which one is shown changes.
+  const section = document.querySelector('.tab-in');
+  if (cacheDirty || scope !== cachedScope || section !== cachedSection) {
     cachedScope = scope;
+    cachedSection = section;
     const all = Array.from(scope.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR));
+    // A shelf is on the page or it is not: asked once for the shelf, not for each of its
+    // twenty posters. Measuring one in a row that is not drawn makes the browser lay it out.
+    const shelf = new Map<Element, boolean>();
     cachedFocusables = all.filter((el) => {
+      // A section kept for later (App.tsx) is on the page but not on the screen.
+      if (el.closest('.tab-kept')) return false;
+      // A greyed-out button cannot take the focus: the ring went to it and the choice stayed behind.
+      if (el.matches(':disabled')) return false;
       // Skip focusables nested inside a card — the card itself is the focus unit.
       const card = el.closest('[data-tv-focusable]');
       if (card && card !== el) return false;
+      const rail = el.matches('[data-tv-focusable]') ? el.closest<HTMLElement>(RAIL) : null;
+      if (rail) {
+        let on = shelf.get(rail);
+        if (on === undefined) { on = isElementVisible(rail); shelf.set(rail, on); }
+        return on;
+      }
       return isElementVisible(el);
     });
+    cachedSet = new Set(cachedFocusables);
+    cachedGroups = groupUp(cachedFocusables);
+    scrollers = new WeakMap(); rails = new WeakMap();
+    covers = Array.from(document.querySelectorAll<HTMLElement>('iframe, video'));
     cacheDirty = false;
   }
   return cachedFocusables;
@@ -164,6 +223,21 @@ function isTypingTarget(el: Element | null): boolean {
   if (tag === 'input') return !NOT_TYPED.has((el as HTMLInputElement).type);
   return tag === 'textarea' || (el as HTMLElement).isContentEditable === true;
 }
+/**
+ * A remote that walks onto a search box must be able to walk off it. The box kept every
+ * arrow, so in Music the remote reached "Search any artist" and could never leave (found
+ * 2026-12-04). On a TV, up and down leave a one-line box; left and right leave it from the
+ * end of what is typed, and move the caret inside it otherwise.
+ */
+export function leavesField(el: Element | null, dir: Dir): boolean {
+  if (!el || el.tagName.toLowerCase() !== 'input') return false;
+  if (dir === 'up' || dir === 'down') return true;
+  const i = el as HTMLInputElement;
+  let at: number | null = null, to: number | null = null;
+  try { at = i.selectionStart; to = i.selectionEnd; } catch { /* a type with no caret (email, number) */ }
+  if (at === null || to === null) return !i.value;
+  return dir === 'left' ? at === 0 && to === 0 : at === i.value.length && to === i.value.length;
+}
 const NOT_TYPED = new Set(['range', 'checkbox', 'radio', 'button', 'submit', 'reset', 'color', 'file', 'image']);
 
 // ── The focus highlight ───────────────────────────────────────────────────────
@@ -173,12 +247,16 @@ const NOT_TYPED = new Set(['range', 'checkbox', 'radio', 'button', 'submit', 're
 // on every press, and focus jumped from one button to the next with the page
 // snapping after it (owner, TV, 2026-11-08). The ring is a single small layer
 // moved by transform, so a press costs next to nothing to draw.
-const GLIDE_MS = 170;
-const GLIDE_HELD_MS = 80; // A held key: keep up with the repeat.
+/** What a frame has lately taken while something slides (spatialPick.glideFor): starts as a screen that keeps up. */
+let frameMs = 17;
+/** Moves since the last slide was tried on a screen too slow for one: tried again now and then, it may have been busy. */
+let jumps = 0;
 
 interface Box { x: number; y: number; w: number; h: number }
 let ring: HTMLDivElement | null = null;
 let ringBox: Box | null = null;
+let ringSize = { w: -1, h: -1 };
+let ringShown = false;
 let ringOn: HTMLElement | null = null;
 let glideFrame = 0;
 let gliding = false;
@@ -199,9 +277,13 @@ function ringElement(): HTMLDivElement {
 function paintRing(b: Box) {
   const r = ringElement();
   r.style.transform = `translate3d(${b.x}px,${b.y}px,0)`;
-  r.style.width = `${b.w}px`;
-  r.style.height = `${b.h}px`;
-  r.style.opacity = '1';
+  // Along a shelf the size does not change: writing it anyway had the page laid out and the ring redrawn each frame.
+  if (ringSize.w !== b.w || ringSize.h !== b.h) {
+    r.style.width = `${b.w}px`;
+    r.style.height = `${b.h}px`;
+    ringSize = { w: b.w, h: b.h };
+  }
+  if (!ringShown) { r.style.opacity = '1'; ringShown = true; }
   ringBox = b;
 }
 
@@ -209,7 +291,7 @@ function hideRing() {
   cancelAnimationFrame(glideFrame);
   gliding = false;
   window.clearTimeout(settleTimer);
-  if (ring) ring.style.opacity = '0';
+  if (ring && ringShown) { ring.style.opacity = '0'; ringShown = false; }
   ringBox = null;
   ringOn = null;
 }
@@ -221,12 +303,22 @@ function hideRing() {
  * Play button a player had opened on top of (owner, TV, 2026-11-08).
  */
 function ringBelongsOn(el: HTMLElement, r: DOMRect): boolean {
-  if (el.closest('[data-tv-noring]') || el.matches('iframe, video') || el.querySelector('iframe, video')) return false;
+  if (cacheDirty) covers = Array.from(document.querySelectorAll<HTMLElement>('iframe, video'));
+  if (el.closest('[data-tv-noring]') || el.matches('iframe, video') || covers.some((v) => el.contains(v))) return false;
   if (r.width * r.height >= window.innerWidth * window.innerHeight * 0.6) return false;
   const st = getComputedStyle(el);
   if (st.pointerEvents === 'none' || st.visibility === 'hidden') return false;
   const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
   if (cx < 0 || cy < 0 || cx >= window.innerWidth || cy >= window.innerHeight) return true; // Off screen until the scroll lands.
+  // Asking the browser what is on top at a point costs a TV several milliseconds, and it
+  // was asked on every press, after every move and three times a second. Only a picture
+  // can hide a control this way, so it is asked only where one lies over this control.
+  const under = covers.some((v) => {
+    if (!v.isConnected || el.contains(v)) return false;
+    const b = v.getBoundingClientRect();
+    return b.width > 40 && b.height > 40 && cx >= b.left && cx <= b.right && cy >= b.top && cy <= b.bottom;
+  });
+  if (!under) return true;
   const top = document.elementFromPoint(cx, cy);
   return !(top && top.matches('iframe, video') && !el.contains(top));
 }
@@ -239,7 +331,7 @@ function syncRing() {
   if (r.width <= 1 || r.height <= 1) { hideRing(); return; }
   if (!ringBelongsOn(ringOn, r)) {
     // Kept in mind: a bar that fades back in gets its ring back.
-    if (ring) ring.style.opacity = '0';
+    if (ring && ringShown) { ring.style.opacity = '0'; ringShown = false; }
     ringBox = null;
     return;
   }
@@ -262,18 +354,45 @@ function queueRingSync() {
   requestAnimationFrame(() => { ringSyncQueued = false; syncRing(); });
 }
 
+/** The last control used in each section (by its own box on the page, which stays while the
+ *  section is kept), for Right from the side menu. */
+const lastIn = new WeakMap<Element, HTMLElement>();
+const onScreen = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return r.width > 1 && r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth; };
+const menuWays = {
+  back: () => {
+    const section = document.querySelector('.tab-in');
+    const last = section && lastIn.get(section);
+    if (last?.isConnected && cachedSet.has(last) && onScreen(last)) return last;
+    // A section just opened: what it wants first (the showcase's Play).
+    return cachedFocusables.find((el) => el.hasAttribute('data-tv-initial') && onScreen(el)) || null;
+  },
+  section: () => cachedFocusables.find((el) => el.matches('.tv-full .nav-on, .tv-full [aria-current="page"]')) || null,
+};
+
+/** The one control marked as focused (kept, so no press searches the page for it). */
+let marked: HTMLElement | null = null;
 function clearHighlight() {
-  document.querySelectorAll('.' + FOCUS_CLASS).forEach((n) => n.classList.remove(FOCUS_CLASS));
+  marked?.classList.remove(FOCUS_CLASS);
+  marked = null;
   hideRing();
 }
 
 function highlight(el: HTMLElement) {
-  document.querySelectorAll('.' + FOCUS_CLASS).forEach((n) => n.classList.remove(FOCUS_CLASS));
+  if (marked === el && el.classList.contains(FOCUS_CLASS)) return;
+  marked?.classList.remove(FOCUS_CLASS);
   el.classList.add(FOCUS_CLASS);
+  marked = el;
 }
 
 /** The nearest ancestor that scrolls vertically (a dialog's body), or null for the page itself. */
 function scrollParent(el: HTMLElement): HTMLElement | null {
+  const known = scrollers.get(el);
+  if (known !== undefined && (!known || known.isConnected)) return known;
+  const found = findScrollParent(el);
+  scrollers.set(el, found);
+  return found;
+}
+function findScrollParent(el: HTMLElement): HTMLElement | null {
   for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
     const oy = getComputedStyle(p).overflowY;
     if ((oy === 'auto' || oy === 'scroll') && p.scrollHeight > p.clientHeight + 2) return p;
@@ -283,6 +402,13 @@ function scrollParent(el: HTMLElement): HTMLElement | null {
 
 /** The nearest ancestor that scrolls sideways (a rail), or null. */
 function railParent(el: HTMLElement): HTMLElement | null {
+  const known = rails.get(el);
+  if (known !== undefined && (!known || known.isConnected)) return known;
+  const found = findRailParent(el);
+  rails.set(el, found);
+  return found;
+}
+function findRailParent(el: HTMLElement): HTMLElement | null {
   for (let p = el.parentElement; p && p !== document.body; p = p.parentElement) {
     if (p.scrollWidth <= p.clientWidth + 2) continue;
     const ox = getComputedStyle(p).overflowX;
@@ -360,7 +486,14 @@ function glideTo(el: HTMLElement, vertical: boolean, end?: 'top' | 'bottom') {
   else if (vertical) dy = (r.top + r.height / 2) - (view.top + view.bottom) / 2;
   else if (r.top < view.top + padTop) dy = r.top - (view.top + padTop);
   else if (r.bottom > view.bottom - padBottom) dy = r.bottom - (view.bottom - padBottom);
-  dy = clamp(dy, -scroller.scrollTop, scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop);
+  // The side menu stays where it is: walking it scrolled the page behind it, drawing a page
+  // nobody was moving on every press, and losing the viewer's place in it.
+  if (!sp && el.closest('.tv-full, .tv-rail')) dy = 0;
+  // Showing the foot of the page must not push what the remote is on off the screen: in Flow
+  // Channels, Down on the last row left the viewer with nothing selected in sight.
+  if (end === 'bottom') dy = Math.min(dy, r.top - (view.top + padTop));
+  if (end === 'top') dy = Math.max(dy, r.bottom - (view.bottom - padBottom));
+  if (dy) dy = clamp(dy, -scroller.scrollTop, scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop);
 
   const showRing = ringBelongsOn(el, r);
   if (showRing) {
@@ -374,10 +507,14 @@ function glideTo(el: HTMLElement, vertical: boolean, end?: 'top' | 'bottom') {
   const fromTop = scroller.scrollTop;
   const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // The sidebar moves at once, as it always did (owner, 2026-11-08).
-  const ms = reduce || el.closest('.tv-full, .tv-rail') ? 0 : heldKey ? GLIDE_HELD_MS : GLIDE_MS;
+  let ms = reduce || el.closest('.tv-full, .tv-rail') ? 0 : glideFor(frameMs, heldKey);
+  if (!ms && frameMs > 42 && ++jumps >= 12) { jumps = 0; frameMs = 34; }
   const start = performance.now();
+  let lastFrame = 0;
   gliding = true;
   const step = (now: number) => {
+    if (lastFrame && ms) frameMs = averageFrame(frameMs, now - lastFrame);
+    lastFrame = now;
     const p = ms ? Math.min(1, (now - start) / ms) : 1;
     const e = 1 - (1 - p) ** 3;
     if (rail && dx) rail.scrollLeft = fromLeft + dx * e;
@@ -396,14 +533,20 @@ function glideTo(el: HTMLElement, vertical: boolean, end?: 'top' | 'bottom') {
 
 /** The current press is a key held down: glide faster, to keep up. */
 let heldKey = false;
+/** When the remote last moved to a control. */
+let lastMoveAt = 0;
 
 function focusElement(el: HTMLElement, vertical = false, end?: 'top' | 'bottom') {
+  lastMoveAt = performance.now();
+  noteRemote(lastMoveAt);
   try {
     el.focus({ preventScroll: true });
   } catch {
     el.focus();
   }
   highlight(el);
+  const section = el.closest('.tab-in');
+  if (section && !el.closest('[role="dialog"], [data-tv-layer]')) lastIn.set(section, el);
   // Not left to the focus event alone: a page that is not the active window gets none.
   rememberPlace(el);
   // Tactile tick as focus lands on a new tile, for a gamepad. Not on a TV: it
@@ -492,97 +635,6 @@ export function okGoesToPriority(active: Element | null): boolean {
   return !!active.closest('[data-tv-noring], [data-tv-priority]');
 }
 
-/**
- * Pick the best element in `dir` from `current`.
- *
- * Overlap-first, which is what makes a remote feel predictable. The previous
- * version scored purely on centre-to-centre distance, so a press of Right could
- * land on a tile in a DIFFERENT row simply because its centre happened to be
- * closer — the diagonal drift that makes D-pad navigation feel broken on a
- * rail-based layout like this one.
- *
- * Now a candidate that overlaps the current element on the perpendicular axis —
- * i.e. genuinely in the same row for left/right, or the same column for
- * up/down — always beats one that does not, and among those the nearest edge
- * wins. Only when nothing overlaps (moving between sections, or off the end of
- * a rail) do we fall back to a distance score.
- *
- * Distances are measured EDGE to EDGE, so a tall tile next to a short one is
- * still correctly seen as adjacent.
- */
-function pickInDirection(current: HTMLElement, dir: Dir, candidates: HTMLElement[]): HTMLElement | null {
-  const c = current.getBoundingClientRect();
-  const horizontal = dir === 'left' || dir === 'right';
-
-  let bestAligned: HTMLElement | null = null;
-  let bestAlignedDist = Infinity;
-  let bestAlignedOverlap = -1;
-  let bestLoose: HTMLElement | null = null;
-  let bestLooseScore = Infinity;
-  let bestLooseReach = Infinity;
-
-  for (const el of candidates) {
-    if (el === current) continue;
-    const r = el.getBoundingClientRect();
-
-    // Must lie strictly in the pressed direction.
-    let primary: number;
-    switch (dir) {
-      case 'right':
-        if (r.left < c.right - 2) continue;
-        primary = r.left - c.right;
-        break;
-      case 'left':
-        if (r.right > c.left + 2) continue;
-        primary = c.left - r.right;
-        break;
-      case 'down':
-        if (r.top < c.bottom - 2) continue;
-        primary = r.top - c.bottom;
-        break;
-      default: // up
-        if (r.bottom > c.top + 2) continue;
-        primary = c.top - r.bottom;
-        break;
-    }
-    if (primary < 0) primary = 0;
-
-    // Perpendicular overlap → same row (horizontal) or same column (vertical).
-    const overlap = horizontal
-      ? Math.min(c.bottom, r.bottom) - Math.max(c.top, r.top)
-      : Math.min(c.right, r.right) - Math.max(c.left, r.left);
-
-    if (overlap > 0) {
-      // Nearest wins; when several sit at the same distance — which is the norm
-      // in a grid, where a whole rail shares one top edge — the one that
-      // overlaps MOST wins. Without this tie-break every downward press from
-      // anywhere in a rail landed on the same leftmost tile of the next rail.
-      const nearer = primary < bestAlignedDist - 1;
-      const tiedButBetterAligned = primary <= bestAlignedDist + 1 && overlap > bestAlignedOverlap;
-      if (nearer || tiedButBetterAligned) {
-        bestAlignedDist = primary;
-        bestAlignedOverlap = overlap;
-        bestAligned = el;
-      }
-    } else {
-      const cross = horizontal
-        ? Math.abs((r.top + r.bottom) / 2 - (c.top + c.bottom) / 2)
-        : Math.abs((r.left + r.right) / 2 - (c.left + c.right) / 2);
-      const score = primary + cross * 2;
-      if (score < bestLooseScore) {
-        bestLooseScore = score;
-        bestLooseReach = primary + cross;
-        bestLoose = el;
-      }
-    }
-  }
-  // A control just off the column, nearer than anything in it, is the one
-  // meant: from the music player's top bar, Down reached the progress bar
-  // under the artwork and skipped the Song/Video switch right below.
-  if (bestAligned && bestLoose && bestLooseReach < bestAlignedDist) return bestLoose;
-  return bestAligned || bestLoose;
-}
-
 function nearestToViewportTopLeft(candidates: HTMLElement[]): HTMLElement | null {
   let best: HTMLElement | null = null;
   let bestScore = Infinity;
@@ -651,7 +703,14 @@ export function initSpatialNavigation() {
   // When a dialog (modal / sign-in / player) appears, jump focus to its primary
   // action so "press OK to play / sign in" is a single click. Each element is
   // auto-focused only once, so the user can freely move away afterwards.
-  const observer = new MutationObserver(() => {
+  const carries = (n: Node) => n.nodeType === 1 && ((n as Element).matches(FOCUSABLE_SELECTOR + ',iframe,video,[role="dialog"],[data-tv-layer]') || !!(n as Element).querySelector(FOCUSABLE_SELECTOR + ',iframe,video,[role="dialog"],[data-tv-layer]'));
+  const observer = new MutationObserver((changes) => {
+    // The large preview rewrites its words and the clock ticks: no control came or went, so
+    // what is known about them stands. Finding them all again was the first cost of the next press.
+    if (changes.some((c) => c.type === 'attributes')) invalidateFocusCache(); // a button was greyed out, or came back
+    const moved = changes.filter((c) => c.type === 'childList' && !(c.target instanceof Element && c.target.closest('.tv-preview-panel')) && ![...c.addedNodes, ...c.removedNodes].every((n) => n === ring));
+    if (!moved.length) return;
+    if (!moved.some((c) => [...c.addedNodes, ...c.removedNodes].some(carries))) { if (tvMode) queueRingSync(); return; }
     invalidateFocusCache();
     if (!tvMode) return;
     queueRingSync();
@@ -667,7 +726,7 @@ export function initSpatialNavigation() {
       requestAnimationFrame(restorePlace);
     }
   });
-  observer.observe(document.body, { childList: true, subtree: true });
+  observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
   window.addEventListener('resize', () => { invalidateFocusCache(); queueRingSync(); });
   // Anything else that scrolls under the ring takes it along.
   let scrollPending = false;
@@ -729,9 +788,14 @@ export function initSpatialNavigation() {
 
       enableTvMode();
       heldKey = e.repeat;
+      // Held: one move at a time, and a press that waited too long is dropped, not played late.
+      if (e.repeat && !(isTypingTarget(active) && !onTelevision()) && !active?.closest('[data-tv-keys], [data-tv-seek]') && !(active instanceof HTMLInputElement && active.type === 'range')) {
+        const now = performance.now();
+        if (!takeHeldPress(now, e.timeStamp, lastMoveAt)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      }
 
       // Let arrow keys move the caret while typing in a text field.
-      if (isTypingTarget(active)) return;
+      if (isTypingTarget(active) && !(onTelevision() && leavesField(active, dir))) return;
 
       // A slider (the music player's progress bar) takes left and right to
       // seek; up and down leave it, like any other control.
@@ -748,7 +812,7 @@ export function initSpatialNavigation() {
       if (focusables.length === 0) return;
 
       const current =
-        active && active !== document.body && focusables.includes(active)
+        active && active !== document.body && cachedSet.has(active)
           ? active
           : nearestToViewportTopLeft(focusables);
 
@@ -764,18 +828,18 @@ export function initSpatialNavigation() {
       const vertical = dir === 'up' || dir === 'down';
       // Rows of choices (the servers strip). Sideways stays on the row; up and
       // down go to the next row even when it is too short to sit under this chip.
-      let pool = focusables;
+      let pool: Group<HTMLElement>[] | null = null;
       const stripRow = current.closest('[data-strip-row]');
       if (stripRow) {
         const rows = Array.from(stripRow.parentElement?.querySelectorAll(':scope > [data-strip-row]') ?? []);
         const beside = vertical ? rows[rows.indexOf(stripRow) + (dir === 'down' ? 1 : -1)] : stripRow;
-        if (beside) pool = focusables.filter((f) => beside.contains(f));
+        if (beside) pool = [{ items: focusables.filter((f) => beside.contains(f)), box: () => null }];
       }
-      const next = pickInDirection(current, dir, pool);
+      const next = pool ? pickGrouped(current, dir, pool, rectOf) : pickOnPage(current, dir, cachedGroups, rectOf, menuWays);
       if (next) {
         e.preventDefault();
         // Up onto the first row: show the top of the page too (the banner, the title).
-        focusElement(next, vertical, dir === 'up' && !pickInDirection(next, 'up', focusables) ? 'top' : undefined);
+        focusElement(next, vertical, dir === 'up' && !anyInDirection(next, 'up', cachedGroups.filter((g) => !!g.menu === !!next.closest('.tv-full')), rectOf) ? 'top' : undefined);
       } else {
         // Nothing further that way: show the rest of the page in that direction
         // (its top, or what sits below the last row), keeping the focus put.
