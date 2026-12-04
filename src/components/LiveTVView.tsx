@@ -57,7 +57,6 @@ export const CHANNELS: Channel[] = [
   { name: 'GB News', country: 'UK', category: 'News', url: 'https://rakutenaa-lightning-gbnews-rakuten-ccoa9.amagi.tv/playlist/rakutenAA-lightning-gbnews-rakuten/playlist.m3u8' },
   { name: 'Euronews English', country: 'Europe', category: 'News', kind: 'yt', url: 'https://www.youtube.com/embed/live_stream?channel=UCSrZ3UV4jOidv8ppoVuvW9Q&autoplay=1' },
   { name: 'TRT World', country: 'Turkey', category: 'News', kind: 'yt', url: 'https://www.youtube.com/embed/live_stream?channel=UC7fWeaHhqgM4Ry-RMpM2YYw&autoplay=1' },
-  { name: 'ABC News Live', country: 'USA', category: 'News', url: 'https://abcnews-streams.akamaized.net/hls/live/2023560/abcnewshudson1/master.m3u8' },
   { name: 'CBS News', country: 'USA', category: 'News', url: 'https://cbsn-us.cbsnstream.cbsnews.com/out/v1/55a8648e8f134e82a470f83d562deeca/master.m3u8' },
   { name: 'NBC News NOW', country: 'USA', category: 'News', kind: 'yt', url: 'https://www.youtube.com/embed/live_stream?channel=UCeY0bbntWzzVIaj2z3QigXg&autoplay=1' },
   { name: 'CNA', country: 'Singapore', category: 'News', kind: 'yt', url: 'https://www.youtube.com/embed/live_stream?channel=UC83jt4dlz1Gjl58fzQrrKZg&autoplay=1' },
@@ -89,7 +88,6 @@ export const CHANNELS: Channel[] = [
   { name: 'Swerve Sports', country: 'USA', category: 'Sports', url: 'https://linear-253.frequency.stream/mt/roku/253/hls/master/playlist.m3u8' },
   { name: "Women's Sports Network", country: 'USA', category: 'Sports', url: 'https://d39accvx65hq9o.cloudfront.net/Womens_Sports_Network.m3u8' },
   { name: 'Glory Kickboxing', country: 'Netherlands', category: 'Sports', url: 'https://6f972d29.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/UmFrdXRlblRWLWV1X0dsb3J5S2lja2JveGluZ19ITFM/playlist.m3u8' },
-  { name: 'Willow Sports', country: 'USA', category: 'Sports', url: 'https://d36r8jifhgsk5j.cloudfront.net/Willow_TV1080p.m3u8' },
   { name: 'DD Sports', country: 'India', category: 'Sports', url: 'https://d3qs3d2rkhfqrt.cloudfront.net/out/v1/b17adfe543354fdd8d189b110617cddd/index.m3u8' },
   // Documentary / Science
   //
@@ -101,7 +99,6 @@ export const CHANNELS: Channel[] = [
   // they play in the APK (native /__hlsproxy) and are dead on the web build.
   // Only CORS-clean feeds are listed, so a channel works on every surface.
   { name: 'DW Documentary', country: 'Germany', category: 'Documentary', url: 'https://dwamdstream104.akamaized.net/hls/live/2015530/dwstream104/index.m3u8' },
-  { name: 'Documentary Plus', country: 'USA', category: 'Documentary', url: 'https://1d153317c8db4250b3789601274e2402.mediatailor.us-west-2.amazonaws.com/v1/master/ba62fe743df0fe93366eba3a257d792884136c7f/LINEAR-887-DOCUMENTARYINTERNATIONAL-DOCUMENTARYPLUS/mt/documentaryplus/887/hls/master/playlist.m3u8' },
   { name: 'CGTN Documentary', country: 'China', category: 'Documentary', url: 'https://amg00405-rakutentv-cgtndocumentary-rakuten-0ql8j.amagi.tv/master.m3u8' },
   { name: 'Autentic History', country: 'Germany', category: 'Documentary', url: 'https://9e754fa707344ccca6d84955c8fcaf36.mediatailor.us-east-1.amazonaws.com/v1/master/44f73ba4d03e9607dcd9bebdcb8494d86964f1d8/RlaxxTV-eu_AutenticHistory/playlist.m3u8' },
   // Science. NOTE: the old "NASA TV" entry is gone. Its feed now returns 403,
@@ -114,7 +111,6 @@ export const CHANNELS: Channel[] = [
   { name: 'WildEarth', country: 'South Africa', category: 'Wildlife', url: 'https://dqga3jatxofgx.cloudfront.net/WildEarth.m3u8' },
   { name: 'Real Wild', country: 'UK', category: 'Wildlife', url: 'https://cdn-apse1-prod.tsv2.amagi.tv/linear/amg00426-littledotstudio-realwildnz-samsungnz/playlist.m3u8' },
   // Anime / cartoons
-  { name: 'Anime x HIDIVE', country: 'Global', category: 'Anime', url: 'https://d3f088nnrrvkwf.cloudfront.net/v1/amc_anime_x_hidive_1/samsungheadend_us/latest/main/hls/playlist.m3u8' },
   { name: 'FilmRise Anime', country: 'Global', category: 'Anime', url: 'https://dvu7aia8rjlfm.cloudfront.net/master.m3u8' },
   { name: 'Kartoon Channel', country: 'USA', category: 'Anime', url: 'https://d2z0ysa6dgxhlc.cloudfront.net/kchan.m3u8' },
   { name: 'Toon Goggles', country: 'Global', category: 'Anime', url: 'https://amg01329-otterainc-toongoggles-samsungau-ad-4c.amagi.tv/playlist/amg01329-otterainc-toongoggles-samsungau/playlist.m3u8' },

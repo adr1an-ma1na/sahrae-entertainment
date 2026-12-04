@@ -90,7 +90,6 @@ const CHANNELS: Channel[] = [
   { name: 'Cricket Gold', category: 'Cricket', desc: 'Cricket all formats live', url: 'https://streams2.sofast.tv/ptnr-yupptv/title-cricketgold/v1/master/611d79b11b77e2f571934fd80ca1413453772ac7/b2048bb8-1686-4432-aa50-647245383e0c/manifest.m3u8' },
   { name: 'Tennis Channel', category: 'Tennis', desc: 'ATP / WTA tennis live', url: 'https://cdn-ue1-prod.tsv2.amagi.tv/linear/amg01444-tennischannelth-tennischannelnl-samsungnl/playlist.m3u8' },
   { name: 'Stadium Live', category: 'General', desc: 'Live US sports network', url: 'https://wurl120sports.global.transmit.live/hls/679a907dce42a042c23ace37/v1/stadium_gracenote/samsung_us/latest/main/hls/playlist.m3u8' },
-  { name: 'Fubo Sports', category: 'General', desc: 'Live sports & analysis', url: 'https://dnf08l6u6uxnz.cloudfront.net/master.m3u8' },
   { name: 'SportsGrid Network', category: 'General', desc: 'Live sports news & odds', url: 'https://sportsgrid-samsungus.amagi.tv/playlist.m3u8' },
   { name: 'Pluto Sports HD', category: 'General', desc: '24/7 Live sports events', url: 'https://service-stitcher-ipv4.clusters.pluto.tv/stitch/hls/channel/58bc10efdbf2c019013bd352/master.m3u8?advertisingId=&appName=web&appVersion=unknown&clientDeviceType=0&deviceDNT=0&deviceId=1&deviceMake=Chrome&deviceModel=Chrome&deviceType=web&deviceVersion=unknown' },
   { name: '30A Golf', category: 'General', desc: 'Golf tournaments & highlights', url: 'https://30a-tv.com/feeds/vidaa/golf.m3u8' },
@@ -133,7 +132,7 @@ function fallbackChannels(sport: string): Channel[] {
    * resolution: Red Bull TV at 240p is worth more on a motorsport fixture than
    * a crisp channel showing something else.
    */
-  const universal = ['beIN Sports XTRA', 'SportsGrid Network', 'Stadium Live', 'Red Bull TV', 'Fubo Sports', 'Pluto Sports HD']
+  const universal = ['beIN Sports XTRA', 'SportsGrid Network', 'Stadium Live', 'Red Bull TV', 'Pluto Sports HD']
     .map((n) => CHANNELS.find((c) => c.name === n))
     .filter((c): c is Channel => !!c);
   const seen = new Set<string>();
