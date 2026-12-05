@@ -18,6 +18,9 @@ export interface EqSettings {
   treble: number;  // 0..1000: a high shelf, up to +8 dB (eqCore.ts)
   boost: number;   // 0..600 mB: volume boost, up to twice the level, behind a limiter
   preset: string;
+  /** While a quick Bass + / Treble + is on: the level it replaced, to go back to. */
+  qb?: number | null;
+  qt?: number | null;
 }
 
 export const EQ_FREQS = ['60Hz', '230Hz', '910Hz', '3.6kHz', '14kHz'];
@@ -67,8 +70,37 @@ const DEFAULT: EqSettings = { on: false, bands: [0, 0, 0, 0, 0], bass: 0, spatia
 /** A preset's whole voicing over the current settings. Volume boost is the listener's own level and stays. */
 export function withPreset(s: EqSettings, name: string): EqSettings {
   const ex = PRESET_EXTRAS[name];
-  return { ...s, bands: (EQ_PRESETS[name] || EQ_PRESETS.Flat).slice(), preset: name, on: true,
+  return { ...s, bands: (EQ_PRESETS[name] || EQ_PRESETS.Flat).slice(), preset: name, on: true, qb: null, qt: null,
     ...(ex ? { bass: ex.bass, spatial: ex.spatial, loud: ex.loud, treble: ex.treble ?? s.treble } : {}) };
+}
+
+// ── Quick Bass + / Treble + (owner, 2026-12-06: one tap each, on their own) ──
+/**
+ * What one tap adds: +6 dB of bass shelf (felt in the chest, short of boom) and +5 dB of
+ * treble shelf (clear and airy, short of hiss). Strong enough to hear at once on a phone
+ * speaker or earbuds, which is where a quick button gets pressed.
+ */
+export const QUICK_BASS = 670;
+export const QUICK_TREBLE = 620;
+
+export const quickOn = (s: EqSettings, which: 'bass' | 'treble'): boolean =>
+  s.on && (which === 'bass' ? s.qb != null : s.qt != null);
+
+/**
+ * One tap: on lifts it (never lowers a higher setting), off puts back what was there. With
+ * the equaliser off, it starts from a flat sound, so an old preset does not come back with
+ * it; with both off and nothing else shaped, the equaliser goes off again.
+ */
+export function toggleQuick(s: EqSettings, which: 'bass' | 'treble'): EqSettings {
+  const key = which === 'bass' ? 'bass' : 'treble', prev = which === 'bass' ? 'qb' : 'qt';
+  const amount = which === 'bass' ? QUICK_BASS : QUICK_TREBLE;
+  if (quickOn(s, which)) {
+    const n: EqSettings = { ...s, [key]: s[prev] ?? 0, [prev]: null };
+    const plain = n.bass === 0 && n.treble === 0 && n.spatial === 0 && n.loud === 0 && n.boost === 0 && n.bands.every((b) => b === 0) && n.qb == null && n.qt == null;
+    return plain ? { ...n, on: false } : n;
+  }
+  const base: EqSettings = s.on ? s : { ...s, on: true, bands: [0, 0, 0, 0, 0], bass: 0, treble: 0, spatial: 0, loud: 0, preset: 'Flat', qb: null, qt: null };
+  return { ...base, [prev]: base[key], [key]: Math.max(base[key], amount) };
 }
 
 export function loadEq(): EqSettings {
@@ -96,11 +128,14 @@ export function applyEq(s: EqSettings): void {
 }
 
 export const EQ_CHANGE = 'sahrae:eqchange';
+/** Every save, so the quick buttons and the panel always agree. */
+export const EQ_SAVED = 'sahrae:eqsaved';
 
 export function saveEq(s: EqSettings): void {
   const wasOn = loadEq().on;
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ }
   applyEq(s);
+  try { window.dispatchEvent(new Event(EQ_SAVED)); } catch { /* no window */ }
   // Switching it on or off changes which engine a song plays through (hifiAudio.ts).
   if (wasOn !== s.on && !nativeFx) { try { window.dispatchEvent(new Event(EQ_CHANGE)); } catch { /* no window */ } }
 }

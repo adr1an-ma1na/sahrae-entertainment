@@ -15,7 +15,7 @@ import { isDataSaver } from '../services/dataSaver';
 import { artistKey } from '../services/taste';
 import { upNext } from '../services/upNext';
 import { songBase, isVersion, dealQueue, onePerPlay, shuffled } from '../services/curate';
-import { hifiWanted, hifiSrc, prefetchHifi } from '../services/hifiAudio';
+import { hifiWanted, hifiSrc, prefetchHifi, hifiAvailable } from '../services/hifiAudio';
 import { Capacitor } from '@capacitor/core';
 import { musicVideoFor } from '../services/musicVideo.ts';
 import { logPlay } from '../services/recap.ts';
@@ -1172,9 +1172,11 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     if (at > 3) setTimeout(() => seekRef.current(at), 2500);
   };
 
-  // Switching the equaliser on or off moves the song to the engine it can shape.
+  // Switching the equaliser on or off moves the song to the engine it can shape. Only the app
+  // has that engine (hifiAudio.ts); on the web the song stays in YouTube's player either way, so
+  // reloading it there only restarted the song (found 2026-12-06 with the quick Bass + button).
   useEffect(() => {
-    const on = () => reloadCurrentRef.current();
+    const on = () => { if (hifiAvailable()) reloadCurrentRef.current(); };
     window.addEventListener(EQ_CHANGE, on);
     return () => window.removeEventListener(EQ_CHANGE, on);
   }, []);

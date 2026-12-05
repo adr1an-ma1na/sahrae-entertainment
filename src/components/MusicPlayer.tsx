@@ -9,6 +9,7 @@ import { DynamicBackground } from './ui/DynamicBackground';
 import { posterColor, cachedPosterColor } from '../services/posterColor';
 import { isTelevision, tvFocus } from '../tv/spatialNavigation';
 import EqualizerPanel from './EqualizerPanel';
+import QuickBoost from './ui/QuickBoost';
 import PodcastPlayer from './PodcastPlayer';
 import SongVideoStage from './SongVideoStage';
 import { BeatGlow } from './ui/BeatGlow';
@@ -431,7 +432,9 @@ export default function MusicPlayer() {
             </div>
 
             {/* Secondary controls — podcasts: Speed + Sleep; music: Lyrics. EQ + Queue always. */}
-            <div className="flex items-center justify-center gap-2 mt-5 flex-wrap shrink-0">
+            {/* Bass + and Treble +: one tap each, kept together on a line of their own (QuickBoost). */}
+            <div className="flex justify-center mt-5 shrink-0"><QuickBoost /></div>
+            <div className="flex items-center justify-center gap-2 mt-3 flex-wrap shrink-0">
               {isPodcast ? (
                 <>
                   <button onClick={cycleSpeed} tabIndex={0} data-tv-focusable className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition-colors ${speed !== 1 ? 'bg-sauti text-amber-950' : 'glass-liquid text-white'}`}><Gauge className="w-4 h-4" /> {speed}×</button>

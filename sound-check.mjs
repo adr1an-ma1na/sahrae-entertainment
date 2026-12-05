@@ -7,7 +7,7 @@ globalThis.window = globalThis;
 globalThis.fetch = async () => ({ ok: false });
 const core = await import('./src/services/eqCore.ts');
 const { responseAt, curvePeakDb, autoTrim, boostGain, boostPercent, widthMatrix, trebleAtMb, SIGNATURES, BOOST_MAX_MB } = core;
-const { EQ_PRESETS, PRESET_EXTRAS, withPreset, loadEq } = await import('./src/services/eq.ts');
+const { EQ_PRESETS, PRESET_EXTRAS, withPreset, loadEq, toggleQuick, quickOn, QUICK_BASS, QUICK_TREBLE } = await import('./src/services/eq.ts');
 let pass = 0, fail = 0;
 const eq = (name, a, b) => { if (JSON.stringify(a) === JSON.stringify(b)) { pass++; console.log('  ok', name); } else { fail++; console.log('  FAIL', name, JSON.stringify(a), '!=', JSON.stringify(b)); } };
 const near = (a, b, tol) => Math.abs(a - b) <= tol;
@@ -63,6 +63,24 @@ eq('a signature brings its own treble, the volume boost stays', [ref.treble, ref
 eq('a genre preset without a treble of its own keeps the listener\'s', withPreset(mine, 'Jazz').treble, 300);
 localStorage.setItem('sahrae.eq.v1', JSON.stringify({ on: true, bands: [100, 0, 0, 0, 0], bass: 200, spatial: 0, loud: 0, preset: 'Custom' }));
 eq('settings saved before the boosts existed load with them at zero', [loadEq().treble, loadEq().boost, loadEq().bass], [0, 0, 200]);
+
+console.log('\nquick Bass + and Treble +');
+const off = { on: false, bands: [300, 0, 0, 200, 400], bass: 0, treble: 0, spatial: 0, loud: 0, boost: 0, preset: 'Rock' };
+const b1 = toggleQuick(off, 'bass');
+eq('one tap from off: bass up, the old preset does not come back with it', [b1.on, b1.bands, quickOn(b1, 'bass'), quickOn(b1, 'treble')], [true, [0, 0, 0, 0, 0], true, false]);
+eq('about +6 dB of bass and +5 dB of treble a tap', [core.bassDb(QUICK_BASS).toFixed(1), core.trebleDb(QUICK_TREBLE).toFixed(1)], ['6.0', '5.0']);
+const bt = toggleQuick(b1, 'treble');
+eq('treble on its own, bass left as it is', [bt.bass, bt.treble, quickOn(bt, 'bass'), quickOn(bt, 'treble')], [QUICK_BASS, QUICK_TREBLE, true, true]);
+const t2 = toggleQuick(bt, 'bass');
+eq('bass off again, treble still on', [t2.bass, t2.treble, quickOn(t2, 'bass'), quickOn(t2, 'treble'), t2.on], [0, QUICK_TREBLE, false, true, true]);
+eq('both off and nothing else shaped: the equaliser goes off', toggleQuick(t2, 'treble').on, false);
+const living = withPreset({ ...off, on: true }, 'Living Room');
+const lb = toggleQuick(living, 'bass');
+eq('over a signature: lifted, then back to the signature\'s own bass', [lb.bass, toggleQuick(lb, 'bass').bass, toggleQuick(lb, 'bass').preset], [QUICK_BASS, 250, 'Living Room']);
+const sup = withPreset({ ...off, on: true }, 'Super Bass');
+eq('never lowers a stronger bass already set', [toggleQuick(sup, 'bass').bass, toggleQuick(toggleQuick(sup, 'bass'), 'bass').bass], [1000, 1000]);
+eq('choosing a preset ends the quick boosts', [quickOn(withPreset(bt, 'Reference'), 'bass'), quickOn(withPreset(bt, 'Reference'), 'treble')], [false, false]);
+eq('the volume boost is never touched', toggleQuick({ ...b1, boost: 300 }, 'bass').boost, 300);
 
 console.log('\nthe phone mirrors it (AudioFx.java)');
 const java = readFileSync('./android-overlay/app/src/main/java/com/sahrae/entertainment/AudioFx.java', 'utf8');

@@ -141,14 +141,14 @@ export default function EqualizerPanel({ open, onClose }: { open: boolean; onClo
             <div className="flex items-center gap-3">
               <span className="w-28 flex items-center gap-1.5 text-xs font-bold text-zinc-300 shrink-0"><Waves className="w-3.5 h-3.5 text-sauti" /> Bass Boost</span>
               <input type="range" min={0} max={1000} step={10} value={eq.bass}
-                onChange={(e) => commit({ ...eq, bass: Number(e.target.value), on: true })}
+                onChange={(e) => commit({ ...eq, bass: Number(e.target.value), on: true, qb: null })}
                 tabIndex={0} data-tv-focusable className="flex-1 h-1.5 cursor-pointer" style={{ accentColor: 'var(--acc-400)' }} aria-label="Bass boost" />
               <span className="w-12 text-right text-[11px] font-semibold text-zinc-300 tabular shrink-0">+{bassDb(eq.bass).toFixed(1)} dB</span>
             </div>
             <div className="flex items-center gap-3">
               <span className="w-28 flex items-center gap-1.5 text-xs font-bold text-zinc-300 shrink-0"><AudioWaveform className="w-3.5 h-3.5 text-sauti" /> Treble Boost</span>
               <input type="range" min={0} max={1000} step={10} value={eq.treble ?? 0}
-                onChange={(e) => commit({ ...eq, treble: Number(e.target.value), on: true })}
+                onChange={(e) => commit({ ...eq, treble: Number(e.target.value), on: true, qt: null })}
                 tabIndex={0} data-tv-focusable className="flex-1 h-1.5 cursor-pointer" style={{ accentColor: 'var(--acc-400)' }} aria-label="Treble boost" />
               <span className="w-12 text-right text-[11px] font-semibold text-zinc-300 tabular shrink-0">+{trebleDb(eq.treble ?? 0).toFixed(1)} dB</span>
             </div>

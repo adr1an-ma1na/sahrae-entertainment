@@ -8,6 +8,7 @@ import { chapterAt, parseNotes } from '../services/showNotes';
 import { decodeEntities } from '../services/episodeVideo';
 import { CoverArt } from './ui/CoverArt';
 import { DynamicBackground } from './ui/DynamicBackground';
+import QuickBoost from './ui/QuickBoost';
 
 /**
  * Now Playing for podcasts and audiobooks (owner, 2026-11-19: "this podcast
@@ -283,6 +284,7 @@ export default function PodcastPlayer({ speed, cycleSpeed, sleepMin, cycleSleep,
               <button onClick={cycleSpeed} tabIndex={0} data-tv-focusable className={`pod-pill ${speed !== 1 ? 'on' : ''}`} aria-label={`Speed ${speed}×`}><Gauge className="w-4 h-4" /> {speed}×</button>
               <button onClick={cycleSleep} tabIndex={0} data-tv-focusable className={`pod-pill ${sleepMin > 0 ? 'on' : ''}`} aria-label="Sleep timer"><Moon className="w-4 h-4" /> {sleepMin > 0 ? `${sleepMin} min` : 'Sleep'}</button>
               {!watching && <button onClick={onEq} tabIndex={0} data-tv-focusable className="pod-pill" aria-label="Equalizer"><SlidersHorizontal className="w-4 h-4" /> Sound</button>}
+              {!watching && <QuickBoost />}
             </div>
           </div>
 
