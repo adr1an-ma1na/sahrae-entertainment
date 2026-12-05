@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
 import { AudioWaveform, Waves } from 'lucide-react';
-import { EQ_SAVED, loadEq, quickOn, saveEq, toggleQuick } from '../../services/eq';
+import { EQ_SAVED, loadEq, nativeEqActive, quickOn, saveEq, toggleQuick } from '../../services/eq';
 import { haptics } from '../../services/haptics';
+import { hifiAvailable } from '../../services/hifiAudio';
+import { useMusic } from '../../hooks/useMusic';
 
 /**
  * Bass + and Treble +, one tap each and each on its own (owner, 2026-12-06), beside the
@@ -9,6 +11,7 @@ import { haptics } from '../../services/haptics';
  * equaliser's own settings, so the panel and these always agree.
  */
 export default function QuickBoost() {
+  const { active, eqReachable } = useMusic();
   const [eq, setEq] = useState(() => loadEq());
   useEffect(() => {
     const f = () => setEq(loadEq());
@@ -34,12 +37,26 @@ export default function QuickBoost() {
     );
   };
 
+  // On the website a song plays inside YouTube's own player, whose sound never passes
+  // through Sahrae (eqWeb.ts), so these cannot change it. Said where they are, once one
+  // is on, rather than leaving a button that seems to do nothing (owner, 2026-12-05).
+  const outOfReach = active && !eqReachable && !nativeEqActive() && !hifiAvailable();
+  const anyOn = quickOn(eq, 'bass') || quickOn(eq, 'treble');
+
   // One control, two halves: each half is its own switch.
   return (
-    <div role="group" aria-label="Quick sound" className="inline-flex items-center gap-1 p-1 rounded-full glass-liquid">
-      {pill('bass', 'Bass +', Waves)}
-      <span aria-hidden className="w-px h-5 bg-white/15" />
-      {pill('treble', 'Treble +', AudioWaveform)}
+    <div className="flex flex-col items-center gap-2">
+      <div role="group" aria-label="Quick sound" className="inline-flex items-center gap-1 p-1 rounded-full glass-liquid">
+        {pill('bass', 'Bass +', Waves)}
+        <span aria-hidden className="w-px h-5 bg-white/15" />
+        {pill('treble', 'Treble +', AudioWaveform)}
+      </div>
+      {outOfReach && anyOn && (
+        <p role="status" className="max-w-xs text-center text-[11px] leading-snug text-amber-200/90">
+          On the website, songs play inside YouTube's player, so their sound can't be changed here.
+          Bass + and Treble + work on podcasts here, and on everything in the Sahrae app.
+        </p>
+      )}
     </div>
   );
 }

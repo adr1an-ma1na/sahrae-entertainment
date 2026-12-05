@@ -101,6 +101,8 @@ export function widthMatrix(spatial: number): [number, number] {
  * bands at its centre (AudioFx.java uses the same first-order shape).
  */
 export const trebleAtMb = (treble: number, hz: number) => Math.round(trebleDb(treble) * 100 * (hz * hz) / (hz * hz + TREBLE_HZ * TREBLE_HZ));
+/** The bass shelf the same way, for the phone's bands (AudioFx.bassAt): full below 110 Hz, fading above. */
+export const bassAtMb = (bass: number, hz: number) => Math.round(bassDb(bass) * 100 * (BASS_HZ * BASS_HZ) / (hz * hz + BASS_HZ * BASS_HZ));
 
 // ── Signatures ──────────────────────────────────────────────────────────────
 /**

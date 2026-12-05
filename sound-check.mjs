@@ -87,6 +87,13 @@ const java = readFileSync('./android-overlay/app/src/main/java/com/sahrae/entert
 eq('same treble corner and ceiling', [/TREBLE_HZ = 5000\b/.test(java), /TREBLE_MAX_MB = 800\b/.test(java), core.TREBLE_HZ, core.TREBLE_MAX_DB], [true, true, 5000, 8]);
 eq('same boost ceiling', [/BOOST_MAX_MB = 600\b/.test(java), BOOST_MAX_MB], [true, 600]);
 eq('the treble reaches the phone\'s top bands, not its bass', [trebleAtMb(1000, 14000), trebleAtMb(1000, 60)], [710, 0]);
+eq('the bass reaches the phone\'s low bands, not its treble', [core.bassAtMb(1000, 60), core.bassAtMb(1000, 14000)], [694, 0]);
+eq('same bass corner and ceiling', [/BASS_HZ = 110\b/.test(java), /BASS_MAX_MB = 900\b/.test(java), core.BASS_HZ, core.BASS_MAX_DB], [true, true, 110, 9]);
+// Android's BassBoost is off on the built-in speaker, so Bass + did nothing there (2026-12-05).
+eq('bass is drawn into the equaliser\'s bands, not left to BassBoost', [/gainAt\(hz\) \+ bassAt\(hz\) \+ trebleAt\(hz\)/.test(java), /new BassBoost/.test(java)], [true, false]);
+eq('the headroom the bands give up is put back after them', [/makeup = headroom;/.test(java), /loud\)\) \+ boost \+ makeup;/.test(java)], [true, true]);
+const qb = readFileSync('./src/components/ui/QuickBoost.tsx', 'utf8');
+eq('on the website, a song out of reach says so instead of doing nothing', /outOfReach && anyOn/.test(qb) && /!hifiAvailable\(\)/.test(qb), true);
 const act = readFileSync('./android-overlay/app/src/main/java/com/sahrae/entertainment/MainActivity.java', 'utf8');
 const eqTs = readFileSync('./src/services/eq.ts', 'utf8');
 eq('the page sends treble and boost, and the app reads them', [/&treble=\$\{s\.treble \| 0\}&boost=\$\{s\.boost \| 0\}/.test(eqTs), /intParam\(u, "treble"\), intParam\(u, "boost"\)/.test(act)], [true, true]);

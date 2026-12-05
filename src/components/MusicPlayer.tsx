@@ -378,7 +378,7 @@ export default function MusicPlayer() {
             )}
 
             {/* Album art (lyrics live in the Up next / Lyrics / Related panel) */}
-            <div className="flex-1 lg:flex-none flex items-center justify-center py-6 lg:pt-0 lg:pb-6 min-h-0 shrink-0">
+            <div className="flex-1 lg:flex-none flex items-center justify-center py-6 lg:pt-8 lg:pb-6 min-h-0 shrink-0">
               {current.artworkLarge || current.artwork ? (
                 <div className="relative w-[min(80vw,42vh)] lg:w-full max-w-[480px] lg:max-w-none"
                   style={{ transform: isPlaying ? 'scale(1)' : 'scale(0.94)', transition: 'transform 420ms cubic-bezier(0.22,1,0.36,1)' }}>

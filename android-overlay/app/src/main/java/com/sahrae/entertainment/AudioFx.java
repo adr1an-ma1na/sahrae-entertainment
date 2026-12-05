@@ -1,6 +1,5 @@
 package com.sahrae.entertainment;
 
-import android.media.audiofx.BassBoost;
 import android.media.audiofx.Equalizer;
 import android.media.audiofx.LoudnessEnhancer;
 import android.media.audiofx.Virtualizer;
@@ -16,8 +15,14 @@ import android.media.audiofx.Virtualizer;
  *
  * The output mix is the whole phone's, so they are held only while Sahrae is
  * playing music or a podcast: another app's sound is never touched, not even
- * after pausing here. Android can refuse any of the four on a given phone, so
+ * after pausing here. Android can refuse any of the three on a given phone, so
  * each stands alone and the Music report says which took.
+ *
+ * Bass and treble are both drawn into the equaliser's own bands (2026-12-05). Android's
+ * BassBoost effect, used before, is switched off on the built-in speaker by Android's own
+ * effects engine (and by many makers'), so Bass + did nothing there. What the bands give up in headroom is
+ * given back through the loudness enhancer, which limits as it lifts, so a boost is
+ * heard as a boost and not as the whole song getting quieter.
  */
 final class AudioFx {
     private AudioFx() {}
@@ -28,7 +33,6 @@ final class AudioFx {
     private static final int SESSION_OUTPUT_MIX = 0;
 
     private static Equalizer eq;
-    private static BassBoost bassBoost;
     private static Virtualizer virtualizer;
     private static LoudnessEnhancer loudness;
 
@@ -41,6 +45,11 @@ final class AudioFx {
     private static final int TREBLE_MAX_MB = 800;
     /** Volume boost: at most +6 dB, through the loudness enhancer, which limits as it lifts. */
     private static final int BOOST_MAX_MB = 600;
+    /** The bass shelf (src/services/eqCore.ts): 110 Hz and below, at most +9 dB. */
+    private static final double BASS_HZ = 110;
+    private static final int BASS_MAX_MB = 900;
+    /** What the equaliser took off the whole curve for headroom, put back after it. */
+    private static int makeup = 0;
     private static Boolean capable;
 
     /** Can this phone put an equaliser on its output at all? Asked once. */
@@ -84,7 +93,6 @@ final class AudioFx {
     private static void sync() {
         if (!on || !playing || !capable()) { releaseAll(); return; }
         applyEqualizer();
-        applyBass();
         applySpatial();
         applyLoudness();
     }
@@ -108,6 +116,12 @@ final class AudioFx {
         return (int) Math.round(treble / 1000.0 * TREBLE_MAX_MB * h2 / (h2 + TREBLE_HZ * TREBLE_HZ));
     }
 
+    /** The bass shelf at a frequency, first-order, as eqCore.bassAtMb gives it. */
+    private static int bassAt(int hz) {
+        double h2 = (double) hz * hz, f2 = BASS_HZ * BASS_HZ;
+        return (int) Math.round(Math.max(0, Math.min(1000, bass)) / 1000.0 * BASS_MAX_MB * f2 / (h2 + f2));
+    }
+
     private static void applyEqualizer() {
         try {
             boolean fresh = eq == null;
@@ -119,10 +133,11 @@ final class AudioFx {
             int peak = 0;
             for (short i = 0; i < count; i++) {
                 int hz = eq.getCenterFreq(i) / 1000;
-                want[i] = gainAt(hz) + trebleAt(hz);
+                want[i] = gainAt(hz) + bassAt(hz) + trebleAt(hz);
                 peak = Math.max(peak, want[i]);
             }
             int headroom = peak / 2;
+            makeup = headroom;
             for (short i = 0; i < count; i++) {
                 int gain = want[i] - headroom;
                 eq.setBandLevel(i, (short) Math.max(range[0], Math.min(range[1], gain)));
@@ -131,19 +146,8 @@ final class AudioFx {
             if (fresh) MainActivity.bgLog("Equalizer on: " + count + " bands on the phone's output");
         } catch (Throwable t) {
             MainActivity.bgLog("Equalizer failed: " + t.getClass().getSimpleName());
+            makeup = 0;
             releaseEq();
-        }
-    }
-
-    private static void applyBass() {
-        try {
-            if (bass <= 0) { releaseBass(); return; }
-            if (bassBoost == null) bassBoost = new BassBoost(PRIORITY, SESSION_OUTPUT_MIX);
-            if (bassBoost.getStrengthSupported()) bassBoost.setStrength((short) Math.max(0, Math.min(1000, bass)));
-            bassBoost.setEnabled(true);
-        } catch (Throwable t) {
-            MainActivity.bgLog("Bass boost not available: " + t.getClass().getSimpleName());
-            releaseBass();
         }
     }
 
@@ -161,8 +165,8 @@ final class AudioFx {
 
     private static void applyLoudness() {
         try {
-            // Loudness and Volume Boost both ask it for gain; it limits what it adds.
-            int gain = Math.max(0, Math.min(2000, loud)) + boost;
+            // Loudness, Volume Boost and the equaliser's headroom all ask it for gain; it limits what it adds.
+            int gain = Math.max(0, Math.min(2000, loud)) + boost + makeup;
             if (gain <= 0) { releaseLoudness(); return; }
             if (loudness == null) loudness = new LoudnessEnhancer(SESSION_OUTPUT_MIX);
             loudness.setTargetGain(Math.min(2600, gain));
@@ -174,13 +178,12 @@ final class AudioFx {
     }
 
     private static void releaseEq() { try { if (eq != null) eq.release(); } catch (Throwable ignore) {} eq = null; }
-    private static void releaseBass() { try { if (bassBoost != null) bassBoost.release(); } catch (Throwable ignore) {} bassBoost = null; }
     private static void releaseVirtualizer() { try { if (virtualizer != null) virtualizer.release(); } catch (Throwable ignore) {} virtualizer = null; }
     private static void releaseLoudness() { try { if (loudness != null) loudness.release(); } catch (Throwable ignore) {} loudness = null; }
 
     private static void releaseAll() {
         releaseEq();
-        releaseBass();
+        makeup = 0;
         releaseVirtualizer();
         releaseLoudness();
     }
