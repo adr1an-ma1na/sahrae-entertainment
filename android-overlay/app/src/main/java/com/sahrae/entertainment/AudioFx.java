@@ -35,7 +35,12 @@ final class AudioFx {
     private static boolean on = false;
     private static boolean playing = false;
     private static int[] bands = new int[5];
-    private static int bass, spatial, loud;
+    private static int bass, spatial, loud, treble, boost;
+    /** The treble shelf (src/services/eqCore.ts): from 5 kHz up, at most +8 dB. */
+    private static final double TREBLE_HZ = 5000;
+    private static final int TREBLE_MAX_MB = 800;
+    /** Volume boost: at most +6 dB, through the loudness enhancer, which limits as it lifts. */
+    private static final int BOOST_MAX_MB = 600;
     private static Boolean capable;
 
     /** Can this phone put an equaliser on its output at all? Asked once. */
@@ -53,12 +58,14 @@ final class AudioFx {
         return capable;
     }
 
-    static synchronized void set(boolean enabled, int[] gains, int bassLevel, int spatialLevel, int loudGain) {
+    static synchronized void set(boolean enabled, int[] gains, int bassLevel, int spatialLevel, int loudGain, int trebleLevel, int boostMb) {
         on = enabled;
         if (gains.length == 5) bands = gains;
         bass = bassLevel;
         spatial = spatialLevel;
         loud = loudGain;
+        treble = Math.max(0, Math.min(1000, trebleLevel));
+        boost = Math.max(0, Math.min(BOOST_MAX_MB, boostMb));
         sync();
     }
 
@@ -95,6 +102,12 @@ final class AudioFx {
         return bands[bands.length - 1];
     }
 
+    /** The treble shelf at a frequency, first-order, as eqCore.trebleAtMb gives it. */
+    private static int trebleAt(int hz) {
+        double h2 = (double) hz * hz;
+        return (int) Math.round(treble / 1000.0 * TREBLE_MAX_MB * h2 / (h2 + TREBLE_HZ * TREBLE_HZ));
+    }
+
     private static void applyEqualizer() {
         try {
             boolean fresh = eq == null;
@@ -102,11 +115,16 @@ final class AudioFx {
             short[] range = eq.getBandLevelRange();
             short count = eq.getNumberOfBands();
             // Boosting every band at once clips. Half the highest boost comes off the whole curve.
+            int[] want = new int[count];
             int peak = 0;
-            for (int g : bands) peak = Math.max(peak, g);
+            for (short i = 0; i < count; i++) {
+                int hz = eq.getCenterFreq(i) / 1000;
+                want[i] = gainAt(hz) + trebleAt(hz);
+                peak = Math.max(peak, want[i]);
+            }
             int headroom = peak / 2;
             for (short i = 0; i < count; i++) {
-                int gain = gainAt(eq.getCenterFreq(i) / 1000) - headroom;
+                int gain = want[i] - headroom;
                 eq.setBandLevel(i, (short) Math.max(range[0], Math.min(range[1], gain)));
             }
             eq.setEnabled(true);
@@ -143,9 +161,11 @@ final class AudioFx {
 
     private static void applyLoudness() {
         try {
-            if (loud <= 0) { releaseLoudness(); return; }
+            // Loudness and Volume Boost both ask it for gain; it limits what it adds.
+            int gain = Math.max(0, Math.min(2000, loud)) + boost;
+            if (gain <= 0) { releaseLoudness(); return; }
             if (loudness == null) loudness = new LoudnessEnhancer(SESSION_OUTPUT_MIX);
-            loudness.setTargetGain(Math.max(0, Math.min(2000, loud)));
+            loudness.setTargetGain(Math.min(2600, gain));
             loudness.setEnabled(true);
         } catch (Throwable t) {
             MainActivity.bgLog("Loudness not available: " + t.getClass().getSimpleName());

@@ -2306,7 +2306,7 @@ public class MainActivity extends BridgeActivity {
                             // The equaliser's settings; the answer says whether this phone can apply them.
                             int[] gains = new int[5];
                             for (int i = 0; i < 5; i++) gains[i] = intParam(u, "b" + i);
-                            AudioFx.set("1".equals(u.getQueryParameter("on")), gains, intParam(u, "bass"), intParam(u, "virt"), intParam(u, "loud"));
+                            AudioFx.set("1".equals(u.getQueryParameter("on")), gains, intParam(u, "bass"), intParam(u, "virt"), intParam(u, "loud"), intParam(u, "treble"), intParam(u, "boost"));
                             return DownloadStore.json("{\"ok\":true,\"fx\":" + AudioFx.capable() + "}");
                         } else if (path.startsWith("/__bglog")) {
                             // The music report: lines from the page, or the whole report to share.

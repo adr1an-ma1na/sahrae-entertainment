@@ -11,7 +11,7 @@ import { isAnime } from '../services/animeProviders';
 import { loadSegments, type Segment } from '../services/skipSegments';
 import { readTrackPrefs, saveTrackPrefs, trackFor, applyCueStyle, subsWanted, langCode, withSubs, type SubSize } from '../services/trackPrefs';
 import { useMyList } from '../hooks/useMyList';
-import { loadEq, saveEq, EQ_PRESETS, PRESET_EXTRAS } from '../services/eq';
+import { loadEq, saveEq, withPreset, PRESET_EXTRAS } from '../services/eq';
 import { haptics } from '../services/haptics';
 import MovieDownloadModal from './MovieDownloadModal';
 import { posterColor, cachedPosterColor } from '../services/posterColor';
@@ -1129,11 +1129,9 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
     { key: 'Vocal', label: 'Dialogue Clarity' },
   ];
   const applyAudioPreset = (name: string) => {
-    if (name === 'Off') saveEq({ on: false, bands: [0, 0, 0, 0, 0], bass: 0, spatial: 0, loud: 0, preset: 'Off' });
-    else {
-      const extra = PRESET_EXTRAS[name] || { bass: 0, spatial: 0, loud: 0 };
-      saveEq({ on: true, bands: EQ_PRESETS[name] || [0, 0, 0, 0, 0], ...extra, preset: name });
-    }
+    // The listener's volume boost is theirs and stays; the rest is the preset's.
+    if (name === 'Off') saveEq({ ...loadEq(), on: false, bands: [0, 0, 0, 0, 0], bass: 0, spatial: 0, loud: 0, treble: 0, preset: 'Off' });
+    else saveEq({ ...withPreset(loadEq(), name), ...(PRESET_EXTRAS[name] ? {} : { bass: 0, spatial: 0, loud: 0, treble: 0 }) });
     setEqPreset(name);
     setShowAudioMenu(false);
   };

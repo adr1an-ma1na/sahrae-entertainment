@@ -1,3 +1,5 @@
+import { SIGNATURES } from './eqCore.ts';
+
 /**
  * Equalizer settings → Android's audio effects (AudioFx.java), which shape
  * everything Sahrae plays, songs in YouTube's player included.
@@ -13,12 +15,16 @@ export interface EqSettings {
   bass: number;    // 0..1000
   spatial: number; // 0..1000 (virtualizer)
   loud: number;    // 0..2000 (loudness enhancer target gain, mB)
+  treble: number;  // 0..1000: a high shelf, up to +8 dB (eqCore.ts)
+  boost: number;   // 0..600 mB: volume boost, up to twice the level, behind a limiter
   preset: string;
 }
 
 export const EQ_FREQS = ['60Hz', '230Hz', '910Hz', '3.6kHz', '14kHz'];
 
 export const EQ_PRESETS: Record<string, number[]> = {
+  // The signatures (eqCore.ts) first: whole voicings, each with its own weight, air and stage.
+  ...Object.fromEntries(SIGNATURES.map((s) => [s.name, s.bands])),
   Premium:       [500, 150, -50, 250, 550],
   Flat:          [0, 0, 0, 0, 0],
   Afrobeats:     [800, 450, -100, 300, 450],
@@ -43,11 +49,12 @@ export const EQ_PRESETS: Record<string, number[]> = {
 
 // Presets that also dial in bass / spatial / loudness for a fuller, "mastered"
 // sound (the rest leave those controls untouched).
-export const PRESET_EXTRAS: Record<string, { bass: number; spatial: number; loud: number }> = {
+export const PRESET_EXTRAS: Record<string, { bass: number; spatial: number; loud: number; treble?: number }> = {
+  ...Object.fromEntries(SIGNATURES.map((s) => [s.name, { bass: s.bass, spatial: s.spatial, loud: s.loud, treble: s.treble }])),
   Premium:      { bass: 480, spatial: 700, loud: 700 },
   Cinema:       { bass: 550, spatial: 850, loud: 450 },
-  'Bass Boost': { bass: 750, spatial: 250, loud: 250 },
-  'Super Bass': { bass: 1000, spatial: 250, loud: 350 },
+  'Bass Boost': { bass: 750, spatial: 250, loud: 250, treble: 0 },
+  'Super Bass': { bass: 1000, spatial: 250, loud: 350, treble: 0 },
   Afrobeats:    { bass: 450, spatial: 450, loud: 450 },
   Amapiano:     { bass: 800, spatial: 400, loud: 350 },
   'Hip-Hop':    { bass: 650, spatial: 300, loud: 450 },
@@ -55,7 +62,14 @@ export const PRESET_EXTRAS: Record<string, { bass: number; spatial: number; loud
 };
 
 const KEY = 'sahrae.eq.v1';
-const DEFAULT: EqSettings = { on: false, bands: [0, 0, 0, 0, 0], bass: 0, spatial: 0, loud: 0, preset: 'Flat' };
+const DEFAULT: EqSettings = { on: false, bands: [0, 0, 0, 0, 0], bass: 0, spatial: 0, loud: 0, treble: 0, boost: 0, preset: 'Flat' };
+
+/** A preset's whole voicing over the current settings. Volume boost is the listener's own level and stays. */
+export function withPreset(s: EqSettings, name: string): EqSettings {
+  const ex = PRESET_EXTRAS[name];
+  return { ...s, bands: (EQ_PRESETS[name] || EQ_PRESETS.Flat).slice(), preset: name, on: true,
+    ...(ex ? { bass: ex.bass, spatial: ex.spatial, loud: ex.loud, treble: ex.treble ?? s.treble } : {}) };
+}
 
 export function loadEq(): EqSettings {
   try {
@@ -74,7 +88,7 @@ export function applyEq(s: EqSettings): void {
   const q =
     `on=${s.on ? 1 : 0}` +
     `&b0=${b[0] | 0}&b1=${b[1] | 0}&b2=${b[2] | 0}&b3=${b[3] | 0}&b4=${b[4] | 0}` +
-    `&bass=${s.bass | 0}&virt=${s.spatial | 0}&loud=${s.loud | 0}`;
+    `&bass=${s.bass | 0}&virt=${s.spatial | 0}&loud=${s.loud | 0}&treble=${s.treble | 0}&boost=${s.boost | 0}`;
   fetch(`https://localhost/__eq?${q}`)
     .then((r) => (r.ok ? r.json() : null))
     .then((j: { fx?: boolean } | null) => { nativeFx = !!j?.fx; })

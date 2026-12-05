@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { X, SlidersHorizontal, Sparkles, Waves, Moon, Timer } from 'lucide-react';
-import { EqSettings, EQ_FREQS, EQ_PRESETS, PRESET_EXTRAS, loadEq, saveEq, nativeEqActive } from '../services/eq';
+import { X, SlidersHorizontal, Sparkles, Waves, Moon, Timer, Volume2, AudioWaveform, Gem } from 'lucide-react';
+import { EqSettings, EQ_FREQS, EQ_PRESETS, loadEq, saveEq, nativeEqActive, withPreset } from '../services/eq';
+import { SIGNATURES, BOOST_MAX_MB, bassDb, boostPercent, trebleDb } from '../services/eqCore';
 import EqCurve from './ui/EqCurve';
 import { isTelevision } from '../tv/spatialNavigation';
 import { useMusic } from '../hooks/useMusic';
@@ -34,11 +35,8 @@ export default function EqualizerPanel({ open, onClose }: { open: boolean; onClo
     const bands = eq.bands.slice(); bands[i] = v;
     commit({ ...eq, bands, preset: 'Custom', on: true });
   };
-  const usePreset = (name: string) => {
-    const bands = EQ_PRESETS[name] || EQ_PRESETS.Flat;
-    const ex = PRESET_EXTRAS[name];
-    commit({ ...eq, bands: bands.slice(), preset: name, on: true, ...(ex ? { bass: ex.bass, spatial: ex.spatial, loud: ex.loud } : {}) });
-  };
+  const usePreset = (name: string) => commit(withPreset(eq, name));
+  const signatureNames = new Set(SIGNATURES.map((s) => s.name));
 
   if (!open) return null;
 
@@ -94,9 +92,26 @@ export default function EqualizerPanel({ open, onClose }: { open: boolean; onClo
         )}
 
         <div className={`p-4 space-y-5 transition-opacity ${eq.on ? '' : 'opacity-50'}`}>
-          {/* Presets */}
+          {/* Signatures: whole voicings in the manner of high-end hi-fi (eqCore.ts). */}
+          <div>
+            <p className="flex items-center gap-1.5 text-xs font-bold text-sauti uppercase tracking-wider mb-2.5"><Gem className="w-3.5 h-3.5" /> Signatures</p>
+            <div className="grid grid-cols-2 gap-2">
+              {SIGNATURES.map((sig) => {
+                const on = eq.on && eq.preset === sig.name;
+                return (
+                  <button key={sig.name} onClick={() => usePreset(sig.name)} tabIndex={0} data-tv-focusable aria-pressed={on}
+                    className={`text-left rounded-2xl p-3 border transition-colors ${on ? 'border-transparent bg-sauti text-amber-950' : 'border-white/10 bg-white/5 text-white hover:bg-white/10'}`}>
+                    <p className="text-sm font-bold leading-tight">{sig.name}</p>
+                    <p className={`text-[11px] leading-snug mt-1 ${on ? 'text-amber-950/80' : 'text-zinc-400'}`}>{sig.line}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Presets for a kind of music, or a kind of listening */}
           <div className="flex gap-2 overflow-x-auto scrollbar-hide -mx-1 px-1 pb-1">
-            {Object.keys(EQ_PRESETS).map((name) => (
+            {Object.keys(EQ_PRESETS).filter((name) => !signatureNames.has(name)).map((name) => (
               <button key={name} onClick={() => usePreset(name)} tabIndex={0} data-tv-focusable
                 className={`px-3.5 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition-colors ${eq.preset === name ? 'bg-sauti text-amber-950 border-transparent' : 'glass-liquid text-white border-transparent'}`}>
                 {name}
@@ -105,7 +120,7 @@ export default function EqualizerPanel({ open, onClose }: { open: boolean; onClo
           </div>
 
           {/* The curve to shape with a finger. A remote has no finger: the TV keeps sliders. */}
-          {!isTelevision() && <EqCurve bands={eq.bands} dimmed={!eq.on} onChange={setBand} />}
+          {!isTelevision() && <EqCurve bands={eq.bands} dimmed={!eq.on} onChange={setBand} bass={eq.bass} treble={eq.treble} />}
           {isTelevision() && <div className="space-y-3.5">
             {EQ_FREQS.map((freq, i) => (
               <div key={freq} className="flex items-center gap-3">
@@ -124,26 +139,44 @@ export default function EqualizerPanel({ open, onClose }: { open: boolean; onClo
           {/* Bass + Spatial */}
           <div className="space-y-3.5">
             <div className="flex items-center gap-3">
-              <span className="w-24 flex items-center gap-1.5 text-xs font-bold text-zinc-300 shrink-0"><Waves className="w-3.5 h-3.5 text-sauti" /> Bass Boost</span>
-              <input type="range" min={0} max={1000} step={20} value={eq.bass}
+              <span className="w-28 flex items-center gap-1.5 text-xs font-bold text-zinc-300 shrink-0"><Waves className="w-3.5 h-3.5 text-sauti" /> Bass Boost</span>
+              <input type="range" min={0} max={1000} step={10} value={eq.bass}
                 onChange={(e) => commit({ ...eq, bass: Number(e.target.value), on: true })}
                 tabIndex={0} data-tv-focusable className="flex-1 h-1.5 cursor-pointer" style={{ accentColor: 'var(--acc-400)' }} aria-label="Bass boost" />
-              <span className="w-10 text-right text-[11px] font-semibold text-zinc-300 tabular shrink-0">{Math.round(eq.bass / 10)}%</span>
+              <span className="w-12 text-right text-[11px] font-semibold text-zinc-300 tabular shrink-0">+{bassDb(eq.bass).toFixed(1)} dB</span>
             </div>
             <div className="flex items-center gap-3">
-              <span className="w-24 flex items-center gap-1.5 text-xs font-bold text-zinc-300 shrink-0"><Sparkles className="w-3.5 h-3.5 text-sauti" /> Spatial 3D</span>
-              <input type="range" min={0} max={1000} step={20} value={eq.spatial}
+              <span className="w-28 flex items-center gap-1.5 text-xs font-bold text-zinc-300 shrink-0"><AudioWaveform className="w-3.5 h-3.5 text-sauti" /> Treble Boost</span>
+              <input type="range" min={0} max={1000} step={10} value={eq.treble ?? 0}
+                onChange={(e) => commit({ ...eq, treble: Number(e.target.value), on: true })}
+                tabIndex={0} data-tv-focusable className="flex-1 h-1.5 cursor-pointer" style={{ accentColor: 'var(--acc-400)' }} aria-label="Treble boost" />
+              <span className="w-12 text-right text-[11px] font-semibold text-zinc-300 tabular shrink-0">+{trebleDb(eq.treble ?? 0).toFixed(1)} dB</span>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="w-28 flex items-center gap-1.5 text-xs font-bold text-zinc-300 shrink-0"><Sparkles className="w-3.5 h-3.5 text-sauti" /> Spatial 3D</span>
+              <input type="range" min={0} max={1000} step={10} value={eq.spatial}
                 onChange={(e) => commit({ ...eq, spatial: Number(e.target.value), on: true })}
                 tabIndex={0} data-tv-focusable className="flex-1 h-1.5 cursor-pointer" style={{ accentColor: 'var(--acc-400)' }} aria-label="Spatial audio" />
-              <span className="w-10 text-right text-[11px] font-semibold text-zinc-300 tabular shrink-0">{Math.round(eq.spatial / 10)}%</span>
+              <span className="w-12 text-right text-[11px] font-semibold text-zinc-300 tabular shrink-0">{Math.round(eq.spatial / 10)}%</span>
             </div>
             <div className="flex items-center gap-3">
-              <span className="w-24 flex items-center gap-1.5 text-xs font-bold text-zinc-300 shrink-0"><Waves className="w-3.5 h-3.5 text-sauti" /> Loudness</span>
+              <span className="w-28 flex items-center gap-1.5 text-xs font-bold text-zinc-300 shrink-0"><Waves className="w-3.5 h-3.5 text-sauti" /> Loudness</span>
               <input type="range" min={0} max={2000} step={50} value={eq.loud ?? 0}
                 onChange={(e) => commit({ ...eq, loud: Number(e.target.value), on: true })}
                 tabIndex={0} data-tv-focusable className="flex-1 h-1.5 cursor-pointer" style={{ accentColor: 'var(--acc-400)' }} aria-label="Loudness" />
-              <span className="w-10 text-right text-[11px] font-semibold text-zinc-300 tabular shrink-0">{Math.round((eq.loud ?? 0) / 20)}%</span>
+              <span className="w-12 text-right text-[11px] font-semibold text-zinc-300 tabular shrink-0">{Math.round((eq.loud ?? 0) / 20)}%</span>
             </div>
+            <div className="flex items-center gap-3">
+              <span className="w-28 flex items-center gap-1.5 text-xs font-bold text-zinc-300 shrink-0"><Volume2 className="w-3.5 h-3.5 text-sauti" /> Volume Boost</span>
+              <input type="range" min={0} max={BOOST_MAX_MB} step={25} value={eq.boost ?? 0}
+                onChange={(e) => commit({ ...eq, boost: Number(e.target.value), on: true })}
+                tabIndex={0} data-tv-focusable className="flex-1 h-1.5 cursor-pointer" style={{ accentColor: 'var(--acc-400)' }} aria-label="Volume boost" />
+              <span className="w-12 text-right text-[11px] font-semibold text-zinc-300 tabular shrink-0">{boostPercent(eq.boost ?? 0)}%</span>
+            </div>
+            <p className="text-[11px] text-zinc-500 leading-relaxed">
+              Boosts are held by a limiter, so louder never means distorted. The curve trims its own
+              peaks; Volume Boost is how loud you want it.
+            </p>
           </div>
 
           <div className="h-px bg-white/10" />
@@ -154,7 +187,7 @@ export default function EqualizerPanel({ open, onClose }: { open: boolean; onClo
             
             {/* Crossfade */}
             <div className="flex items-center gap-3">
-              <span className="w-24 flex items-center gap-1.5 text-xs font-bold text-zinc-300 shrink-0"><Timer className="w-3.5 h-3.5 text-sauti" /> Crossfade</span>
+              <span className="w-28 flex items-center gap-1.5 text-xs font-bold text-zinc-300 shrink-0"><Timer className="w-3.5 h-3.5 text-sauti" /> Crossfade</span>
               <input type="range" min={0} max={12} step={1} value={crossfade}
                 onChange={(e) => setCrossfade(Number(e.target.value))}
                 tabIndex={0} data-tv-focusable className="flex-1 h-1.5 cursor-pointer" style={{ accentColor: 'var(--acc-400)' }} aria-label="Crossfade duration" />

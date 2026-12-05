@@ -1,4 +1,5 @@
 import { nativeEqActive, type EqSettings } from './eq';
+import { BAND_HZ, BAND_Q, BASS_HZ, TREBLE_HZ, autoTrim, bassDb, boostGain, trebleDb, widthMatrix } from './eqCore';
 
 /**
  * A real equaliser for web playback.
@@ -21,36 +22,34 @@ import { nativeEqActive, type EqSettings } from './eq';
  * built from cross-origin media WITHOUT CORS outputs silence rather than
  * failing. So the element is marked crossOrigin='anonymous' before the source is
  * set, which turns that silent failure into a load error we can catch and
- * recover from. Measured first: the podcast CDNs in use send
- * Access-Control-Allow-Origin: *, so this path works for them.
+ * recover from.
  *
- * The chain, in order, and why each stage is there:
+ * The chain, in order, and why each stage is there (the curve's maths: eqCore.ts):
  *
  *   highpass 25Hz   subsonic rumble carries no music and eats headroom that the
  *                   bass shelf then has to fight for
- *   5 × peaking     the existing 60/230/910/3.6k/14k bands, so saved presets
- *                   keep meaning what they meant
- *   lowshelf        "bass" as weight rather than another mid-bass bump
- *   mid/side width  "spatial" done by attenuating the mono sum, which widens
- *                   without the hollow phase-cancellation of a naive M/S trick
- *   compressor      "loudness" — evens dynamics so quiet passages sit forward
- *   makeup + limit  boosting five bands WILL clip; this is what stops it, and
- *                   it is the stage most home-made EQs leave out
+ *   5 × peaking     the 60/230/910/3.6k/14k bands, so saved presets keep their meaning
+ *   lowshelf 110Hz  "Bass Boost": weight rather than another mid-bass bump
+ *   highshelf 5kHz  "Treble Boost": presence and air together, as a hi-fi tone control
+ *   M/S width       "Spatial": the sides lifted, the centre at exactly unity, on two
+ *                   real channels (2026-12-06: the old stage fed both channels into
+ *                   the merger's one-channel inputs, which played the EQ in mono)
+ *   compressor      "Loudness": evens dynamics so quiet passages sit forward
+ *   trim + boost    the curve's own peak taken off (so an EQ is never better only by
+ *                   being louder), then the listener's Volume Boost put on
+ *   limiter         catches the peaks the boost and the bands push up
+ *   soft clip       the last safety: a rounded ceiling instead of a hard crack, for
+ *                   the few transients a compressor-based limiter lets through
  */
-
-/** Matches EQ_FREQS in eq.ts — the sliders' labels have to mean something. */
-const BAND_HZ = [60, 230, 910, 3600, 14000];
 
 interface Chain {
   ctx: AudioContext;
   source: MediaElementAudioSourceNode;
-  input: GainNode;
-  highpass: BiquadFilterNode;
   bands: BiquadFilterNode[];
   bassShelf: BiquadFilterNode;
-  widthDry: GainNode;
-  widthMono: GainNode;
-  merger: ChannelMergerNode;
+  trebleShelf: BiquadFilterNode;
+  same: GainNode[];   // L→L, R→R
+  cross: GainNode[];  // R→L, L→R
   compressor: DynamicsCompressorNode;
   makeup: GainNode;
   limiter: DynamicsCompressorNode;
@@ -72,6 +71,17 @@ export function eqCanApply(usingLocalAudio: boolean): EqAvailability {
   return chain ? 'active' : 'not-attached';
 }
 
+/** A rounded ceiling: straight up to -3 dBFS, then bending smoothly towards (never past) full scale. */
+function softClipCurve(): Float32Array<ArrayBuffer> {
+  const n = 2048, knee = 0.707, room = 1 - knee;
+  const c = new Float32Array(new ArrayBuffer(n * 4));
+  for (let i = 0; i < n; i++) {
+    const x = (i / (n - 1)) * 2 - 1, a = Math.abs(x);
+    c[i] = a <= knee ? x : Math.sign(x) * (knee + room * Math.tanh((a - knee) / room));
+  }
+  return c;
+}
+
 /**
  * Build the graph around an audio element. Idempotent per element — a second
  * createMediaElementSource on the same element throws, and would also detach
@@ -89,8 +99,6 @@ export function attachEq(el: HTMLAudioElement): boolean {
     const ctx = new Ctor();
     const source = ctx.createMediaElementSource(el);
 
-    const input = ctx.createGain();
-
     const highpass = ctx.createBiquadFilter();
     highpass.type = 'highpass';
     highpass.frequency.value = 25;
@@ -99,27 +107,34 @@ export function attachEq(el: HTMLAudioElement): boolean {
       const f = ctx.createBiquadFilter();
       f.type = 'peaking';
       f.frequency.value = hz;
-      // Wider at the extremes, tighter in the mids: a narrow 60Hz bell sounds
-      // like a resonance rather than weight, and a narrow 14k sounds brittle.
-      f.Q.value = i === 0 || i === BAND_HZ.length - 1 ? 0.7 : 1.1;
+      f.Q.value = BAND_Q[i];
       f.gain.value = 0;
       return f;
     });
 
     const bassShelf = ctx.createBiquadFilter();
     bassShelf.type = 'lowshelf';
-    bassShelf.frequency.value = 110;
+    bassShelf.frequency.value = BASS_HZ;
     bassShelf.gain.value = 0;
 
-    // Stereo width: split, sum to mono, subtract a fraction of the mono content.
-    // Attenuating the correlated middle is what widens the image; boosting the
-    // sides instead just raises level and collapses on mono playback.
+    const trebleShelf = ctx.createBiquadFilter();
+    trebleShelf.type = 'highshelf';
+    trebleShelf.frequency.value = TREBLE_HZ;
+    trebleShelf.gain.value = 0;
+
+    // Width on two real channels: each output is its own side plus a little of the other,
+    // inverted (eqCore.widthMatrix). Every merger input is one channel, so each gets
+    // mono connections only, which sum there as they should.
     const splitter = ctx.createChannelSplitter(2);
-    const widthDry = ctx.createGain();
-    const widthMono = ctx.createGain();
     const merger = ctx.createChannelMerger(2);
-    widthDry.gain.value = 1;
-    widthMono.gain.value = 0;
+    const same = [ctx.createGain(), ctx.createGain()];
+    const cross = [ctx.createGain(), ctx.createGain()];
+    same.forEach((g) => { g.gain.value = 1; });
+    cross.forEach((g) => { g.gain.value = 0; });
+    splitter.connect(same[0], 0); same[0].connect(merger, 0, 0);   // L → L
+    splitter.connect(cross[0], 1); cross[0].connect(merger, 0, 0); // R → L
+    splitter.connect(same[1], 1); same[1].connect(merger, 0, 1);   // R → R
+    splitter.connect(cross[1], 0); cross[1].connect(merger, 0, 1); // L → R
 
     const compressor = ctx.createDynamicsCompressor();
     compressor.threshold.value = -24;
@@ -131,14 +146,16 @@ export function attachEq(el: HTMLAudioElement): boolean {
     const makeup = ctx.createGain();
     makeup.gain.value = 1;
 
-    // Brick-wall-ish safety stage. Without it, +15dB across five bands clips
-    // audibly, which is exactly why aggressive presets usually sound worse.
     const limiter = ctx.createDynamicsCompressor();
     limiter.threshold.value = -1.5;
     limiter.knee.value = 0;
     limiter.ratio.value = 20;
     limiter.attack.value = 0.001;
     limiter.release.value = 0.08;
+
+    const clip = ctx.createWaveShaper();
+    clip.curve = softClipCurve();
+    clip.oversample = '4x'; // the bend makes harmonics; oversampling keeps them from folding back as grit
 
     const wet = ctx.createGain();
     const bypass = ctx.createGain();
@@ -150,31 +167,20 @@ export function attachEq(el: HTMLAudioElement): boolean {
     bypass.connect(ctx.destination);
 
     // Wet path.
-    source.connect(input);
-    input.connect(highpass);
+    source.connect(highpass);
     let node: AudioNode = highpass;
     for (const b of bands) { node.connect(b); node = b; }
     node.connect(bassShelf);
-
-    bassShelf.connect(widthDry);
-    bassShelf.connect(splitter);
-    splitter.connect(widthMono, 0);
-    splitter.connect(widthMono, 1);
-    widthDry.connect(merger, 0, 0);
-    widthDry.connect(merger, 0, 1);
-    widthMono.connect(merger, 0, 0);
-    widthMono.connect(merger, 0, 1);
-
+    bassShelf.connect(trebleShelf);
+    trebleShelf.connect(splitter);
     merger.connect(compressor);
     compressor.connect(makeup);
     makeup.connect(limiter);
-    limiter.connect(wet);
+    limiter.connect(clip);
+    clip.connect(wet);
     wet.connect(ctx.destination);
 
-    chain = {
-      ctx, source, input, highpass, bands, bassShelf,
-      widthDry, widthMono, merger, compressor, makeup, limiter, bypass, wet,
-    };
+    chain = { ctx, source, bands, bassShelf, trebleShelf, same, cross, compressor, makeup, limiter, bypass, wet };
     attachedTo = el;
     return true;
   } catch {
@@ -210,25 +216,19 @@ export function applyWebEq(s: EqSettings): void {
   ramp(chain.bypass.gain, 0);
 
   s.bands.slice(0, chain.bands.length).forEach((v, i) => ramp(chain!.bands[i].gain, mb(v)));
+  ramp(chain.bassShelf.gain, bassDb(s.bass));
+  ramp(chain.trebleShelf.gain, trebleDb(s.treble));
 
-  // bass 0..1000 → up to +9dB of shelf.
-  ramp(chain.bassShelf.gain, (s.bass || 0) / 1000 * 9);
+  const [same, cross] = widthMatrix(s.spatial);
+  chain.same.forEach((g) => ramp(g.gain, same));
+  chain.cross.forEach((g) => ramp(g.gain, cross));
 
-  // spatial 0..1000 → subtract up to 45% of the mono sum.
-  const width = (s.spatial || 0) / 1000;
-  ramp(chain.widthMono.gain, -0.45 * width);
-  ramp(chain.widthDry.gain, 1 + 0.25 * width);
-
-  // loud 0..2000 → harder compression and more makeup.
+  // loud 0..2000 → harder compression, and the level it took back (about +4 dB at most).
   const loud = Math.min(1, (s.loud || 0) / 2000);
   ramp(chain.compressor.threshold, -18 - 18 * loud);
   ramp(chain.compressor.ratio, 2 + 4 * loud);
 
-  // Compensate for what the bands added so louder never means clipped. Only the
-  // positive gains matter — cuts do not cost headroom.
-  const peak = Math.max(0, ...s.bands.map(mb), (s.bass || 0) / 1000 * 9);
-  const headroom = Math.pow(10, -peak / 20);
-  ramp(chain.makeup.gain, headroom * (1 + 0.6 * loud));
+  ramp(chain.makeup.gain, autoTrim(s) * (1 + 0.6 * loud) * boostGain(s.boost));
 }
 
 /** Browsers start an AudioContext suspended; call this from a user gesture. */

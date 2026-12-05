@@ -1,4 +1,5 @@
-import { useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { useMemo, useRef, useState, type PointerEvent as RPointerEvent } from 'react';
+import { responseAt } from '../../services/eqCore';
 
 const W = 340, H = 180, PAD_X = 26, PAD_Y = 16;
 const MAX = 1500;
@@ -18,11 +19,22 @@ function curvePath(pts: [number, number][]): string {
 }
 
 /** The equaliser as one curve to shape with a finger, as in Spotify. Drag anywhere near a point. */
-export default function EqCurve({ bands, dimmed, onChange }: { bands: number[]; dimmed?: boolean; onChange: (i: number, mb: number) => void }) {
+export default function EqCurve({ bands, dimmed, onChange, bass = 0, treble = 0 }: { bands: number[]; dimmed?: boolean; onChange: (i: number, mb: number) => void; bass?: number; treble?: number }) {
   const svg = useRef<SVGSVGElement>(null);
   const [held, setHeld] = useState<number | null>(null);
   const pts = bands.map((b, i) => [xOf(i, bands.length), yOf(b)] as [number, number]);
   const line = curvePath(pts);
+  // What is heard: the five bells as they overlap, with the bass and treble shelves, from the
+  // filters' own maths (eqCore.ts). The points sit on a log scale, so frequency maps straight across.
+  const heard = useMemo(() => {
+    if (!bass && !treble) return null;
+    const lo = Math.log(60), span = Math.log(14000) - lo;
+    return Array.from({ length: 48 }, (_, k) => {
+      const hz = Math.exp(lo + (span * k) / 47);
+      const y = yOf(Math.max(-MAX, Math.min(MAX, responseAt({ bands, bass, treble }, hz) * 100)));
+      return `${k ? 'L' : 'M'}${(PAD_X + (k / 47) * (W - 2 * PAD_X)).toFixed(1)},${y.toFixed(1)}`;
+    }).join(' ');
+  }, [bands, bass, treble]);
 
   const valueFrom = (clientY: number) => {
     const r = svg.current!.getBoundingClientRect();
@@ -60,6 +72,7 @@ export default function EqCurve({ bands, dimmed, onChange }: { bands: number[]; 
         ))}
         {pts.map(([x], i) => <line key={i} x1={x} x2={x} y1={PAD_Y} y2={H - PAD_Y} stroke="rgba(255,255,255,0.05)" />)}
         <path d={`${line} L${pts[pts.length - 1][0]},${H - PAD_Y} L${pts[0][0]},${H - PAD_Y} Z`} fill="url(#eq-fill)" />
+        {heard && <path d={heard} fill="none" stroke="#fff" strokeOpacity={0.55} strokeWidth={1.6} strokeDasharray="4 4" strokeLinecap="round" />}
         <path d={line} fill="none" stroke="var(--acc-400)" strokeWidth={3} strokeLinecap="round" />
         {pts.map(([x, y], i) => (
           <g key={i}>
