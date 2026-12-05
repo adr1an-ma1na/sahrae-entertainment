@@ -743,7 +743,7 @@ export default function SportsView() {
     return () => document.documentElement.classList.remove('sports-full');
   }, [isFull]);
 
-  // On a TV the title, buttons and "Press OK" leave the picture half a second
+  // On a TV the title, buttons leave the picture half a second
   // after it goes full screen. An arrow brings them back for a few seconds; Up
   // brings the servers (TvServerStrip). OK is left alone: it plays and pauses the match.
   const [chromeHidden, setChromeHidden] = useState(false);
@@ -1660,7 +1660,6 @@ export default function SportsView() {
                     // already, without breaking any provider.
                     sandbox={activeSrc?.kind === 'server' ? undefined : playerSandbox(shieldOn, activeUrl)}
                   />); })}
-                  {!chromeHidden && !strip.open && <span aria-hidden className="tv-ok-hint pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 z-20 items-center gap-2 px-4 py-2 rounded-full bg-black/75 text-white text-sm font-bold">Press OK to play</span>}
                   {sportPointer && <TvPointer area={sportFrameRef.current} onExit={() => setSportPointer(false)} />}
                   {isSandboxed && (
                     <div className="absolute top-0 left-0 w-full z-40 bg-amber-500/95 text-amber-950 text-xs md:text-sm font-bold px-4 py-3 flex flex-col md:flex-row items-center justify-center gap-3 md:gap-4 text-center backdrop-blur shadow-2xl border-b border-amber-400/30 animate-in slide-in-from-top-2">

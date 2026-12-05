@@ -1506,7 +1506,6 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                       className="w-full h-full absolute inset-0 bg-black"
                       title="Video Player"
                     />
-                    <span aria-hidden className="tv-ok-hint pointer-events-none absolute bottom-4 left-1/2 -translate-x-1/2 z-20 items-center gap-2 px-4 py-2 rounded-full bg-black/75 text-white text-sm font-bold">Press OK to play</span>
                     </div>
                     )}
                     {/* Netflix-style loading ring + slow-load recovery (Reload / Next server) */}
