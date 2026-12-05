@@ -12,7 +12,6 @@ import EqualizerPanel from './EqualizerPanel';
 import QuickBoost from './ui/QuickBoost';
 import PodcastPlayer from './PodcastPlayer';
 import SongVideoStage from './SongVideoStage';
-import { BeatGlow } from './ui/BeatGlow';
 
 const fmt = (s: number) => {
   if (!s || !isFinite(s)) return '0:00';
@@ -139,7 +138,7 @@ export default function MusicPlayer() {
     queue, index, queueSource, jumpTo, removeFromQueue, playQueue, startRadio,
     toggle, stop, next, prev, seek, setRate, toggleShuffle, cycleRepeat, toggleLike, isLiked, setExpanded, openAddSheet,
     autoplay, toggleAutoplay, reorderQueue, clearQueue, recentlyPlayed,
-    videoMode, setVideoMode, eqReachable,
+    videoMode, setVideoMode,
   } = useMusic();
   const [showQueue, setShowQueue] = useState(false);
   const [qTab, setQTab] = useState<'next' | 'lyrics' | 'related'>('next');
@@ -329,8 +328,8 @@ export default function MusicPlayer() {
               <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0.30) 0%, rgba(0,0,0,0.55) 55%, #000 100%)' }} />
             </div>
           )}
-          {/* The song's colour and the theme's own light, moving with the beat (BeatGlow). */}
-          <BeatGlow track={current} playing={isPlaying && !songVideo} live={eqReachable} tint={artTint} />
+          {/* No moving lights behind a playing song (owner, 2026-12-05). The visualiser in
+              Video mode keeps its own (SongVideoStage). */}
 
           <div className="relative z-10 min-h-full flex flex-col px-5 md:px-8 pt-[calc(env(safe-area-inset-top)+1rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)] max-w-xl lg:max-w-6xl mx-auto justify-between">
             {/* Top bar */}

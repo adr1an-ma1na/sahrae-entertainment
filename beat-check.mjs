@@ -39,5 +39,10 @@ let avg = 0.1, hits = 0, last = -1000;
 for (let ms = 0; ms < 4000; ms += 16) { const lvl = ms % 500 < 40 ? 0.6 : 0.12; const r = liveBeat(lvl, avg, ms - last); avg = r.avg; if (r.hit) { hits++; last = ms; } }
 eq('live: one beat for each kick, 8 in 4 s at 120 a minute', hits, 8);
 
+// The owner asked for no moving lights behind a playing song (2026-12-05); Video mode's visualiser keeps them.
+const { readFileSync } = await import('node:fs');
+eq('Song mode has no beat lights', /BeatGlow/.test(readFileSync('./src/components/MusicPlayer.tsx', 'utf8')), false);
+eq('the Video mode visualiser keeps its light', /<BeatGlow/.test(readFileSync('./src/components/SongVideoStage.tsx', 'utf8')), true);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
