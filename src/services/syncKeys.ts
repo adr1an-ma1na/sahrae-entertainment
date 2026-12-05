@@ -93,3 +93,88 @@ export function trimProgress<T extends { removed?: unknown; timestamp?: unknown 
 }
 
 export const isScopedKey = (k: string): boolean => SCOPED_PREFIXES.some((p) => k.startsWith(p));
+
+// ── Merging a device's library with the account's (cloudSync.ts) ─────────────
+//
+// Until 2026-12-05 each device sent its whole library and it replaced the account's:
+// a TV with no playlists, saving its theme, wiped the playlists a laptop had just
+// brought in from Spotify, and then ignored the laptop's copy as "older" (owner:
+// "logging in on tv on the same account i dont have any playlists"). Now every key
+// carries the time it was last changed on the device that changed it, and the two
+// copies are merged key by key before anything is sent.
+
+export type Bundle = Record<string, unknown>;
+export type Stamps = Record<string, number>;
+
+/**
+ * Lists whose items have ids. When either side does not know when its copy last
+ * changed (saved before stamps existed), the two are put together rather than one
+ * replacing the other: losing a playlist is worse than seeing an old one again.
+ */
+export const UNION_KEYS: ReadonlySet<string> = new Set([
+  'sahrae.music.playlists.v1',
+  'sahrae.music.liked.v1',
+  'sahrae.music.tasteSeeds.v1',
+]);
+
+type Item = { id?: unknown; tracks?: unknown[] };
+/** Both lists, each item once (by id): this device's order, then what only the other had. */
+export function unionById(local: unknown, remote: unknown): unknown {
+  if (!Array.isArray(remote)) return local;
+  if (!Array.isArray(local)) return remote;
+  const out: Item[] = [];
+  const at = new Map<unknown, number>();
+  for (const x of [...(local as Item[]), ...(remote as Item[])]) {
+    if (!x || x.id === undefined || x.id === null) continue;
+    const i = at.get(x.id);
+    if (i === undefined) { at.set(x.id, out.length); out.push(x); continue; }
+    // The same playlist on both: its songs from both, once each.
+    const mine = out[i];
+    if (Array.isArray(mine.tracks) && Array.isArray(x.tracks)) {
+      const ids = new Set(mine.tracks.map((t) => (t as Item)?.id));
+      const extra = x.tracks.filter((t) => !ids.has((t as Item)?.id));
+      if (extra.length) out[i] = { ...mine, tracks: [...mine.tracks, ...extra] };
+    }
+  }
+  return out;
+}
+
+export interface SyncSide { data: Bundle; stamps: Stamps }
+export interface Merged { data: Bundle; stamps: Stamps; toLocal: string[]; toRemote: boolean }
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+/**
+ * This device's copy and the account's, merged key by key.
+ * - Only one side has a key: it is kept (a device that never had playlists never removes them).
+ * - Both have it with known times: the later change wins.
+ * - Either time unknown (copies from before stamps): lists with ids are put together;
+ *   anything else takes the account's copy when this device's time is unknown.
+ * - Continue watching and My List: merged item by item, as before (mergeScoped).
+ * Keys with no time on either side are stamped now, once.
+ * `toLocal`: keys whose value this device must take; `toRemote`: the account copy needs sending.
+ */
+export function mergeBundles(local: SyncSide, remote: SyncSide, now = Date.now()): Merged {
+  const data: Bundle = {}, stamps: Stamps = {};
+  const toLocal: string[] = [];
+  let toRemote = false;
+  const keys = new Set([...Object.keys(local.data), ...Object.keys(remote.data)]);
+  for (const k of keys) {
+    const hasL = k in local.data, hasR = k in remote.data;
+    const l = local.data[k], r = remote.data[k];
+    const ls = local.stamps[k] || 0, rs = remote.stamps[k] || 0;
+    let v: unknown;
+    if (!hasR) v = l;
+    else if (!hasL) v = r;
+    else if (isScopedKey(k)) v = mergeScoped(k, l, r);
+    else if ((!ls || !rs) && UNION_KEYS.has(k)) v = unionById(l, r);
+    else if (ls && rs) v = rs > ls ? r : l;
+    else v = ls ? l : r;
+    data[k] = v;
+    // A key with no time yet gets one now, so from here on a removal counts as a change.
+    stamps[k] = Math.max(ls, rs) || now;
+    if (hasL ? !same(v, l) : true) toLocal.push(k);
+    if (!hasR || !same(v, r) || (stamps[k] && stamps[k] !== rs)) toRemote = true;
+  }
+  return { data, stamps, toLocal, toRemote };
+}

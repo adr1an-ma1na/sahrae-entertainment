@@ -4,7 +4,8 @@
  *
  * Run: node --experimental-strip-types library-check.mjs
  */
-import { syncedKey, mergeScoped, isScopedKey } from './src/services/syncKeys.ts';
+import { syncedKey, mergeScoped, isScopedKey, mergeBundles, unionById } from './src/services/syncKeys.ts';
+import { readFileSync } from 'node:fs';
 import { resumePoint, timeLeft, withStartAt } from './src/services/resume.ts';
 
 let pass = 0, fail = 0;
@@ -57,6 +58,37 @@ eq('VidFast too', withStartAt('https://vidfast.vc/movie/1?autoPlay=true', 'vidfa
 eq('VixSrc too', withStartAt('https://vixsrc.to/tv/1/1/2?lang=en', 'vixsrc', 331.2), 'https://vixsrc.to/tv/1/1/2?lang=en&startAt=331');
 eq('a server that does not take one is left alone', withStartAt('https://www.2embed.cc/embedtv/1396&s=1&e=1', '2embed', 90), 'https://www.2embed.cc/embedtv/1396&s=1&e=1');
 eq('no time, no parameter', withStartAt('https://vidlink.pro/movie/1?x=1', 'vidlink', 0), 'https://vidlink.pro/movie/1?x=1');
+
+console.log('\nkey by key across devices (owner, 2026-12-05: playlists imported on the website, none on the TV)');
+const PL = 'sahrae.music.playlists.v1', LIKED = 'sahrae.music.liked.v1', THEME = 'sahrae.theme.v1';
+const spotify = [{ id: 'pl_1', name: 'Imported from Spotify', createdAt: 1, tracks: [{ id: 'a' }, { id: 'b' }] }];
+// What the TV sent under the old sync: its whole library, no playlists, no key times.
+const tvOld = { data: { [THEME]: 'midnight', 'sahrae.music.recent.v1': [{ id: 'z' }] }, stamps: { [THEME]: 900, 'sahrae.music.recent.v1': 900 } };
+const web = { data: { [PL]: spotify, [THEME]: 'sand' }, stamps: {} };
+const w = mergeBundles(web, tvOld);
+eq('the website keeps its playlists when the account has none', w.data[PL], spotify);
+eq('and sends them up', w.toRemote, true);
+eq('it takes what it did not have', w.toLocal.includes('sahrae.music.recent.v1'), true);
+const tvIn = mergeBundles({ data: { [THEME]: 'midnight' }, stamps: { [THEME]: 1000 } }, { data: w.data, stamps: w.stamps });
+eq('the TV, signing in, gets the playlists', [tvIn.data[PL], tvIn.toLocal.includes(PL)], [spotify, true]);
+eq('a device that never had playlists never removes them by saving something else', mergeBundles({ data: { [THEME]: 'x' }, stamps: { [THEME]: 5000 } }, { data: { [PL]: spotify, [THEME]: 'y' }, stamps: { [PL]: 10, [THEME]: 10 } }).data[PL], spotify);
+eq('the later change of a key wins, either way round', [
+  mergeBundles({ data: { [THEME]: 'new' }, stamps: { [THEME]: 20 } }, { data: { [THEME]: 'old' }, stamps: { [THEME]: 10 } }).data[THEME],
+  mergeBundles({ data: { [THEME]: 'old' }, stamps: { [THEME]: 10 } }, { data: { [THEME]: 'new' }, stamps: { [THEME]: 20 } }).data[THEME],
+], ['new', 'new']);
+const fewer = [{ id: 'pl_1', name: 'Imported from Spotify', createdAt: 1, tracks: [{ id: 'a' }] }];
+eq('a deliberate removal (known time, later) is kept, not undone', mergeBundles({ data: { [PL]: fewer }, stamps: { [PL]: 30 } }, { data: { [PL]: spotify }, stamps: { [PL]: 20 } }).data[PL], fewer);
+eq('from before key times, two copies of a list are put together', mergeBundles({ data: { [LIKED]: [{ id: 'a' }] }, stamps: {} }, { data: { [LIKED]: [{ id: 'b' }] }, stamps: { [LIKED]: 5 } }).data[LIKED], [{ id: 'a' }, { id: 'b' }]);
+eq('the same playlist on two devices: songs from both, once each', unionById([{ id: 'p', tracks: [{ id: 'a' }] }], [{ id: 'p', tracks: [{ id: 'a' }, { id: 'c' }] }]), [{ id: 'p', tracks: [{ id: 'a' }, { id: 'c' }] }]);
+eq('nothing to send when the account already has it all', mergeBundles({ data: { [THEME]: 'x' }, stamps: { [THEME]: 7 } }, { data: { [THEME]: 'x' }, stamps: { [THEME]: 7 } }).toRemote, false);
+const leg = mergeBundles({ data: { [PL]: spotify }, stamps: {} }, { data: {}, stamps: {} }, 777);
+eq('a list saved before key times gets one at its first merge, so later removals count', leg.stamps[PL], 777);
+const cs = readFileSync('./src/services/cloudSync.ts', 'utf8');
+eq('sending always merges with the account first, and sends nothing when it cannot', /let r: .*= null;\s*try \{ r = await reconcile\(uid\);/.test(cs) && /if \(!r\) return false;/.test(cs), true);
+eq('every synced change is stamped with its time', /stampKey\(k\);/.test(cs), true);
+eq('an open app checks again on return and every few minutes', /else void pull\(\)/.test(cs) && /setInterval\(\(\) => \{ if \(!document\.hidden\) void pull\(\); \}, RECHECK_MS\)/.test(cs), true);
+const um = readFileSync('./src/hooks/useMusic.tsx', 'utf8');
+eq('Sauti reads playlists and likes again when a sync changes them', /addEventListener\(LIBRARY_SYNCED/.test(um) && /keys\.includes\(PL_KEY\)/.test(um), true);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

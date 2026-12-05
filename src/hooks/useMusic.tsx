@@ -21,6 +21,7 @@ export const HIFI_WAIT_MS = 1200;
 import { Capacitor } from '@capacitor/core';
 import { musicVideoFor } from '../services/musicVideo.ts';
 import { logPlay, readLog } from '../services/recap.ts';
+import { LIBRARY_SYNCED } from '../services/cloudSync';
 import { indexLibrary, nextSegment, newDjState, noteResult, topArtists, djKey, type DjKind, type DjState, type DjSong, type DjFresh, type DjSegment } from '../services/djCore';
 import { djDiscoveries, djSay, djQuiet, djVoiceOn } from '../services/dj';
 import { loadPicks } from '../services/sautiMixes';
@@ -267,6 +268,18 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const [tasteSeeds, setTasteSeeds] = useState<Track[]>(() => cleanSaved(loadLS<Track[]>(SEEDS_KEY, [])));
   const [onboarded, setOnboarded] = useState<boolean>(() => loadLS<boolean>(ONBOARD_KEY, false));
   const [addSheetTrack, setAddSheetTrack] = useState<Track | null>(null);
+  // Another device changed the library (cloudSync merged it in): read it again, in place.
+  useEffect(() => {
+    const onSync = (e: Event) => {
+      const keys = (e as CustomEvent<string[]>).detail || [];
+      if (keys.includes(PL_KEY)) setPlaylists(loadLS<Playlist[]>(PL_KEY, []).map((pl) => ({ ...pl, tracks: cleanSaved(pl.tracks) })));
+      if (keys.includes(LIKED_KEY)) setLikedTracks(cleanSaved(loadLS<Track[]>(LIKED_KEY, [])));
+      if (keys.includes(RECENT_KEY)) setRecentlyPlayed(cleanSaved(loadLS<Track[]>(RECENT_KEY, [])));
+      if (keys.includes(SEEDS_KEY)) setTasteSeeds(cleanSaved(loadLS<Track[]>(SEEDS_KEY, [])));
+    };
+    window.addEventListener(LIBRARY_SYNCED, onSync);
+    return () => window.removeEventListener(LIBRARY_SYNCED, onSync);
+  }, []);
 
   // Spotify Playback States
   const [crossfade, setCrossfadeState] = useState<number>(() => {

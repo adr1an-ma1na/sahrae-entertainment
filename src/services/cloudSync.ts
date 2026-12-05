@@ -18,11 +18,15 @@ import { supabase } from '../supabase';
  * download on another and an access token is bound to its device.
  *
  * CONFLICTS
- * Last write wins, per key, on a timestamp. Real merge semantics would need
- * per-item versioning across six different data shapes; for a single person
- * moving between their own devices, "the most recent edit is the one you meant"
- * is right almost always and understandable when it is not. A merge that
- * silently resurrected a deleted playlist would be worse.
+ * Key by key (syncKeys.mergeBundles). Every synced key carries the time it was
+ * last changed on the device that changed it; before sending, a device fetches
+ * the account's copy and merges: the later change of each key wins, a key only
+ * one side has is kept, and playlists and liked songs saved before these times
+ * existed are put together rather than replaced. It used to be the whole library
+ * at once, last device wins: a TV with no playlists, saving its theme, wiped the
+ * playlists a laptop had just imported, then ignored the laptop's copy as older
+ * (owner, 2026-12-05). A device also checks the account again when it comes back
+ * to the screen and every few minutes while open, so a TV left on catches up.
  *
  * DEGRADES QUIETLY
  * If the table does not exist, or the listener is signed out, or the network is
@@ -33,15 +37,19 @@ import { supabase } from '../supabase';
 const TABLE = 'user_state';
 
 export { SYNCED_KEYS, SCOPED_PREFIXES } from './syncKeys';
-import { SYNCED_KEYS, syncedKey, mergeScoped, isScopedKey } from './syncKeys';
+import { SYNCED_KEYS, syncedKey, mergeBundles, type Bundle, type Stamps } from './syncKeys';
 
 /** The uid of the last signed-in account, for the setItem hook (which cannot wait for a lookup). */
 let knownUid: string | null = null;
 
-type Bundle = Record<string, unknown>;
-interface Envelope { data: Bundle; updatedAt: number }
+interface Envelope { data: Bundle; updatedAt: number; stamps?: Stamps }
 
-const LOCAL_STAMP = 'sahrae.sync.stamp.v1';
+/** When each synced key last changed on this device (not synced itself). */
+const KEY_STAMPS = 'sahrae.sync.keys.v1';
+/** Library keys changed by a sync: screens that read them at start read them again. */
+export const LIBRARY_SYNCED = 'sahrae:library-sync';
+/** How often an open app checks the account for changes made elsewhere. */
+export const RECHECK_MS = 4 * 60_000;
 
 /** True once we learn the table is missing, so we stop retrying every save. */
 let tableMissing = false;
@@ -73,23 +81,69 @@ function writeLocal(bundle: Bundle, uid: string): void {
   try {
     for (const [k, v] of Object.entries(bundle)) {
       if (!syncedKey(k, uid)) continue; // never trust the server's key list
-      // Continue watching and My List are merged with this device's copy, not replaced.
-      let value = v;
-      if (isScopedKey(k)) {
-        try { value = mergeScoped(k, JSON.parse(localStorage.getItem(k) || 'null'), v); } catch { /* corrupt local copy: take the server's */ }
-      }
-      try { localStorage.setItem(k, JSON.stringify(value)); } catch { /* quota */ }
+      try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* quota */ }
     }
   } finally {
     applying = false;
   }
 }
 
-function localStamp(): number {
-  try { return Number(localStorage.getItem(LOCAL_STAMP) || 0); } catch { return 0; }
+function readStamps(): Stamps {
+  try { return JSON.parse(localStorage.getItem(KEY_STAMPS) || '{}') || {}; } catch { return {}; }
 }
-function setLocalStamp(t: number): void {
-  try { localStorage.setItem(LOCAL_STAMP, String(t)); } catch { /* ignore */ }
+let rawSetItem: (k: string, v: string) => void = (k, v) => localStorage.setItem(k, v);
+function saveStamps(st: Stamps): void {
+  try { rawSetItem(KEY_STAMPS, JSON.stringify(st)); } catch { /* ignore */ }
+}
+/** A synced key changed here, now. */
+function stampKey(k: string): void {
+  const st = readStamps();
+  st[k] = Date.now();
+  saveStamps(st);
+}
+
+/** Tell the screens which library keys a sync changed, so they read them again. */
+function announce(keys: string[]): void {
+  if (!keys.length) return;
+  try {
+    window.dispatchEvent(new CustomEvent(LIBRARY_SYNCED, { detail: keys }));
+    if (keys.some((k) => k.startsWith('sahrae_watch_progress_'))) window.dispatchEvent(new Event('sahrae:progress'));
+    if (keys.some((k) => k.startsWith('sahrae_my_list_'))) window.dispatchEvent(new Event('sahrae:mylist'));
+  } catch { /* no window */ }
+}
+
+/** The account's copy, or null when it cannot be had. */
+async function fetchRemote(uid: string): Promise<{ data: Bundle; stamps: Stamps } | null | 'none'> {
+  if (!supabase) return null;
+  const { data, error } = await supabase.from(TABLE).select('state, updated_at').eq('user_id', uid).maybeSingle();
+  if (error) {
+    // 42P01 is Postgres for "relation does not exist": the table has not been made yet.
+    if (error.code === '42P01' || /does not exist/i.test(error.message)) tableMissing = true;
+    return null;
+  }
+  if (!data?.state) return 'none';
+  const env = data.state as Envelope;
+  const at = env.updatedAt || Date.parse(data.updated_at || '') || 0;
+  const remoteData = env.data || {};
+  // A copy from before key times: every key it has counts as changed when it was sent.
+  const stamps: Stamps = env.stamps || Object.fromEntries(Object.keys(remoteData).map((k) => [k, at]));
+  return { data: remoteData, stamps };
+}
+
+/**
+ * Merge this device's library with the account's: take what the account has newer,
+ * and say whether the account needs this device's. Returns the keys this device took.
+ */
+async function reconcile(uid: string): Promise<{ took: string[]; send: Bundle | null; stamps: Stamps } | null> {
+  const remote = await fetchRemote(uid);
+  if (remote === null) return null;
+  const local = { data: readLocal(uid), stamps: readStamps() };
+  if (remote === 'none') return { took: [], send: local.data, stamps: local.stamps };
+  const m = mergeBundles(local, remote);
+  const took = m.toLocal.filter((k) => syncedKey(k, uid));
+  if (took.length) writeLocal(Object.fromEntries(took.map((k) => [k, m.data[k]])), uid);
+  saveStamps({ ...readStamps(), ...m.stamps });
+  return { took, send: m.toRemote ? m.data : null, stamps: m.stamps };
 }
 
 async function currentUid(): Promise<string | null> {
@@ -113,24 +167,12 @@ export async function pull(): Promise<boolean> {
   if (!uid) return false;
 
   try {
-    const { data, error } = await supabase
-      .from(TABLE).select('state, updated_at').eq('user_id', uid).maybeSingle();
-
-    if (error) {
-      // 42P01 is Postgres for "relation does not exist" — the table has not been
-      // created yet. Stop trying rather than erroring on every save.
-      if (error.code === '42P01' || /does not exist/i.test(error.message)) tableMissing = true;
-      return false;
-    }
-    if (!data?.state) return false;
-
-    const remote = data.state as Envelope;
-    const remoteAt = remote.updatedAt || Date.parse(data.updated_at || '') || 0;
-    if (remoteAt <= localStamp()) return false; // ours is newer or identical
-
-    writeLocal(remote.data || {}, uid);
-    setLocalStamp(remoteAt);
-    return true;
+    const r = await reconcile(uid);
+    if (!r) return false;
+    // This device had something the account did not (or newer): send it.
+    if (r.send) schedulePush(1500);
+    announce(r.took);
+    return r.took.length > 0;
   } catch {
     return false;
   }
@@ -162,23 +204,17 @@ export async function push(): Promise<boolean> {
   const uid = await currentUid();
   if (!uid) return false;
 
-  // Before sending, fold in what other devices added to Continue watching and
-  // My List since this one last pulled, so sending never drops their titles.
-  try {
-    const { data } = await supabase.from(TABLE).select('state').eq('user_id', uid).maybeSingle();
-    const remote = (data?.state as Envelope | undefined)?.data || {};
-    const scoped: Bundle = {};
-    for (const [k, v] of Object.entries(remote)) if (isScopedKey(k)) scoped[k] = v;
-    if (Object.keys(scoped).length) {
-      writeLocal(scoped, uid);
-      // Screens holding these lists read them again.
-      window.dispatchEvent(new Event('sahrae:progress'));
-      window.dispatchEvent(new Event('sahrae:mylist'));
-    }
-  } catch { /* offline: send this device's copy as it is */ }
+  // Before sending, merge with the account's copy (other devices' changes), so
+  // sending never drops what they added. Unreachable: nothing is sent, as sending
+  // this device's copy alone is exactly what wiped other devices' playlists.
+  let r: Awaited<ReturnType<typeof reconcile>> = null;
+  try { r = await reconcile(uid); } catch { r = null; }
+  if (!r) return false;
+  announce(r.took);
+  if (!r.send) return true; // the account already has all of this
 
   const now = Date.now();
-  const envelope: Envelope = { data: readLocal(uid), updatedAt: now };
+  const envelope: Envelope = { data: r.send, updatedAt: now, stamps: r.stamps };
 
   try {
     const { error } = await supabase
@@ -189,7 +225,6 @@ export async function push(): Promise<boolean> {
       if (error.code === '42P01' || /does not exist/i.test(error.message)) tableMissing = true;
       return false;
     }
-    setLocalStamp(now);
     return true;
   } catch {
     return false;
@@ -217,10 +252,14 @@ export function startSync(onPulled?: () => void, onSettled?: () => void): () => 
   void pull().then((changed) => { if (changed) onPulled?.(); else onSettled?.(); });
 
   const nativeSetItem = localStorage.setItem.bind(localStorage);
+  rawSetItem = nativeSetItem;
   const patched = (k: string, v: string) => {
     nativeSetItem(k, v);
+    if (applying || !syncedKey(k, knownUid)) return;
+    // When this key changed here, so a merge knows which copy is the later one.
+    stampKey(k);
     // Watch progress ticks every 30 s while a film plays: send it once things settle.
-    if (!applying && syncedKey(k, knownUid)) schedulePush(k.startsWith('sahrae_watch_progress_') ? 60_000 : 2500);
+    schedulePush(k.startsWith('sahrae_watch_progress_') ? 60_000 : 2500);
   };
   localStorage.setItem = patched as typeof localStorage.setItem;
   patchedSetItem = patched;
@@ -231,9 +270,12 @@ export function startSync(onPulled?: () => void, onSettled?: () => void): () => 
   };
   window.addEventListener('storage', onStorage);
 
-  // Leaving is the moment most likely to lose an unsent change.
-  const onHide = () => { if (document.hidden) void push(); };
+  // Leaving is the moment most likely to lose an unsent change; coming back, the
+  // moment to take what other devices changed meanwhile.
+  const onHide = () => { if (document.hidden) void push(); else void pull(); };
   document.addEventListener('visibilitychange', onHide);
+  // An app left open (a TV) catches up with the others every few minutes.
+  const recheck = window.setInterval(() => { if (!document.hidden) void pull(); }, RECHECK_MS);
 
   return () => {
     // Only unpatch if ours is still the installed one.
@@ -241,6 +283,7 @@ export function startSync(onPulled?: () => void, onSettled?: () => void): () => 
     patchedSetItem = null;
     window.removeEventListener('storage', onStorage);
     document.removeEventListener('visibilitychange', onHide);
+    window.clearInterval(recheck);
     window.clearTimeout(pending);
   };
 }
