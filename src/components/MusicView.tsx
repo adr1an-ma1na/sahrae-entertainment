@@ -45,6 +45,7 @@ import Coachmark from './Coachmark';
 import { MoveBanner, openMoveFromSpotify } from './MoveFromSpotify';
 import { WatchedSoundtracks } from './SoundtrackCard';
 import MonthRecap from './MonthRecap';
+import { DjCard } from './SautiDj';
 import { useWatchProgress } from '../hooks/useWatchProgress';
 
 const fmt = (s: number) => {
@@ -1377,6 +1378,9 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
             </div>
           ) : (
             <>
+              {/* Sauti DJ: the whole library as a set, each run introduced (SautiDj.tsx). */}
+              <DjCard />
+
               {/* ── Quick access ───────────────────────────────────────────
                   Spotify's home opens with a two-column grid of short tiles: the
                   shortest path back to what you were already playing, above

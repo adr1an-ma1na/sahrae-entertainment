@@ -1939,11 +1939,50 @@ public class MainActivity extends BridgeActivity {
         try { return Integer.parseInt(u.getQueryParameter(name)); } catch (Throwable t) { return 0; }
     }
 
+    // ── Sauti DJ's voice ─────────────────────────────────────────────────────
+    // Made on first use, on the main thread; a line asked for before it is ready waits for it.
+    private android.speech.tts.TextToSpeech tts;
+    private volatile boolean ttsReady = false;
+    private volatile boolean ttsMissing = false;
+    private String ttsPending;
+
+    private void djSpeak(String line) {
+        if (ttsMissing) return;
+        if (tts == null) {
+            ttsPending = line;
+            tts = new android.speech.tts.TextToSpeech(getApplicationContext(), status -> {
+                if (status != android.speech.tts.TextToSpeech.SUCCESS) {
+                    ttsMissing = true;
+                    bgLog("DJ voice: this phone has no text-to-speech");
+                    return;
+                }
+                ttsReady = true;
+                try {
+                    int lang = tts.setLanguage(java.util.Locale.UK);
+                    if (lang < 0) tts.setLanguage(java.util.Locale.ENGLISH);
+                    tts.setSpeechRate(1.03f);
+                    tts.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build());
+                } catch (Throwable ignore) {}
+                String waiting = ttsPending;
+                ttsPending = null;
+                if (waiting != null) tts.speak(waiting, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "dj");
+            });
+            return;
+        }
+        if (ttsReady) tts.speak(line, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "dj");
+        else ttsPending = line;
+    }
+
     @Override
     public void onDestroy() {
         // The page is going with the app: nothing is left to play.
         try { MediaPlaybackService.stop(getApplicationContext()); } catch (Throwable ignore) {}
         AudioFx.release();
+        try { if (tts != null) { tts.stop(); tts.shutdown(); } } catch (Throwable ignore) {}
+        tts = null;
         super.onDestroy();
     }
     /** The renderer went while the app was in the background: reload on return. */
@@ -2308,6 +2347,16 @@ public class MainActivity extends BridgeActivity {
                             for (int i = 0; i < 5; i++) gains[i] = intParam(u, "b" + i);
                             AudioFx.set("1".equals(u.getQueryParameter("on")), gains, intParam(u, "bass"), intParam(u, "virt"), intParam(u, "loud"), intParam(u, "treble"), intParam(u, "boost"));
                             return DownloadStore.json("{\"ok\":true,\"fx\":" + AudioFx.capable() + "}");
+                        } else if (path.startsWith("/__tts")) {
+                            // Sauti DJ's voice (src/services/dj.ts): the phone's own text-to-speech.
+                            if ("1".equals(u.getQueryParameter("stop"))) {
+                                runOnUiThread(() -> { try { if (tts != null) tts.stop(); } catch (Throwable ignore) {} });
+                                return DownloadStore.json("{\"ok\":true}");
+                            }
+                            final String djLine = u.getQueryParameter("text");
+                            if (djLine == null || djLine.trim().isEmpty() || ttsMissing) return DownloadStore.json("{\"ok\":false}");
+                            runOnUiThread(() -> djSpeak(djLine.length() > 400 ? djLine.substring(0, 400) : djLine));
+                            return DownloadStore.json("{\"ok\":true}");
                         } else if (path.startsWith("/__bglog")) {
                             // The music report: lines from the page, or the whole report to share.
                             String add = u.getQueryParameter("add");
