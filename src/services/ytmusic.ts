@@ -311,6 +311,11 @@ export const ytmusic = {
   // The same video search through Piped only: free, for finding a podcast episode's video
   // without spending the day's Data API allowance (episodeVideoFind.ts). Empty when Piped cannot answer.
   searchVideosFree: (q: string): Promise<Track[]> => searchRaw(q, 'videos').then(mapItems).catch(() => [] as Track[]),
+  // Video results as YouTube gives them (the title untidied, the channel and its tick), for
+  // finding a song's own music video (musicVideo.ts): tidying takes "(Official Video)" away.
+  searchVideosRaw: (q: string): Promise<{ id: string; title: string; artist: string; duration: number; verified: boolean }[]> =>
+    searchRaw(q, 'videos').then((items) => items.map((it) => ({ id: vId(it.url || ''), title: String(it.title || ''), artist: String(it.uploaderName || ''), duration: Number(it.duration) || 0, verified: !!it.uploaderVerified }))
+      .filter((x) => x.id && x.duration > 0)).catch(() => []),
 
   searchVideos: (q: string): Promise<Track[]> =>
     official(() => ytDataApi.search(q, 'video'), () => searchRaw(q, 'videos').then(mapItems)),

@@ -3,7 +3,7 @@ import { isSong } from '../services/musicCatalog';
 import { isMusicTrack } from '../services/musicFilter';
 import { artistsIn, genrePage, myGenres, catalogueSongsBy, GENRES as CATALOG_GENRES, genreById, type GenrePage } from '../services/musicLibrary';
 import { ytDataApi } from '../services/ytDataApi';
-import { Search, Play, Pause, Heart, Loader2, Music2, Plus, X, ListMusic, Shuffle, Trash2, ChevronLeft, Library, Sparkles, Disc3, User, Youtube, Link2 as LinkIcon, Radio as RadioIcon, Sunrise, MoreVertical } from 'lucide-react';
+import { Search, Play, Pause, Heart, Loader2, Music2, Plus, X, ListMusic, Shuffle, Trash2, ChevronLeft, Library, Sparkles, Disc3, User, Youtube, Link2 as LinkIcon, Radio as RadioIcon, Sunrise, MoreVertical, ArrowRightLeft } from 'lucide-react';
 import AudioShowcase, { type ShowcaseSlide } from './ui/AudioShowcase';
 import { momentFor } from '../services/discoverCore';
 import { ytmusic, Track, Artist, Album } from '../services/ytmusic';
@@ -42,6 +42,10 @@ import { moodSongs } from '../services/moodMixes';
 import { LuxHeader, LuxSeg } from './ui/Lux';
 import { isTelevision } from '../tv/spatialNavigation';
 import Coachmark from './Coachmark';
+import { MoveBanner, openMoveFromSpotify } from './MoveFromSpotify';
+import { WatchedSoundtracks } from './SoundtrackCard';
+import MonthRecap from './MonthRecap';
+import { useWatchProgress } from '../hooks/useWatchProgress';
 
 const fmt = (s: number) => {
   if (!s || !isFinite(s)) return '0:00';
@@ -674,6 +678,13 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
     return () => window.clearInterval(id);
   }, []);
 
+  // What was watched lately, for its soundtracks on the home page.
+  const { progress: watchProgress } = useWatchProgress();
+  const watchedTitles = useMemo(() => watchProgress.slice(0, 10).map((p) => ({
+    id: p.mediaId, type: p.mediaType, title: p.item.title || p.item.name || '',
+    year: Number(String(p.item.release_date || p.item.first_air_date || '').slice(0, 4)) || 0,
+  })).filter((w) => w.title), [watchProgress]);
+
   // Import-by-link state (public playlists, no sign-in).
   const [importUrl, setImportUrl] = useState('');
   const [importing, setImporting] = useState(false);
@@ -1262,6 +1273,7 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
       {tab === 'home' ? (
         <>
           <Coachmark id="sauti" text="Long-press any song for Radio, Play next, Queue and Download." />
+          <MoveBanner playlists={playlists.length} />
           
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
             <div className="relative flex-1 max-w-lg">
@@ -1520,6 +1532,12 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
                 </section>
               )}
 
+              {/* The month in music, to keep and to share (MonthRecap). */}
+              <MonthRecap />
+
+              {/* From films and series back to music: what was watched, as its soundtrack. */}
+              <WatchedSoundtracks watched={watchedTitles} header={<SectionHead kicker="From what you watched">Soundtracks</SectionHead>} />
+
               {/* Eight genres, the rest a tap away: all of them made the home page
                   a long wall of coloured blocks. Each tile carries a record tilted
                   out of its corner (Sauti's vinyl motif), the way Spotify tilts a
@@ -1749,6 +1767,7 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
               page; two large panels used to stand above everything you own. ── */}
           <div className="flex gap-2 overflow-x-auto scrollbar-hide pb-1 mb-4">
             <button onClick={() => setCreating(true)} data-tv-focusable className="lux-chip flex items-center gap-1.5 shrink-0"><Plus className="w-4 h-4" /> New playlist</button>
+            <button onClick={openMoveFromSpotify} data-tv-focusable className="lux-chip flex items-center gap-1.5 shrink-0"><ArrowRightLeft className="w-4 h-4" /> Move from Spotify</button>
             <button onClick={() => document.getElementById('sauti-import')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} data-tv-focusable className="lux-chip flex items-center gap-1.5 shrink-0"><LinkIcon className="w-4 h-4" /> Import</button>
             <button onClick={() => setRedoTaste(true)} data-tv-focusable className="lux-chip flex items-center gap-1.5 shrink-0"><Sparkles className="w-4 h-4" /> Tune your taste</button>
           </div>

@@ -8,8 +8,8 @@
  * LEGAL_UPDATED moves on so the cookie banner asks again (services/consent.ts).
  */
 
-export const LEGAL_UPDATED = '1 November 2026';
-export const LEGAL_VERSION = 1;
+export const LEGAL_UPDATED = '5 December 2026';
+export const LEGAL_VERSION = 2;
 export const LEGAL_EMAIL = 'sahrae@gmail.com';
 
 export interface LegalSection { h: string; p: string[] }
@@ -77,7 +77,9 @@ const privacy: LegalDoc = {
     { h: '2. What we use, and why', p: [
       'Your account. Your email address, the password you choose (stored only as a protected hash by our account provider, never readable by us), your display name and the avatar you pick. Used to sign you in and keep your account safe. If you sign in with Google, we receive your name, email address and profile picture from Google.',
       'Your library and settings. Your lists, liked songs, playlists, followed podcasts, the audiobooks you save and where you stopped in them, what you have watched and where you stopped, the artists and genres you choose, a record of which artists you play through or skip (used only to pick music for you), your theme, language and equaliser settings. Kept on your device and, when you are signed in, copied to your account so they follow you to your other devices.',
-      'Watch together and the phone remote. While you use them, your display name, what is playing and any chat messages are passed between the devices in that session. They are not kept after the session ends.',
+      'Your month in Sauti. A list of the songs you play (title, artist, when, and for how long), used only to show you your month in music. Kept on your device for 120 days and never sent anywhere; when you share your month, you choose what goes and where.',
+      'Watch together, Party Mode and the phone remote. While you use them, your display name (in Party Mode, the first name you give as a guest), what is playing, the songs added and any chat messages are passed between the devices in that session. They are not kept after the session ends. A guest needs no account; the name is remembered only on the guest\'s own phone.',
+      'Moving playlists from Spotify. When you paste a Spotify link, the Sahrae app reads that public playlist or album page from Spotify, and the songs are looked up in Deezer\'s catalogue. A CSV file you choose is read on your device only. Sahrae does not sign in to Spotify or receive anything from your Spotify account.',
       'YouTube connection (optional). If you connect YouTube, Google gives Sahrae read-only access to your YouTube account so it can show your playlists, liked music and subscriptions. The access key stays on your device; Sahrae does not copy your YouTube data to its servers. You can disconnect at any time.',
       'Server reports (optional, your choice). If you allow it, when a film or episode starts or fails on a server, Sahrae records the title, the server and whether it played, without your name or account, so other viewers are sent to a server that works.',
       'Notifications. To tell you about matches and new episodes, Sahrae keeps a record of the matches you open (the sport and the teams) and works out from it, and from the series you watch, what to tell you about. It is kept on your device and, when you are signed in, copied to your account with the rest of your library, so your phone knows what you watch on your TV. Notifications on a phone are scheduled on the phone itself; Sahrae has no server that sends them. You can stop any team or sport, and turn device notifications off, in Settings.',
@@ -87,8 +89,8 @@ const privacy: LegalDoc = {
       'We use your account, library and settings because they are needed to provide the service you asked for (performance of our agreement with you). We keep the service secure and working on the basis of our legitimate interest in doing so. Server reports and the YouTube connection are based on your consent, which you can withdraw at any time.',
     ] },
     { h: '4. Who else receives information', p: [
-      'Supabase, which runs our accounts, stores your library and carries Watch together and the phone remote. These providers act on our behalf and only as needed to run Sahrae.',
-      'Services you use through Sahrae receive what any website receives when your device contacts it, including your IP address and device details: YouTube and Google, The Movie Database (film and series information), Deezer (music catalogue), lrclib (lyrics), Apple (podcast search), DiceBear (avatars), Piped (YouTube mirrors), GitHub and jsDelivr (app files and schedules), and the radio stations, TV channels, podcast hosts, streaming and sports sites whose players you open. Their own privacy policies apply.',
+      'Supabase, which runs our accounts, stores your library and carries Watch together, Party Mode and the phone remote. These providers act on our behalf and only as needed to run Sahrae.',
+      'Services you use through Sahrae receive what any website receives when your device contacts it, including your IP address and device details: YouTube and Google, The Movie Database (film and series information), Deezer (music catalogue, and the short song previews Sahrae listens to for the tempo of a song, so the colours in Now Playing keep time), Spotify (only the public pages of links you paste), lrclib (lyrics), Apple (podcast search), DiceBear (avatars), Piped (YouTube mirrors), GitHub and jsDelivr (app files and schedules), and the radio stations, TV channels, podcast hosts, streaming and sports sites whose players you open. Their own privacy policies apply.',
       'We may disclose information if the law requires it, or to protect the safety of people or of Sahrae.',
     ] },
     { h: '5. Where information is kept', p: [

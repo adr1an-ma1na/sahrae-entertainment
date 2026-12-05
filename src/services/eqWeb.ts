@@ -237,3 +237,23 @@ export function resumeEq(): void {
 }
 
 export function eqAttached(): boolean { return !!chain; }
+
+/**
+ * A listener on what Sahrae's own engine is playing, for the colours that move with the
+ * beat in Now Playing (services/beat.ts). It hears the source before any equaliser, and
+ * sends nothing on: listening costs nothing and changes nothing. Null where the engine is
+ * not in use (YouTube's player cannot be heard from outside it).
+ */
+let analyser: AnalyserNode | null = null;
+export function musicAnalyser(): AnalyserNode | null {
+  if (!chain) return null;
+  if (!analyser) {
+    try {
+      analyser = chain.ctx.createAnalyser();
+      analyser.fftSize = 512;
+      analyser.smoothingTimeConstant = 0.55;
+      chain.source.connect(analyser);
+    } catch { analyser = null; }
+  }
+  return analyser;
+}

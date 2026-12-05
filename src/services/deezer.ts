@@ -163,6 +163,16 @@ export const deezer = {
     (await get<List<unknown>>(`/album/${id}/tracks?limit=60`, 7 * DAY)).data?.map(track)
       .map((t) => ({ ...t, cover: t.cover || cover?.cover, coverXl: t.coverXl || cover?.coverXl }))
       .filter((t) => t.duration >= 60) || [],
+  /** The year an album came out (0 when not known): which of two soundtracks of one name is the film's. */
+  albumYear: async (id: number): Promise<number> => {
+    const j = await get<{ release_date?: string }>(`/album/${id}`, 30 * DAY);
+    return Number(String(j?.release_date || '').slice(0, 4)) || 0;
+  },
+  /** A song's tempo (often 0 for African music) and its 30-second preview (CORS-open), for Now Playing's pulse. */
+  trackInfo: async (id: number): Promise<{ bpm: number; preview: string }> => {
+    const j = await get<{ bpm?: number; preview?: string }>(`/track/${id}`, 3600_000);
+    return { bpm: Number(j?.bpm) || 0, preview: typeof j?.preview === 'string' ? j.preview : '' };
+  },
   playlistTracks: async (id: number, limit = 100): Promise<CTrack[]> =>
     (await get<List<unknown>>(`/playlist/${id}/tracks?limit=${limit}`, DAY)).data?.map(track).filter((t) => t.duration >= 60) || [],
 };

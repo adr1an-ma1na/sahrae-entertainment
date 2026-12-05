@@ -1,3 +1,4 @@
+import SoundtrackCard from './SoundtrackCard';
 import { Volume2, ChevronDown, X, ExternalLink, AlertCircle, Play, RefreshCw, Plus, Check, Maximize, Minimize, MousePointer2, ThumbsUp, ThumbsDown, Download, Server, Waves, ShieldCheck, AlertTriangle, Gauge, Star, Subtitles, RotateCcw, RotateCw } from 'lucide-react';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { Capacitor } from '@capacitor/core';
@@ -2218,6 +2219,12 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                     <div className="text-zinc-500 py-10 text-center font-semibold">Episodes currently unavailable for this season.</div>
                   )}
                 </div>
+              )}
+
+              {/* Its music, in Sauti (SoundtrackCard): shown only when the catalogue has its own soundtrack. */}
+              {currentMediaId && currentMediaType && (
+                <SoundtrackCard id={currentMediaId} type={currentMediaType} title={details.title || details.name || ''}
+                  year={Number((details.release_date || details.first_air_date || '').slice(0, 4)) || 0} />
               )}
 
               {similar.length > 0 && (

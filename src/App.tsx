@@ -22,6 +22,10 @@ import { discoverWith } from './services/tmdb';
 import { LOCAL_ROWS, localQuery } from './services/discoverCore';
 import { t } from './i18n';
 import WatchParty from './components/WatchParty';
+import PartyHost from './components/PartyHost';
+import PartyGuest from './components/PartyGuest';
+import MoveFromSpotify from './components/MoveFromSpotify';
+import { partyInUrl } from './services/party';
 import { setRoomOpener } from './services/room';
 import { setScreenHandlers, startScreen } from './services/remote';
 import { isTelevision } from './tv/spatialNavigation';
@@ -99,6 +103,8 @@ export default function App() {
   const { user, activeProfile, loading: authLoading } = useAuth();
   // Opened from a password-reset email: ask for the new password first.
   const [recovering, setRecovering] = useState(false);
+  // A guest at someone's party (?party=CODE): only the party page, no account needed (PartyGuest).
+  const [partyGuest] = useState(() => partyInUrl());
   useEffect(() => onRecovery(setRecovering), []);
   const screen = authLoading ? 'starting' : (user && !activeProfile) ? 'profiles' : user ? 'app:signed-in' : 'app:guest';
   useEffect(() => { crumb(`screen:${screen}`); }, [screen]);
@@ -836,6 +842,7 @@ export default function App() {
   };
 
   const renderAppLayout = () => {
+    if (partyGuest) return <PartyGuest code={partyGuest} />;
     if (authLoading) {
       // The very first thing anyone sees. A branded wordmark reads as "the app
       // is starting" where a bare spinner reads as "something is stuck".
@@ -866,6 +873,8 @@ export default function App() {
           : <div className="fixed inset-0 z-[200]" style={{ background: '#050302' }} aria-hidden />}
         <RemotePanel />
         <WatchParty />
+        <PartyHost />
+        <MoveFromSpotify />
         {!appOnboarded && <Onboarding onDone={finishOnboarding} />}
         {/* Ambient cinematic glow field — viewport-fixed, above the base canvas
             but behind all content (root is `isolate` so -z stays contained). */}

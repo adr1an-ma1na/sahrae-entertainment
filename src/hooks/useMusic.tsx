@@ -17,6 +17,8 @@ import { upNext } from '../services/upNext';
 import { songBase, isVersion, dealQueue, onePerPlay, shuffled } from '../services/curate';
 import { hifiWanted, hifiSrc, prefetchHifi } from '../services/hifiAudio';
 import { Capacitor } from '@capacitor/core';
+import { musicVideoFor } from '../services/musicVideo.ts';
+import { logPlay } from '../services/recap.ts';
 
 type Repeat = 'off' | 'one' | 'all';
 
@@ -53,6 +55,8 @@ interface MusicCtx {
   playShuffled: (tracks: Track[], source?: string) => void;
   addToQueue: (t: Track) => void;
   playNext: (t: Track) => void;
+  /** Into Up next after the first `after` songs waiting (Party Mode: guests' songs in the order they came). */
+  insertInQueue: (t: Track, after: number) => void;
   startRadio: (seed: Track) => void;
   removeFromQueue: (i: number) => void;
   jumpTo: (i: number) => void;
@@ -73,6 +77,8 @@ interface MusicCtx {
   setVideoMode: (v: boolean) => void;
   /** The current track has a video to show — false for podcast audio files. */
   canShowVideo: boolean;
+  /** In Video mode: whether there is a moving picture (the music video) or only the cover, when the visualiser shows. */
+  songVideo: 'looking' | 'video' | 'none';
   /** Now Playing registers the element the video should cover. */
   setVideoSlot: (el: HTMLElement | null) => void;
   /** Load YouTube's player now, empty, so the first song switches into it at once (Music opened). */
@@ -288,6 +294,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     const before = listenRef.current;
     if (before.t && !before.t.isPodcast) {
       saveTaste(recordListen(loadTaste(), before.t.artist, before.max, before.t.duration || 0));
+      // The month's own log, for "Your month in Sauti" (recapCore.ts).
+      if (before.max > 0) logPlay({ at: Date.now(), artist: before.t.artist, title: before.t.title, art: before.t.artwork, secs: before.max, dur: before.t.duration || 0 });
       // A quick skip: the station plays that artist later, or not again (stationCore.afterSkip).
       if (wasSkipped(before.max, before.t.duration || 0)) {
         const k = artistKey(before.t.artist);
@@ -329,7 +337,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const importPlaylist = (name: string, tracks: Track[]): string => {
     const seen = new Set<string>();
     const unique = tracks.filter((t) => t.id && !seen.has(t.id) && seen.add(t.id));
-    const p: Playlist = { id: `pl_${Date.now()}`, name: name.trim() || 'Imported Playlist', createdAt: Date.now(), tracks: unique };
+    const p: Playlist = { id: `pl_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`, name: name.trim() || 'Imported Playlist', createdAt: Date.now(), tracks: unique };
     setPlaylists((prev) => { const n = [p, ...prev]; saveLS(PL_KEY, n); return n; });
     haptics.tap();
     return p.id;
@@ -1025,6 +1033,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     haptics.tap(); setActive(true);
     setQueue((prev) => { if (!prev.length) { setIndex(0); return [t]; } const n = [...prev]; n.splice(index + 1, 0, t); return n; });
   };
+  const insertInQueue = (t: Track, after: number) => {
+    setActive(true);
+    setQueue((prev) => { if (!prev.length) { setIndex(0); return [t]; } const n = [...prev]; n.splice(Math.min(n.length, index + 1 + Math.max(0, after)), 0, t); return n; });
+  };
   // Song Radio (spec §1.3.5): start the seed instantly, then extend into a
   // diversified ~50-track radio from its related-tracks graph. The seed stays at
   // index 0 so playback never restarts when the radio fills in.
@@ -1234,6 +1246,46 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   // A podcast file or SoundCloud stream has no video; only YouTube-backed tracks do.
   const canShowVideo = !!current && !current.audioUrl && !current.scStream;
 
+  // Video mode plays the song's own music video when the song upload is only its audio
+  // with the cover for a picture (musicVideo.ts), from the same moment; leaving Video
+  // mode goes back to the song upload, as YouTube Music's switch does.
+  // Whether Video mode has a moving picture to show: 'video' (the music video, or a song
+  // upload that is one), 'none' (only the cover: the visualiser shows instead), 'looking'.
+  const [songVideo, setSongVideo] = useState<'looking' | 'video' | 'none'>('looking');
+  const curForMv = queue[index];
+  useEffect(() => {
+    const c = curForMv;
+    if (!c || c.isPodcast) return;
+    if (c.audioUrl || c.scStream || downloads.has(c.id)) { setSongVideo('none'); return; }
+    if (c.id.startsWith('dz:')) { setSongVideo('looking'); return; }
+    if (!videoMode) {
+      if (ytIdRef.current && ytIdRef.current !== c.id && loadedIdRef.current === c.id && !usingLocalRef.current) {
+        playerRef.current?.loadVideoById(c.id, liveRef.current.position);
+      }
+      return;
+    }
+    // Data Saver: the visualiser, which costs nothing, rather than a video stream.
+    if (isDataSaver()) { setSongVideo('none'); return; }
+    setSongVideo('looking');
+    let live = true, tries = 0;
+    const swap = (mv: string) => {
+      if (!live) return;
+      // Only once the song itself is loaded on YouTube's player, and not already swapped.
+      if (loadedIdRef.current !== c.id || usingLocalRef.current || ytIdRef.current !== c.id) {
+        if (++tries < 6) window.setTimeout(() => swap(mv), 1000);
+        return;
+      }
+      playerRef.current?.loadVideoById(mv, liveRef.current.position);
+    };
+    musicVideoFor(c.id, c, (q) => ytmusic.searchVideosRaw(q)).then((mv) => {
+      if (!live) return;
+      setSongVideo(mv ? 'video' : 'none');
+      if (mv && mv !== c.id) swap(mv);
+    });
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [videoMode, curForMv?.id]);
+
   // Position the one YouTube player over the Now Playing slot, or park it back
   // at 1×1. Driven by the slot's geometry — ResizeObserver for layout changes,
   // a capturing scroll listener because Now Playing scrolls inside its own
@@ -1265,8 +1317,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         left: `${Math.round(r.left)}px`, top: `${Math.round(r.top)}px`,
         width: `${Math.round(r.width)}px`, height: `${Math.round(r.height)}px`,
         // Above the Now Playing sheet (z-120), below its queue/lyrics panel (z-125).
-        opacity: '1', zIndex: '121', borderRadius: '24px',
-        boxShadow: '0 18px 48px rgba(0,0,0,.45)', overflow: 'hidden',
+        opacity: '1', zIndex: '121', borderRadius: videoSlot.dataset.full ? '0px' : '24px',
+        boxShadow: videoSlot.dataset.full ? 'none' : '0 18px 48px rgba(0,0,0,.45)', overflow: 'hidden',
       });
       frame.style.width = '100%';
       frame.style.height = '100%';
@@ -1305,10 +1357,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       value={{
         queue, index, current, isPlaying, position, duration, shuffle, repeat, expanded, buffering, active,
         autoplay, toggleAutoplay, queueSource,
-        playQueue, playShuffled, addToQueue, playNext, startRadio, removeFromQueue, jumpTo,
+        playQueue, playShuffled, addToQueue, playNext, insertInQueue, startRadio, removeFromQueue, jumpTo,
         toggle, stop, next, prev, seek, setRate, toggleShuffle, cycleRepeat, toggleLike, isLiked,
         likedTracks, setExpanded,
-        videoMode, setVideoMode, canShowVideo, setVideoSlot, setVideoCovered,
+        videoMode, setVideoMode, canShowVideo, songVideo, setVideoSlot, setVideoCovered,
         warmPlayer: () => warmPlayerRef.current(),
         preloadTrack,
         playlists, recentlyPlayed, tasteSeeds, onboarded, addTasteSeeds, completeOnboarding,

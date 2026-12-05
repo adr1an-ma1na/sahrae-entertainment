@@ -434,7 +434,9 @@ public class MainActivity extends BridgeActivity {
         "libbyapp.com",
         "audible.com",
         "play.google.com",
-        "open.spotify.com"
+        "open.spotify.com",
+        // Sharing "Your month in Sauti" to WhatsApp (2026-12-05): wa.me hands the text to the WhatsApp app.
+        "wa.me"
     ));
 
     private static boolean isAllowedDownloadHost(String host) {

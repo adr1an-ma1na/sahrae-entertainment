@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, Fragment } from 'react';
-import { Play, Pause, SkipForward, SkipBack, ChevronDown, Heart, Shuffle, Repeat, Repeat1, Music2, Plus, X, ListMusic, Mic2, SlidersHorizontal, RotateCcw, RotateCw, Gauge, Moon, Radio, ArrowUp, ArrowDown, Disc3, Clapperboard } from 'lucide-react';
+import { Play, Pause, SkipForward, SkipBack, ChevronDown, Heart, Shuffle, Repeat, Repeat1, Music2, Plus, X, ListMusic, Mic2, SlidersHorizontal, RotateCcw, RotateCw, Gauge, Moon, Radio, ArrowUp, ArrowDown, Disc3, Clapperboard, PartyPopper } from 'lucide-react';
+import { startParty, useHostParty } from '../services/party';
 import { useMusic } from '../hooks/useMusic';
 import { Track, ytmusic } from '../services/ytmusic';
 import { hdArtwork } from '../services/albumArt';
@@ -9,6 +10,8 @@ import { posterColor, cachedPosterColor } from '../services/posterColor';
 import { isTelevision, tvFocus } from '../tv/spatialNavigation';
 import EqualizerPanel from './EqualizerPanel';
 import PodcastPlayer from './PodcastPlayer';
+import SongVideoStage from './SongVideoStage';
+import { BeatGlow } from './ui/BeatGlow';
 
 const fmt = (s: number) => {
   if (!s || !isFinite(s)) return '0:00';
@@ -135,10 +138,8 @@ export default function MusicPlayer() {
     queue, index, queueSource, jumpTo, removeFromQueue, playQueue, startRadio,
     toggle, stop, next, prev, seek, setRate, toggleShuffle, cycleRepeat, toggleLike, isLiked, setExpanded, openAddSheet,
     autoplay, toggleAutoplay, reorderQueue, clearQueue, recentlyPlayed,
-    videoMode, setVideoMode, canShowVideo, setVideoSlot,
+    videoMode, setVideoMode, eqReachable,
   } = useMusic();
-  // Video is only real when the track is YouTube-backed; a podcast file has none.
-  const showingVideo = videoMode && canShowVideo;
   const [showQueue, setShowQueue] = useState(false);
   const [qTab, setQTab] = useState<'next' | 'lyrics' | 'related'>('next');
   // The wide-screen side panel's tab.
@@ -154,6 +155,10 @@ export default function MusicPlayer() {
   // one. Video podcasts play through the music engine, and without this they
   // got shuffle/repeat instead of skip-15/30 and speed.
   const isPodcast = queueSource.startsWith('Podcasts') || !!current?.isPodcast;
+  // A song's Video mode is full screen, over Song mode (SongVideoStage): its music video,
+  // or a visualiser for a song that has none. Back returns to Song mode as it was.
+  const songVideo = videoMode && !isPodcast;
+  const party = useHostParty();
   const SPEEDS = [1, 1.25, 1.5, 1.75, 2, 0.75];
   const [speed, setSpeed] = useState(1);
   const [sleepMin, setSleepMin] = useState(0);
@@ -323,8 +328,8 @@ export default function MusicPlayer() {
               <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0.30) 0%, rgba(0,0,0,0.55) 55%, #000 100%)' }} />
             </div>
           )}
-          {/* The theme's own light in the room, so Royal, Emerald and Rosé show here too. */}
-          <div aria-hidden className="absolute inset-0 pointer-events-none" style={{ background: 'radial-gradient(60% 45% at 15% 0%, rgb(var(--acc-rgb) / .28), transparent 70%), radial-gradient(55% 45% at 90% 100%, rgb(var(--acc2-rgb) / .30), transparent 70%)' }} />
+          {/* The song's colour and the theme's own light, moving with the beat (BeatGlow). */}
+          <BeatGlow track={current} playing={isPlaying && !songVideo} live={eqReachable} tint={artTint} />
 
           <div className="relative z-10 min-h-full flex flex-col px-5 md:px-8 pt-[calc(env(safe-area-inset-top)+1rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)] max-w-xl lg:max-w-6xl mx-auto justify-between">
             {/* Top bar */}
@@ -333,9 +338,15 @@ export default function MusicPlayer() {
                 <ChevronDown className="w-6 h-6" />
               </button>
               <p className="overline truncate px-3">{queueSource ? `Playing from ${queueSource}` : 'Now Playing'}</p>
+              <div className="flex items-center gap-2">
+              {/* Party Mode: friends add songs from their phones (PartyHost, PartyGuest). */}
+              <button onClick={() => startParty()} tabIndex={0} data-tv-focusable className={`h-11 px-4 rounded-full glass-liquid flex items-center gap-2 text-sm font-semibold ${party.code ? 'text-sauti' : 'text-white'}`} aria-label={party.code ? 'Party on: show the code' : 'Start a party'}>
+                <PartyPopper className="w-5 h-5" /><span className="hidden sm:inline">{party.code ? 'Party on' : 'Party'}</span>
+              </button>
               <button onClick={stop} tabIndex={0} data-tv-focusable className="w-11 h-11 rounded-full glass-liquid flex items-center justify-center text-white" aria-label="Stop music">
                 <X className="w-5 h-5" />
               </button>
+              </div>
             </div>
 
             {/* Wide screens: two equal halves of the same height, centred as one.
@@ -347,14 +358,13 @@ export default function MusicPlayer() {
                 heights (owner, 2026-11-01: "not well balanced"). */}
             <div className="np-grid flex-1 flex flex-col lg:flex-none lg:grid lg:grid-cols-2 lg:gap-16 lg:items-stretch lg:my-auto lg:py-4">
             <div className="np-left flex flex-col min-w-0 lg:justify-center">
-            {/* Song / Video — the same switch YouTube Music puts above its art.
-                Only offered when there is a video; a podcast file has none, and a
-                toggle that does nothing is worse than no toggle. */}
-            {canShowVideo && (
+            {/* Song / Video — the same switch YouTube Music puts above its art. Video
+                opens full screen: the music video, or a visualiser where there is none. */}
+            {(
               <div className="flex justify-center mt-4 lg:mt-0 shrink-0">
                 <div role="tablist" aria-label="Song or video" className="lux-seg">
                   {([['song', isPodcast ? 'Listen' : 'Song', Disc3], ['video', isPodcast ? 'Watch' : 'Video', Clapperboard]] as const).map(([key, label, Icon]) => {
-                    const on = (key === 'video') === showingVideo;
+                    const on = (key === 'video') === songVideo;
                     return (
                       <button key={key} role="tab" aria-selected={on} aria-pressed={on} tabIndex={0} data-tv-focusable
                         onClick={() => setVideoMode(key === 'video')}>
@@ -368,13 +378,7 @@ export default function MusicPlayer() {
 
             {/* Album art (lyrics live in the Up next / Lyrics / Related panel) */}
             <div className="flex-1 lg:flex-none flex items-center justify-center py-6 lg:pt-0 lg:pb-6 min-h-0 shrink-0">
-              {showingVideo ? (
-                /* The slot the live YouTube player is laid over (see useMusic).
-                   16:9, and never under 200px tall: YouTube requires an embedded
-                   player's viewport to be at least 200x200. */
-                <div ref={setVideoSlot} className="w-full max-w-[640px] aspect-video min-h-[200px] rounded-3xl bg-black/60"
-                  aria-label="Music video" />
-              ) : current.artworkLarge || current.artwork ? (
+              {current.artworkLarge || current.artwork ? (
                 <div className="relative w-[min(80vw,42vh)] lg:w-full max-w-[480px] lg:max-w-none"
                   style={{ transform: isPlaying ? 'scale(1)' : 'scale(0.94)', transition: 'transform 420ms cubic-bezier(0.22,1,0.36,1)' }}>
                   <div aria-hidden className="absolute -inset-8 rounded-[3rem] blur-3xl opacity-60 pointer-events-none" style={{ background: `radial-gradient(closest-side, ${current.dominantColor || 'rgb(var(--acc-rgb))'}, transparent)` }} />
@@ -521,6 +525,8 @@ export default function MusicPlayer() {
           </div>
         </div>
       )}
+
+      {expanded && songVideo && <SongVideoStage onBack={() => setVideoMode(false)} tint={artTint} />}
 
       {/* ── Up next / Lyrics / Related (YouTube-Music-style player tabs) ── */}
       {showQueue && (
