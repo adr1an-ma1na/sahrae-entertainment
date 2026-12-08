@@ -131,6 +131,51 @@ const logoStore = (): Record<string, string> => {
 };
 const logoRequests = new Map<string, Promise<string>>();
 
+type ImageList = { logos?: { file_path: string; iso_639_1: string | null; vote_average: number }[]; posters?: { file_path: string; iso_639_1: string | null; vote_average: number }[] };
+const imageLists = new Map<string, Promise<ImageList>>();
+/** A title's image list, asked for once a session however many parts of the page want it. */
+function imagesOf(id: number, type: 'movie' | 'tv'): Promise<ImageList> {
+  const key = `${type}-${id}`;
+  let job = imageLists.get(key);
+  if (!job) {
+    job = tmdbFetch(`${BASE_URL}/${type}/${id}/images?api_key=${API_KEY}&include_image_language=en,null`).then((r) => r.json() as Promise<ImageList>);
+    job.catch(() => imageLists.delete(key));
+    imageLists.set(key, job);
+  }
+  return job;
+}
+
+// ── Text-free posters ────────────────────────────────────────────────────────
+// The phone's showcase card puts the title's own logo on its poster, so it wants
+// the poster without the title printed on it (TMDB files these with no language);
+// over a poster that has one, the name showed twice.
+const CLEAN_KEY = 'sahrae.cleanPosters.v1';
+let cleans: Record<string, string> | null = null;
+const cleanStore = (): Record<string, string> => {
+  if (cleans) return cleans;
+  try { cleans = JSON.parse(localStorage.getItem(CLEAN_KEY) || '{}') as Record<string, string>; } catch { cleans = {}; }
+  return cleans!;
+};
+/** A text-free poster path already found: a path, '' for "none", undefined if never looked. */
+export const knownCleanPoster = (id: number, type: 'movie' | 'tv'): string | undefined => cleanStore()[`${type}-${id}`];
+export async function fetchCleanPoster(id: number, type: 'movie' | 'tv'): Promise<string> {
+  const key = `${type}-${id}`;
+  const known = cleanStore()[key];
+  if (known !== undefined) return known;
+  try {
+    const j = await imagesOf(id, type);
+    const best = (j.posters || []).filter((p) => p.iso_639_1 === null).sort((a, b) => b.vote_average - a.vote_average)[0];
+    const store = cleanStore();
+    store[key] = best?.file_path || '';
+    const keys = Object.keys(store);
+    if (keys.length > 400) for (const k of keys.slice(0, keys.length - 400)) delete store[k];
+    try { localStorage.setItem(CLEAN_KEY, JSON.stringify(store)); } catch { /* storage full: this session still has it */ }
+    return store[key];
+  } catch {
+    return '';
+  }
+}
+
 /** A logo already found on this device: a URL, '' for "none suitable", undefined if never looked. */
 export const knownTitleLogo = (id: number, type: 'movie' | 'tv'): string | undefined => logoStore()[`${type}-${id}`];
 
@@ -166,8 +211,7 @@ export function fetchTitleLogo(id: number, type: 'movie' | 'tv'): Promise<string
   if (running) return running;
   const job = (async () => {
     try {
-      const res = await tmdbFetch(`${BASE_URL}/${type}/${id}/images?api_key=${API_KEY}&include_image_language=en,null`);
-      const j = await res.json() as { logos?: { file_path: string; iso_639_1: string | null; vote_average: number }[] };
+      const j = await imagesOf(id, type);
       const ranked = (j.logos || []).filter((l) => l.iso_639_1 === 'en').sort((a, b) => b.vote_average - a.vote_average).slice(0, 3);
       let found = '';
       for (const l of ranked) {

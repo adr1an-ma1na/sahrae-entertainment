@@ -34,6 +34,15 @@ const SW: Record<string, string> = {
   'My List': 'Orodha Yangu',
   'Continue Watching': 'Endelea Kutazama',
   'Downloads': 'Vipakuliwa',
+  // Phone tabs and chips (phoneNavCore.ts)
+  'Live': 'Mubashara',
+  'My Sahrae': 'Sahrae Yangu',
+  'TV channels': 'Chaneli za TV',
+  'Continue watching': 'Endelea kutazama',
+  'Settings': 'Mipangilio',
+  'Liked songs': 'Nyimbo nilizopenda',
+  'Phone remote': 'Rimoti ya simu',
+  'Switch profile': 'Badilisha wasifu',
   // Home rows
   'Trending Now': 'Zinazovuma Sasa',
   'Popular Movies': 'Filamu Maarufu',

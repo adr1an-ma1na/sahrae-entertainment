@@ -84,7 +84,7 @@ export default function SignInGate() {
 
       <div className="relative min-h-screen max-w-6xl mx-auto px-5 md:px-10 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)] flex flex-col">
         <header className="flex items-center justify-between">
-          <span className="text-2xl md:text-3xl font-display font-black tracking-tighter text-gold">SAHRAE</span>
+          <span className="brand-mark text-2xl md:text-3xl font-black tracking-tighter text-gold">SAHRAE</span>
           <button type="button" data-tv-focusable
             onClick={() => setLang(currentLang() === 'sw' ? 'en' : 'sw')}
             className="text-xs font-bold px-3 py-1.5 rounded-full border border-white/15 text-zinc-300 hover:text-white hover:border-white/30">

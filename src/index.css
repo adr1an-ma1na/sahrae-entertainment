@@ -1,12 +1,21 @@
-/* Typography — two geometric humanist faces, both variable, both from Google
-   Fonts, so the pair is one download each and no static-weight sprawl:
+/* Typography — one system across the whole platform (owner, 2026-12-08: "the font
+   dynamic for the whole platform ... ergonomically beautiful and premium"). Three
+   variable faces from Google Fonts, each with a job, the way the best music and film
+   apps pair an editorial serif with a quiet interface sans:
 
-     Figtree  wght 400–700  — body. Interface text, metadata, descriptions,
-              forms and inputs. Open apertures and a tall x-height, which is
-              what keeps 12px metadata legible on a phone in daylight.
-     Outfit   wght 400–800  — display. Titles, hero headlines, badges, section
-              headers and .overline kickers. Geometric and wide-set, so it
-              carries size without shouting.
+     Fraunces wght 300–900, opsz, SOFT, WONK — the voice. Every title: page and hero
+              headlines, section heads, h1–h3, player titles. Its optical size axis
+              draws it finer at 60px and sturdier at 18px, so one face serves a TV
+              billboard and a phone heading alike.
+     Figtree  wght 400–700  — reading. Interface text, metadata, descriptions,
+              forms and buttons. Open apertures and a tall x-height keep 12px
+              metadata legible on a phone in daylight.
+     Outfit   wght 200–800  — the label. The SAHRAE wordmark (.brand-mark), tracked
+              kickers, overlines and rank numerals: geometric, wide-set, small.
+
+   "Dynamic": sizes follow the device. A phone app follows the text size set in
+   Android's own settings (MainActivity setTextZoom, 85–130%); a TV draws everything
+   at its 10-foot scale (html.tv-mode); titles here scale fluidly between them.
 
    Loaded as one stylesheet request (two families, one URL) with display=swap,
    so text paints in the fallback immediately and re-renders when the faces
@@ -55,7 +64,8 @@
   --color-amber-950: var(--acc-950);
 
   --font-sans: Figtree, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: Outfit, Figtree, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-ui: Outfit, Figtree, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: var(--font-editorial);
   /* Sauti's editorial voice: a soft, slightly wonky old-style serif for titles in Music. */
   --font-editorial: Fraunces, "Iowan Old Style", "Palatino Linotype", Georgia, serif;
 }
@@ -936,11 +946,17 @@
      wrapping stops a two-line title ending on one orphaned word. */
   h1, h2, h3 {
     font-family: var(--font-display);
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-weight: 620;
+    letter-spacing: -0.018em;
     text-wrap: balance;
+    font-optical-sizing: auto;
+    font-variation-settings: 'SOFT' 50, 'WONK' 0;
   }
-  .font-display { font-family: var(--font-display); letter-spacing: -0.02em; }
+  .font-display { font-family: var(--font-display); letter-spacing: -0.018em; font-variation-settings: 'SOFT' 50, 'WONK' 0; }
+  /* A serif at 900 turns to ink; the heaviest titles land at a confident 760. */
+  .font-display.font-black, h1.font-black, h2.font-black, h3.font-black { font-weight: 760; }
+  /* The wordmark and labels keep the geometric face. */
+  .brand-mark { font-family: var(--font-ui) !important; font-variation-settings: normal; letter-spacing: -0.05em; }
   /* Tabular figures where numbers line up — runtimes, scores, timestamps — so a
      ticking clock does not make the text beside it shuffle. */
   .tabular-nums, time { font-variant-numeric: tabular-nums; }
@@ -1112,7 +1128,7 @@
   /* Overline — the editorial kicker above a title. Display face, wide tracking:
      at 0.18em the letters read as a deliberate label rather than small caps. */
   .overline {
-    font-family: var(--font-display);
+    font-family: var(--font-ui);
     font-size: 0.6875rem;
     font-weight: 600;
     letter-spacing: 0.18em;
@@ -1817,7 +1833,7 @@ a:focus-visible {
 .hz-title { position: absolute; left: 0; right: 0; top: calc(var(--hz) + 3.2 * var(--s)); display: grid; justify-items: center; gap: calc(1.5 * var(--s)); will-change: transform, opacity; }
 /* The name exactly as the app writes it (Sidebar: font-black, tracking-tighter,
    .text-gold), landing on the beat: it arrives from a little larger and settles. */
-.hz-word { position: relative; margin: 0; font-family: var(--font-display, 'Outfit'), system-ui, sans-serif; font-weight: 900; line-height: 1; white-space: nowrap;
+.hz-word { position: relative; margin: 0; font-family: var(--font-ui, 'Outfit'), system-ui, sans-serif; font-weight: 900; line-height: 1; white-space: nowrap;
   font-size: clamp(3rem, calc(10 * var(--s)), 11rem); letter-spacing: -0.05em; text-indent: 0;
   background: linear-gradient(180deg, var(--logo-1) 0%, var(--logo-2) 55%, var(--logo-3) 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent;
   opacity: 0; transform: translateY(.06em) scale(1.14); will-change: transform, opacity;
@@ -1843,11 +1859,11 @@ a:focus-visible {
   animation: hz-unwin .95s cubic-bezier(.45, 0, .25, 1) 1.9s forwards; }
 .hz-rule { width: calc(26 * var(--s)); height: 1px; transform: scaleX(0); will-change: transform; background: linear-gradient(90deg, transparent, rgb(var(--acc-rgb) / .7), transparent);
   animation: hz-rule 1s cubic-bezier(.22, 1, .36, 1) 1.7s forwards; }
-.hz-sub { font-family: var(--font-display, 'Outfit'), system-ui, sans-serif; text-transform: uppercase; font-size: max(.62rem, calc(1.15 * var(--s)));
+.hz-sub { font-family: var(--font-ui, 'Outfit'), system-ui, sans-serif; text-transform: uppercase; font-size: max(.62rem, calc(1.15 * var(--s)));
   font-weight: 600; letter-spacing: .7em; text-indent: .7em; color: var(--zinc-400); opacity: 0; transform: translateY(40%); will-change: transform, opacity;
   animation: hz-rise .9s cubic-bezier(.22, 1, .36, 1) 1.85s forwards; }
 /* The welcome, by name (SplashIntro welcomeLine). */
-.hz-hello { margin: calc(.3 * var(--s)) 0 0; font-family: var(--font-display, 'Outfit'), system-ui, sans-serif; font-weight: 400; font-size: max(.95rem, calc(1.7 * var(--s))); letter-spacing: .01em;
+.hz-hello { margin: calc(.3 * var(--s)) 0 0; font-family: var(--font-ui, 'Outfit'), system-ui, sans-serif; font-weight: 400; font-size: max(.95rem, calc(1.7 * var(--s))); letter-spacing: .01em;
   color: var(--zinc-200); opacity: 0; transform: translateY(35%); will-change: transform, opacity; animation: hz-rise .9s cubic-bezier(.22, 1, .36, 1) 2.05s forwards; }
 .hz-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 95% at 50% 55%, transparent 55%, rgba(0, 0, 0, .55) 100%); }
 [data-mode="light"] .hz-vignette { background: radial-gradient(120% 95% at 50% 55%, transparent 60%, color-mix(in srgb, var(--zinc-600) 30%, transparent) 100%); }
@@ -2133,17 +2149,33 @@ html.tv-mode .card-lift:hover,
 html.tv-mode .card-lift:focus-visible,
 html.tv-mode .card-lift:focus-within { transform: none !important; box-shadow: none !important; }
 
-/* 2) Show the full LABELLED sidebar on TV (never the icon-only rail), and shift
-      the shell + navbar to match — but ONLY while the user hasn't hidden it.
-      The `:not(.nav-collapsed)` guard is essential: without it, tv-mode forces
-      the offset back and "hide sidebar" can't reclaim the width (goes fullscreen
-      as expected once collapsed). */
+/* 2) The TV's own navigation (owner, 2026-12-08: "for the TV, let it feel as if it is an
+      app for the TV"; this replaces 2026-11-21's "TV looks like the website"). As TV apps
+      are built for a remote: a slim rail of icons down the left edge, the whole rest of the
+      screen for what is on; press left into it and it opens out over the page, with the
+      labels, the carved wall and what is playing; press right and it folds away again.
+      Nothing to hide or show by hand, so the hide/show buttons are not drawn. */
 html.tv-mode .tv-rail { display: none !important; }
-html.tv-mode:not(.nav-collapsed) .tv-full { display: flex !important; transform: none !important; }
-html.tv-mode:not(.nav-collapsed) .tv-shell { padding-left: 16rem !important; }
+html.tv-mode .tv-full {
+  display: flex !important; transform: none !important;
+  width: 5.75rem; overflow: hidden; transition: width .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s;
+}
+html.tv-mode .tv-shell { padding-left: 5.75rem !important; }
 html.tv-mode .tv-navbar { display: none !important; }
-/* The TV sidebar carries the logo; a second one in the header ran into the icons. */
-html.tv-mode:not(.nav-collapsed) .nav-wordmark { display: none !important; }
+html.tv-mode .nav-wordmark { display: none !important; }
+html.tv-mode [data-side-toggle] { display: none !important; }
+html.tv-mode .tv-full:focus-within .side-np-mini { display: none; }
+/* Folded: icons only, centred in the rail. */
+html.tv-mode .tv-full:not(:focus-within) .side-item { justify-content: center; padding-left: 0; padding-right: 0; }
+html.tv-mode .tv-full:not(:focus-within) .side-item > span,
+html.tv-mode .tv-full:not(:focus-within) .side-label,
+html.tv-mode .tv-full:not(:focus-within) .side-np,
+html.tv-mode .tv-full:not(:focus-within) .brand-mark .brand-rest { display: none; }
+html.tv-mode .tv-full:not(:focus-within) .brand-mark { margin: 0 auto; }
+html.tv-mode .tv-full:not(:focus-within) .side-scroll { margin-top: .75rem; }
+/* Open: labelled, over the page, the page dimmed behind it. */
+html.tv-mode .tv-full:focus-within { width: 19rem; background-color: var(--zinc-950) !important; box-shadow: 40px 0 90px rgb(0 0 0 / .6) !important; }
+html.tv-mode .tv-preview-panel, html.tv-mode.nav-collapsed .tv-preview-panel { left: 5.75rem; }
 /* Hero on a TV: a 1080p TV WebView is often 540 CSS px tall, and with the 118%
    TV type the full hero was taller than its banner, pushing the title off the
    top. Sized to the screen height instead. */
@@ -2226,7 +2258,7 @@ html.lite section:not([data-near]) { content-visibility: auto; contain-intrinsic
   /* Kicker: the small tracked label above a title ("SAHRAE · LISTEN"). */
   .lux-kicker {
     display: inline-flex; align-items: center; gap: .5rem;
-    font-family: var(--font-display); font-size: 11px; font-weight: 700;
+    font-family: var(--font-ui); font-size: 11px; font-weight: 700;
     letter-spacing: .28em; text-transform: uppercase; color: var(--gold-400);
   }
   .lux-kicker::before {
@@ -2237,14 +2269,16 @@ html.lite section:not([data-near]) { content-visibility: auto; contain-intrinsic
   /* Display title with a metal finish: ink at the top, warming into the
      accent at the base, like light falling on engraved lettering. */
   .lux-title {
-    font-family: var(--font-display); font-weight: 900; letter-spacing: -0.035em; line-height: 1.02;
+    font-family: var(--font-display); font-weight: 580; letter-spacing: -0.028em; line-height: 1.04;
+    font-variation-settings: 'SOFT' 60, 'WONK' 1;
     background: linear-gradient(180deg, var(--zinc-50) 35%, color-mix(in srgb, var(--zinc-50) 55%, rgb(var(--acc-rgb))) 100%);
     -webkit-background-clip: text; background-clip: text; color: transparent;
   }
   /* Section heading: gold bar + title, one look on every shelf. */
   .lux-h {
     display: flex; align-items: center; gap: .75rem;
-    font-family: var(--font-display); font-weight: 800; letter-spacing: -0.02em; color: var(--white);
+    font-family: var(--font-display); font-weight: 620; letter-spacing: -0.016em; color: var(--white);
+    font-variation-settings: 'SOFT' 40, 'WONK' 0;
   }
   .lux-h::before {
     content: ''; width: 4px; height: 1.15em; border-radius: 9999px; flex: none;
@@ -2439,7 +2473,7 @@ html.tv-mode .lux-spot::before { display: none; }
 
   /* Top 10 rank: an accent outline over the page colour, lit from above. */
   .lux-rank {
-    font-family: var(--font-display); font-weight: 900; line-height: 1; letter-spacing: -0.06em;
+    font-family: var(--font-ui); font-weight: 900; line-height: 1; letter-spacing: -0.06em;
     color: var(--zinc-950);
     -webkit-text-stroke: 3px rgb(var(--acc-rgb) / .85);
     text-shadow: 0 12px 30px rgb(var(--acc-rgb) / .25);
@@ -2583,7 +2617,7 @@ html.low-gfx.sports-open .sports-page > :not(.sports-dialog) { visibility: hidde
 .pod-art { box-shadow: 0 40px 80px -30px rgb(0 0 0 / .9), 0 0 0 1px rgb(255 255 255 / .1); }
 .pod-video { box-shadow: 0 40px 80px -30px rgb(0 0 0 / .9), 0 0 0 1px rgb(255 255 255 / .1); }
 .pod-meta { font-size: 11px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: rgb(var(--acc-rgb)); margin-bottom: .35rem; }
-.pod-title { font-family: var(--font-display, 'Outfit'), system-ui, sans-serif; font-weight: 800; letter-spacing: -.02em; line-height: 1.15; color: #fff;
+.pod-title { font-family: var(--font-display, 'Outfit'), system-ui, sans-serif; font-weight: 640; letter-spacing: -.02em; line-height: 1.15; color: #fff;
   font-size: clamp(1.3rem, 2.2vw, 1.8rem); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .pod-show { margin-top: .35rem; color: var(--zinc-300); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pod-chapter-now { display: flex; align-items: center; gap: .4rem; max-width: 100%; margin-bottom: .5rem; font-size: 12px; font-weight: 600; color: var(--zinc-200); }
@@ -2667,13 +2701,9 @@ html.tv-mode:not(.low-gfx) .glyph-wall-shadow { opacity: .75; }
    geometric display face to Fraunces: a soft old-style serif with a slight wonk, set
    large at its display optical size, the metal-finish gradient kept. Interface text,
    kickers and metadata stay in the sans, so the serif reads as the voice, not the UI. */
-.sauti .lux-title, .concierge .lux-title, .np-title, .vs-title, .sauti-serif {
+.np-title, .vs-title, .sauti-serif {
   font-family: var(--font-editorial); font-weight: 560; letter-spacing: -0.028em; line-height: 1.04;
-  font-variation-settings: 'opsz' 144, 'SOFT' 60, 'WONK' 1;
-}
-.sauti .lux-h {
-  font-family: var(--font-editorial); font-weight: 600; letter-spacing: -0.018em;
-  font-variation-settings: 'opsz' 72, 'SOFT' 40, 'WONK' 0;
+  font-variation-settings: 'SOFT' 60, 'WONK' 1;
 }
 /* The listener's name in the greeting: italic, gilded. */
 .lux-name {

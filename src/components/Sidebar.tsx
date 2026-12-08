@@ -125,7 +125,7 @@ export default function Sidebar({ activeTab, setActiveTab, collapsed = false, on
 
       {/* Reveal button — only on lg+ and only while the full sidebar is hidden. */}
       {collapsed && (
-        <button onClick={onToggle} tabIndex={0} data-tv-focusable aria-label="Show sidebar"
+        <button onClick={onToggle} tabIndex={0} data-tv-focusable aria-label="Show sidebar" data-side-toggle
           className="hidden lg:flex fixed top-[calc(env(safe-area-inset-top)+0.6rem)] left-3 z-50 w-10 h-10 items-center justify-center rounded-full glass border border-white/10 text-white hover:text-sauti shadow-lg">
           <PanelLeftOpen className="w-5 h-5" />
         </button>
@@ -135,17 +135,17 @@ export default function Sidebar({ activeTab, setActiveTab, collapsed = false, on
       <aside ref={fullRef} className={`tv-full side-shell hidden lg:flex flex-col fixed left-0 top-0 bottom-0 w-64 z-40 glass sidebar-glass border-r border-white/10 pt-[env(safe-area-inset-top)] transition-transform duration-300 ${collapsed ? '-translate-x-full' : 'translate-x-0'}`}>
         <SideArt />
         <div className="px-5 pt-5 pb-4 flex items-center justify-between">
-          <h1 className="text-2xl font-black tracking-tighter cursor-pointer whitespace-nowrap" onClick={() => setActiveTab('home')}>
-            <span className="text-gold">SAHRAE</span>
+          <h1 className="brand-mark text-2xl font-black tracking-tighter cursor-pointer whitespace-nowrap" onClick={() => setActiveTab('home')}>
+            <span className="text-gold">S<span className="brand-rest">AHRAE</span></span>
           </h1>
-          <button onClick={onToggle} tabIndex={0} data-tv-focusable aria-label="Hide sidebar"
+          <button onClick={onToggle} tabIndex={0} data-tv-focusable aria-label="Hide sidebar" data-side-toggle
             className="w-9 h-9 flex items-center justify-center rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors">
             <PanelLeftClose className="w-5 h-5" />
           </button>
         </div>
 
         {/* TV: what is playing, one press from anywhere (the remote can always go left). */}
-        {tv && <div className="px-3 pb-3 empty:hidden"><SideNowPlaying tv /></div>}
+        {tv && <div className="side-np px-3 pb-3 empty:hidden"><SideNowPlaying tv /></div>}
 
         <nav className="px-3 space-y-1">{renderNav(PRIMARY)}</nav>
 
@@ -160,6 +160,8 @@ export default function Sidebar({ activeTab, setActiveTab, collapsed = false, on
 
         {/* What is playing, above the foot (owner, 2026-11-19): on a TV it sits at the top instead. */}
         {!tv && <div className="px-3 pt-3 empty:hidden"><SideNowPlaying /></div>}
+        {/* TV, folded: what is playing as a small cover at the foot of the rail. */}
+        {tv && <div className="side-np-mini mt-auto flex justify-center pb-2 empty:hidden"><RailNowPlaying /></div>}
 
         {/* Always in reach at the foot, whatever the list above is scrolled to. */}
         <div className="relative px-3 py-3 border-t border-white/10">

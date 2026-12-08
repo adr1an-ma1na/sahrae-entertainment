@@ -47,6 +47,7 @@ import { WatchedSoundtracks } from './SoundtrackCard';
 import MonthRecap from './MonthRecap';
 import { DjCard } from './SautiDj';
 import { useWatchProgress } from '../hooks/useWatchProgress';
+import { takeMusicOpen, MUSIC_OPEN_EVENT } from '../services/phoneNavCore';
 
 const fmt = (s: number) => {
   if (!s || !isFinite(s)) return '0:00';
@@ -568,7 +569,9 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
   };
 
 
-  const [tab, setTab] = useState<'home' | 'library'>('home');
+  // My Sahrae's "Liked songs" tile opens straight into the list (phoneNavCore.ts).
+  const [openAtStart] = useState(() => takeMusicOpen());
+  const [tab, setTab] = useState<'home' | 'library'>(openAtStart ? 'library' : 'home');
   const [sections, setSections] = useState<{ title: string; tracks: Track[] }[]>([]);
   const [loadingHome, setLoadingHome] = useState(true);
   const [mix, setMix] = useState<Track[]>([]);
@@ -674,7 +677,12 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
   const [trackSort, setTrackSort] = useState<'default' | 'title' | 'artist' | 'duration'>('default');
 
   // Library local state
-  const [openId, setOpenId] = useState<string | null>(null);
+  const [openId, setOpenId] = useState<string | null>(openAtStart);
+  useEffect(() => {
+    const on = () => { const v = takeMusicOpen(); if (v) { setTab('library'); setOpenId(v); } };
+    window.addEventListener(MUSIC_OPEN_EVENT, on);
+    return () => window.removeEventListener(MUSIC_OPEN_EVENT, on);
+  }, []);
   const [creating, setCreating] = useState(false);
   const [libFilter, setLibFilter] = useState<'all' | 'playlists' | 'artists'>('all');
   const [popularAll, setPopularAll] = useState(false);

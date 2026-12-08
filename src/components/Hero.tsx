@@ -2,8 +2,9 @@ import { t } from '../i18n';
 import TitleLogo from './ui/TitleLogo';
 import { useEffect, useRef, useState } from 'react';
 import { Play, Info, Star, Film, Plus, Check } from 'lucide-react';
-import { MediaItem, getImageUrl } from '../services/tmdb';
+import { MediaItem, getImageUrl, fetchCleanPoster, knownCleanPoster } from '../services/tmdb';
 import { haptics } from '../services/haptics';
+import { useDevice } from '../hooks/useDevice';
 
 interface HeroProps {
   /** Today's trending titles in rank order; the first few become the showcase. */
@@ -25,6 +26,11 @@ const SLIDE_MS = 9000;
  * artwork cross-fading and a strip of the others to jump between. It holds
  * still while it is pointed at, focused, off screen, in a background tab, or
  * when the viewer has asked for less motion.
+ *
+ * On a phone it is a framed poster card instead (owner, 2026-12-08: the full-screen
+ * banner was a laptop's, and on a phone it filled the first screen so no row showed).
+ * The card stands on a blur of its own poster, swipes between the five, and keeps the
+ * two things a thumb wants: Play and My List. Tapping the poster opens the details.
  */
 export default function Hero({ items, onPlay, genreName, inList, onToggleList, rankLabel = 'this week' }: HeroProps) {
   const slides = items.filter((m) => m.backdrop_path).slice(0, SLIDES);
@@ -35,6 +41,24 @@ export default function Hero({ items, onPlay, genreName, inList, onToggleList, r
   const reduce = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const count = slides.length;
   const idx = count ? i % count : 0;
+  const phone = useDevice() === 'phone';
+  const touch = useRef<number | null>(null);
+  // The phone card's text-free posters (tmdb.ts), looked up for the five at once.
+  const ids = slides.map((m) => `${m.media_type === 'tv' ? 'tv' : 'movie'}:${m.id}`).join(',');
+  const [clean, setClean] = useState<Record<number, string>>({});
+  const [late, setLate] = useState(false);
+  useEffect(() => {
+    if (!phone || !ids) return;
+    let live = true;
+    const t = setTimeout(() => live && setLate(true), 1500);
+    for (const pair of ids.split(',')) {
+      const [type, id] = pair.split(':') as ['movie' | 'tv', string];
+      const known = knownCleanPoster(+id, type);
+      if (known !== undefined) setClean((c) => ({ ...c, [+id]: known }));
+      else void fetchCleanPoster(+id, type).then((p) => { if (live) setClean((c) => ({ ...c, [+id]: p })); });
+    }
+    return () => { live = false; clearTimeout(t); };
+  }, [phone, ids]);
 
   // Off screen or in a background tab: stop, so nothing loads unseen.
   useEffect(() => {
@@ -56,7 +80,9 @@ export default function Hero({ items, onPlay, genreName, inList, onToggleList, r
     return () => clearTimeout(timer);
   }, [running, idx, count]);
 
-  if (!count) return <div className="h-[85vh] bg-zinc-950 skeleton"></div>;
+  if (!count) return phone
+    ? <div className="pt-[calc(env(safe-area-inset-top)+6.25rem)] pb-4 flex justify-center"><div className="h-[min(50vh,27rem)] aspect-[2/3] rounded-[22px] skeleton" /></div>
+    : <div className="h-[85vh] bg-zinc-950 skeleton"></div>;
 
   const item = slides[idx];
   const title = item.title || item.name;
@@ -65,6 +91,88 @@ export default function Hero({ items, onPlay, genreName, inList, onToggleList, r
   const genres = (item.genre_ids || []).map((g) => genreName?.(g)).filter(Boolean).slice(0, 2) as string[];
   const saved = inList?.(item.id) ?? false;
   const rank = items.indexOf(item) + 1;
+
+  if (phone) {
+    const step = (d: number) => { haptics.tap(); setI((x) => ((x % count) + d + count) % count); };
+    const poster = item.poster_path || item.backdrop_path;
+    return (
+      <div ref={rootRef} className="phone-hero relative w-full overflow-hidden pt-[calc(env(safe-area-inset-top)+6.25rem)] pb-3">
+        {/* The poster's own colour, blurred, as the room the card stands in. */}
+        <div aria-hidden className="absolute inset-0 -z-0">
+          <img key={item.id} src={getImageUrl(poster, 'w300')} alt="" className="absolute inset-0 w-full h-full object-cover scale-125 blur-3xl opacity-60 lux-enter" />
+          <div className="absolute inset-0" style={{ background: 'linear-gradient(to bottom, rgb(0 0 0 / .55), transparent 30%, transparent 60%, var(--page-ground))' }} />
+        </div>
+
+        <div className="relative z-10 flex flex-col items-center">
+          <div
+            className="lux-stage relative h-[min(50vh,27rem)] aspect-[2/3] max-w-[calc(100vw-2.5rem)] rounded-[22px] overflow-hidden ring-1 ring-white/15 shadow-[0_24px_60px_-12px_rgb(0_0_0/.75)] bg-zinc-900"
+            onTouchStart={(e) => { touch.current = e.touches[0].clientX; setHeld(true); }}
+            onTouchEnd={(e) => {
+              const from = touch.current; touch.current = null; setHeld(false);
+              if (from == null) return;
+              const dx = e.changedTouches[0].clientX - from;
+              if (Math.abs(dx) > 40) step(dx < 0 ? 1 : -1);
+            }}
+          >
+            {slides.map((sl, n) => {
+              const near = n === idx || n === (idx + 1) % count || n === (idx - 1 + count) % count;
+              // The text-free poster when there is one; the ordinary one once it is
+              // known there is none, or if the answer is slow.
+              const c = clean[sl.id];
+              const art = c || sl.poster_path || sl.backdrop_path;
+              const ready = c !== undefined || late;
+              return (
+                <img key={sl.id} src={near && ready ? getImageUrl(art, 'w780') : undefined} alt={n === idx ? (sl.title || sl.name) : ''} aria-hidden={n !== idx}
+                  onClick={() => onPlay(item.id, type, true)}
+                  className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-700 ${n === idx ? 'opacity-100' : 'opacity-0'}`} />
+              );
+            })}
+            {/* Literal black, not the theme's: the type must read on a bright poster in every theme. */}
+            <div className="absolute inset-x-0 bottom-0 h-[72%] pointer-events-none" style={{ background: 'linear-gradient(to top, rgb(0 0 0 / .96) 0%, rgb(0 0 0 / .86) 30%, rgb(0 0 0 / .5) 58%, transparent 100%)' }} />
+
+            <div key={item.id} className="absolute inset-x-0 bottom-0 px-4 pb-4 flex flex-col items-center text-center lux-enter">
+              <p className="lux-kicker mb-2">{rank > 0 ? `No. ${rank} ${rankLabel}` : 'Featured'}</p>
+              <TitleLogo id={item.id} type={item.media_type === 'tv' ? 'tv' : 'movie'} title={title}
+                textClassName="lux-title text-[2rem] leading-[1.02] drop-shadow-2xl"
+                imgClassName="max-h-[84px] max-w-[82%] mx-auto" />
+              <p className="mt-2.5 text-[13px] font-medium text-zinc-200 flex items-center justify-center gap-2 flex-wrap">
+                {[...genres, type === 'movie' ? 'Film' : 'Series'].map((g, n) => (
+                  <span key={g} className="flex items-center gap-2">{n > 0 && <span className="w-1 h-1 rounded-full bg-amber-300/80" />}{g}</span>
+                ))}
+              </p>
+              <div className="mt-3.5 grid grid-cols-2 gap-2.5 w-full">
+                <button onClick={() => { haptics.press(); onPlay(item.id, type, false); }} className="h-11 rounded-xl bg-white text-zinc-950 font-bold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform">
+                  <Play className="w-5 h-5 fill-current" /> {t('Play')}
+                </button>
+                {onToggleList ? (
+                  <button onClick={() => { haptics.tap(); onToggleList(item); }} aria-pressed={saved}
+                    className={`h-11 rounded-xl bg-white/15 backdrop-blur-md border border-white/15 font-bold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform ${saved ? 'text-amber-300' : 'text-white'}`}>
+                    {saved ? <Check className="w-5 h-5" /> : <Plus className="w-5 h-5" />} {t('My List')}
+                  </button>
+                ) : (
+                  <button onClick={() => onPlay(item.id, type, true)} className="h-11 rounded-xl bg-white/15 backdrop-blur-md border border-white/15 text-white font-bold text-[15px] flex items-center justify-center gap-2">
+                    <Info className="w-5 h-5" /> Info
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {count > 1 && (
+            <div className="mt-3 flex items-center gap-1.5" role="tablist" aria-label="Featured titles">
+              {slides.map((sl, n) => (
+                <button key={sl.id} type="button" role="tab" aria-selected={n === idx} aria-label={`Show ${sl.title || sl.name}`}
+                  onClick={() => { haptics.tap(); setI(n); }}
+                  className="p-1.5 -m-0.5">
+                  <span className={`block h-1.5 rounded-full transition-all duration-300 ${n === idx ? 'w-5 bg-amber-300' : 'w-1.5 bg-white/35'}`} />
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div

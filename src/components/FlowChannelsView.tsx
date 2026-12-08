@@ -1,5 +1,9 @@
 import { useState, useEffect, useRef } from 'react';
-import { Play, Flame, Ghost, Heart, Rocket, Compass, Volume2, VolumeX, AlertCircle, Sparkles, Swords, ShieldAlert, Film, Library, Drama } from 'lucide-react';
+import { Play, Flame, Ghost, Heart, Rocket, Compass, Volume2, VolumeX, AlertCircle, Sparkles, Swords, ShieldAlert, Film, Library, Drama, WandSparkles, ThumbsDown, Check, Plus } from 'lucide-react';
+import { useWatchProgress } from '../hooks/useWatchProgress';
+import { useMyList } from '../hooks/useMyList';
+import { buildForYou, markNotForMe } from '../services/flowForYou';
+import { screenTaste } from '../services/tasteProfileCore';
 import { fetchDiscover, fetchMediaDetails, getImageUrl, MediaDetails } from '../services/tmdb';
 import { isBigScreen } from '../services/deviceTier';
 import { LiveMeta, LuxChapter, RailHeader } from './ui/Lux';
@@ -7,7 +11,13 @@ import { useRail } from '../hooks/useRail';
 
 const FLOW_MUTED_KEY = 'sahrae.flow.muted.v1';
 
-const CHANNELS = [
+/**
+ * For You first (owner, 2026-12-08): the viewer's own channel, recommended from what they
+ * watch and save, each trailer a decision (flowForYouCore.ts). Then the genre channels.
+ */
+const FOR_YOU = 'foryou';
+const CHANNELS: { id: string; name: string; icon: typeof Play; genreId?: number; color: string; tag: string }[] = [
+  { id: FOR_YOU, name: 'For You', icon: WandSparkles, color: 'from-amber-400 via-orange-500 to-rose-600', tag: 'Picked for you' },
   { id: '1', name: 'Action Cinema', icon: Flame, genreId: 28, color: 'from-orange-500 to-red-600', tag: 'Action' },
   { id: '2', name: 'Sci-Fi Universe', icon: Rocket, genreId: 878, color: 'from-blue-500 to-indigo-600', tag: 'Sci-Fi' },
   { id: '3', name: 'Laugh Lounge', icon: Heart, genreId: 35, color: 'from-yellow-400 to-orange-500', tag: 'Comedy' },
@@ -23,7 +33,14 @@ const CHANNELS = [
 ];
 
 export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (id: number, type: 'movie' | 'tv') => void; paused?: boolean }) {
-  const [activeChannelId, setActiveChannelId] = useState(CHANNELS[0].id);
+  const [activeChannelId, setActiveChannelId] = useState(FOR_YOU);
+  const { progress } = useWatchProgress();
+  const { myList, toggleMyList, isInMyList } = useMyList();
+  // For You: why each title is on the channel, and whether it is a film or a series.
+  const reasonsRef = useRef(new Map<number, { because: string; type: 'movie' | 'tv' }>());
+  const liveRef = useRef({ progress, myList });
+  liveRef.current = { progress, myList };
+  const hasHistory = progress.length > 0 || myList.length > 0;
   const [playingMedia, setPlayingMedia] = useState<MediaDetails | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -42,14 +59,18 @@ export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (
   const [channelArt, setChannelArt] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    loadChannel(activeChannelId);
-  }, [activeChannelId]);
+    // For You waits a moment for the viewer's history to be read, then reads it again if it arrives late.
+    if (activeChannelId !== FOR_YOU) { loadChannel(activeChannelId); return; }
+    const t = setTimeout(() => loadChannel(FOR_YOU), 250);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeChannelId, activeChannelId === FOR_YOU && hasHistory]);
 
   // Fetch a representative poster for each themed channel once, for the guide.
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      const entries = await Promise.all(CHANNELS.map(async (c) => {
+      const entries = await Promise.all(CHANNELS.filter((c) => c.genreId).map(async (c) => {
         try {
           const res = await fetchDiscover('movie', 1, c.genreId);
           const withArt = res.find((m) => m.backdrop_path || m.poster_path);
@@ -100,13 +121,21 @@ export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (
     if (!channel) return;
 
     try {
-      const randomPage = Math.floor(Math.random() * 5) + 1;
-      const results = await fetchDiscover('movie', randomPage, channel.genreId);
-      
-      const shuffled = [...results].sort(() => 0.5 - Math.random()).slice(0, 10); 
-      
-      const detailsPromises = shuffled.map(m => fetchMediaDetails(m.id, 'movie'));
-      const detailsList = await Promise.all(detailsPromises);
+      let detailsList: MediaDetails[];
+      if (channelId === FOR_YOU) {
+        const { progress: p, myList: l } = liveRef.current;
+        const picks = await buildForYou(p, l, screenTaste(p, [], Date.now()));
+        reasonsRef.current = new Map(picks.map((x) => [x.item.id, { because: x.because, type: x.type }]));
+        detailsList = (await Promise.all(picks.slice(0, 10).map((x) => fetchMediaDetails(x.item.id, x.type).catch(() => null))))
+          .filter((m): m is MediaDetails => !!m);
+        const lead = picks.find((x) => x.item.backdrop_path);
+        if (lead) setChannelArt((a) => ({ ...a, [FOR_YOU]: getImageUrl(lead.item.backdrop_path!, 'w300') }));
+      } else {
+        const randomPage = Math.floor(Math.random() * 5) + 1;
+        const results = await fetchDiscover('movie', randomPage, channel.genreId);
+        const shuffled = [...results].sort(() => 0.5 - Math.random()).slice(0, 10);
+        detailsList = await Promise.all(shuffled.map(m => fetchMediaDetails(m.id, 'movie')));
+      }
       
       // Filter those with youtube trailers
       const withTrailers = detailsList.filter(m => m.videos && m.videos.results && m.videos.results.some(v => v.site === 'YouTube' && v.type === 'Trailer'));
@@ -189,7 +218,18 @@ export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (
     // post reads the live iframe; hush is post twice.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paused, videoUrl]);
-  const watchFilm = (id: number) => { hush(); onPlay(id, 'movie'); };
+  const typeOf = (id: number) => reasonsRef.current.get(id)?.type || 'movie';
+  const watchFilm = (id: number) => { hush(); onPlay(id, typeOf(id)); };
+  // For You's third choice: gone now, and never again; its genres come round less.
+  const notForMe = () => {
+    if (!playingMedia) return;
+    markNotForMe({ ...playingMedia, type: typeOf(playingMedia.id), genre_ids: playingMedia.genre_ids || playingMedia.genres?.map((g) => g.id) });
+    handleEnded();
+  };
+  const saved = playingMedia ? isInMyList(playingMedia.id) : false;
+  const forYou = activeChannelId === FOR_YOU;
+  const reason = playingMedia ? reasonsRef.current.get(playingMedia.id)?.because : undefined;
+  const nameOf = (m: { title?: string; name?: string }) => m.title || m.name || '';
 
   // Listen for the embed's state changes (handshake sent on iframe load).
   useEffect(() => {
@@ -290,23 +330,36 @@ export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (
             <div key={playingMedia.id} className="max-w-2xl lux-enter">
               <div className="flex flex-wrap items-center gap-3 mb-3">
                 {activeChannel?.icon && <activeChannel.icon className="w-4 h-4 text-amber-400" />}
-                <span className="lux-kicker">{activeChannel?.name} · Flow</span>
+                <span className="lux-kicker">{forYou && reason ? reason : `${activeChannel?.name} · Flow`}</span>
               </div>
-              <h1 className="tv-hero-title lux-title text-4xl md:text-6xl pb-1 mb-3 line-clamp-2">{playingMedia.title}</h1>
+              <h1 className="tv-hero-title lux-title text-4xl md:text-6xl pb-1 mb-3 line-clamp-2">{nameOf(playingMedia)}</h1>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-zinc-200 mb-3">
                 {playingMedia.vote_average ? <span className="text-amber-300 tabular">★ {playingMedia.vote_average.toFixed(1)}</span> : null}
-                {playingMedia.release_date && <span className="tabular">{playingMedia.release_date.slice(0, 4)}</span>}
+                {(playingMedia.release_date || playingMedia.first_air_date) && <span className="tabular">{(playingMedia.release_date || playingMedia.first_air_date || '').slice(0, 4)}</span>}
                 {playingMedia.runtime ? <span className="tabular">{playingMedia.runtime} min</span> : null}
                 <LiveMeta>{CHANNELS.length} channels, always on</LiveMeta>
               </div>
               <p className="tv-hero-desc text-zinc-300 text-sm md:text-base leading-relaxed mb-6 line-clamp-2 max-w-xl">{playingMedia.overview}</p>
               <div className="flex flex-wrap items-center gap-3">
                 <button onClick={() => watchFilm(playingMedia.id)} data-tv-focusable data-tv-initial className="lux-btn px-6 md:px-8 py-3 text-sm md:text-base">
-                  <Play className="w-4 h-4 fill-current" /> Watch the film
+                  <Play className="w-4 h-4 fill-current" /> {forYou ? 'Watch now' : 'Watch the film'}
                 </button>
-                <button onClick={() => handleEnded()} data-tv-focusable className="btn-glass px-5 py-3 font-bold rounded-full text-sm md:text-base">
-                  Next trailer
-                </button>
+                {forYou ? (
+                  <>
+                    <button onClick={() => toggleMyList({ ...playingMedia, media_type: typeOf(playingMedia.id) })} data-tv-focusable aria-pressed={saved}
+                      className="btn-glass px-5 py-3 font-bold rounded-full text-sm md:text-base flex items-center gap-2">
+                      {saved ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />} {saved ? 'In My List' : 'My List'}
+                    </button>
+                    <button onClick={notForMe} data-tv-focusable aria-label="Not for me: skip it and show fewer like it"
+                      className="btn-glass px-5 py-3 font-bold rounded-full text-sm md:text-base flex items-center gap-2">
+                      <ThumbsDown className="w-4 h-4" /> Not for me
+                    </button>
+                  </>
+                ) : (
+                  <button onClick={() => handleEnded()} data-tv-focusable className="btn-glass px-5 py-3 font-bold rounded-full text-sm md:text-base">
+                    Next trailer
+                  </button>
+                )}
               </div>
             </div>
           )}
@@ -325,7 +378,7 @@ export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (
           <UpNextRail items={upNext} channel={activeChannel?.name || ''} onJump={jumpTo} />
         )}
 
-        {playingMedia && <LuxChapter kicker={`Now on ${activeChannel?.name}`} title={playingMedia.title} />}
+        {playingMedia && <LuxChapter kicker={`Now on ${activeChannel?.name}`} title={nameOf(playingMedia)} />}
       {/* Redesigned Active Channel Interactive Dashboard (Effective Space Use) */}
       {playingMedia && (
         <div className="px-4 md:px-12 mt-4 grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
@@ -335,7 +388,7 @@ export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (
             <div className="relative rounded-2xl overflow-hidden border border-white/10 shadow-xl aspect-[2/3] group bg-zinc-900">
               <img loading="lazy" decoding="async" 
                 src={getImageUrl(playingMedia.poster_path || playingMedia.backdrop_path, 'w500')}
-                alt={playingMedia.title}
+                alt={nameOf(playingMedia)}
                 className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-102"
               />
               <div className="absolute top-4 left-4 bg-black/70 backdrop-blur-md px-3 py-1.5 rounded-xl border border-white/15 flex items-center gap-1 text-xs font-bold text-amber-400 shadow-md">
@@ -374,7 +427,7 @@ export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (
             <div className="lux-card p-6 md:p-8 space-y-5">
               <div>
                 <span className="text-amber-500 font-bold text-[10px] uppercase tracking-widest block mb-1">Now Streaming on {activeChannel?.name}</span>
-                <h3 className="text-2xl md:text-3xl font-display font-black text-white tracking-tight">{playingMedia.title}</h3>
+                <h3 className="text-2xl md:text-3xl font-display font-black text-white tracking-tight">{nameOf(playingMedia)}</h3>
               </div>
               
               <div className="border-t border-white/5 pt-4">
@@ -488,7 +541,7 @@ function UpNextRail({ items, channel, onJump }: { items: { m: MediaDetails; inde
       <div ref={rail.ref} className="flex gap-3 md:gap-4 overflow-x-auto pt-1 pb-4 scrollbar-hide snap-x scroll-smooth">
         {items.map(({ m, index }, n) => (
           <button
-            key={`${m.id}-${index}`} onClick={() => onJump(index)} data-tv-focusable aria-label={`Play the trailer for ${m.title}`}
+            key={`${m.id}-${index}`} onClick={() => onJump(index)} data-tv-focusable aria-label={`Play the trailer for ${m.title || m.name}`}
             className="lux-card group flex-none w-[200px] md:w-[250px] snap-start text-left focus:outline-none"
           >
             <span className="relative block aspect-video overflow-hidden rounded-[inherit] bg-zinc-800">
@@ -499,8 +552,8 @@ function UpNextRail({ items, channel, onJump }: { items: { m: MediaDetails; inde
                 <span className="btn-gold w-10 h-10 rounded-full flex items-center justify-center"><Play className="w-4 h-4 fill-current ml-0.5" /></span>
               </span>
               <span className="absolute bottom-0 inset-x-0 p-3">
-                <span className="block text-sm font-bold text-[#fff] truncate">{m.title}</span>
-                <span className="block text-[11px] text-[#fff]/70 tabular">{m.release_date?.slice(0, 4) || 'Film'}</span>
+                <span className="block text-sm font-bold text-[#fff] truncate">{m.title || m.name}</span>
+                <span className="block text-[11px] text-[#fff]/70 tabular">{(m.release_date || m.first_air_date)?.slice(0, 4) || 'Film'}</span>
               </span>
             </span>
           </button>

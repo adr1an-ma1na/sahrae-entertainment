@@ -675,15 +675,22 @@ export function initSpatialNavigation() {
     // Claim focus once the first screen has rendered, so there is always
     // something selected to move from — landing with nothing focused is a large
     // part of why a remote felt unresponsive.
+    // The TV opens on what is on, never in the navigation rail (2026-12-08): a start in
+    // the rail opened it over the page before anything was pressed.
+    let pressed = false;
+    window.addEventListener('keydown', () => { pressed = true; }, { capture: true, once: true });
     const claim = () => {
-      if (document.activeElement && document.activeElement !== document.body) return;
+      const now = document.activeElement;
+      const inRail = !!(now instanceof HTMLElement && now.closest('.tv-full'));
+      if (now && now !== document.body && !(inRail && !pressed)) return;
       // A page may name where a remote should start ([data-tv-initial]: the
       // showcase Play), so the TV opens on it instead of whatever sits
       // nearest the corner.
+      const page = getFocusables().filter((el) => !el.closest('.tv-full'));
       const first = document.querySelector<HTMLElement>('[data-tv-autofocus]')
         || document.querySelector<HTMLElement>('[data-tv-initial]')
-        || nearestToViewportTopLeft(getFocusables());
-      if (first) focusElement(first);
+        || nearestToViewportTopLeft(page.length ? page : getFocusables());
+      if (first && first !== now) focusElement(first);
     };
     // Repeated through start-up: a slow TV box can take several seconds to draw
     // its first screen, and a claim before then finds nothing to select. Each

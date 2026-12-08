@@ -2671,6 +2671,16 @@ public class MainActivity extends BridgeActivity {
         //    (The clean Chrome user-agent that gets embeds to play is set in
         //    capacitor.config.ts via overrideUserAgent, applied at WebView init.)
         webView.getSettings().setMediaPlaybackRequiresUserGesture(false);
+        // Dynamic type (owner, 2026-12-08: "the font dynamic for the whole platform"): on a
+        // phone the text follows the size chosen in Android's own settings, as a native app's
+        // does, held between 85% and 130% so the largest setting cannot break a layout. A TV
+        // keeps its own 10-foot scale (index.css, html.tv-mode).
+        try {
+            android.app.UiModeManager ui = (android.app.UiModeManager) getSystemService(UI_MODE_SERVICE);
+            boolean tvUi = ui != null && ui.getCurrentModeType() == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
+            float scale = getResources().getConfiguration().fontScale;
+            webView.getSettings().setTextZoom(tvUi ? 100 : Math.round(Math.max(0.85f, Math.min(1.3f, scale)) * 100));
+        } catch (Throwable ignored) { /* the WebView's own default */ }
         installFrameHelper(webView);
 
         // Allow drawing under the display cutout ONCE, up front. Toggling this

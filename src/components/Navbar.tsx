@@ -1,5 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
-import { Search, Bell, User, Sun, Moon, LogIn, Palette, MonitorSmartphone } from 'lucide-react';
+import { Search, Bell, User, Sun, Moon, LogIn, Palette, MonitorSmartphone, X } from 'lucide-react';
+import { chipsFor } from '../services/phoneNavCore';
+import { t as tr } from '../i18n';
 import { OPEN_REMOTE } from './RemotePanel';
 import { FOCUS_SEARCH } from './SearchBox';
 import { currentLang, setLang } from '../i18n';
@@ -85,10 +87,10 @@ export default function Navbar({ activeTab, setActiveTab, onPlay }: NavbarProps)
   return (
     <>
     <nav className={`lg:hidden fixed top-0 left-0 right-0 md:left-16 lg:left-64 tv-navbar z-40 transition-all duration-500 pt-[env(safe-area-inset-top)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)] ${overHero ? 'dark bg-transparent' : isScrolled ? 'nav-solid bg-zinc-950/95 border-b border-white/10' : 'nav-solid bg-gradient-to-b from-black/60 via-black/25 to-transparent'}`}>
-      <div className="px-4 md:px-12 py-4 flex items-center justify-between">
+      <div className="px-4 md:px-12 py-2.5 md:py-4 flex items-center justify-between">
         <div className="flex items-center gap-8 md:gap-12 min-w-0 flex-1">
           <h1
-            className={`nav-wordmark text-2xl md:text-3xl font-black tracking-tighter cursor-pointer whitespace-nowrap shrink-0 lg:hidden`}
+            className={`nav-wordmark brand-mark text-2xl md:text-3xl font-black tracking-tighter cursor-pointer whitespace-nowrap shrink-0 lg:hidden`}
             onClick={() => setActiveTab('home')}
           >
             {/* SAHRAE alone: "ENTERTAINMENT" ran under the search and bell icons on tablets and small laptops (2026-11-01). */}
@@ -99,13 +101,13 @@ export default function Navbar({ activeTab, setActiveTab, onPlay }: NavbarProps)
 
         {/* On a phone only: with a sidebar these live in Settings. */}
         <div className="flex md:hidden items-center gap-2 sm:gap-4 md:gap-6 shrink-0">
-          {/* Opens the Search page, where the one search box is. Phones have the
-              Search tab at the bottom, so it shows from tablet width up. */}
+          {/* Opens the Search page, where the one search box is: top right, where a
+              phone app keeps it (2026-12-08; it was a bottom tab before). */}
           <button
             type="button"
             onClick={() => { setActiveTab('search'); setTimeout(() => window.dispatchEvent(new Event(FOCUS_SEARCH)), 60); }}
             data-tv-focusable
-            className={`hidden md:inline-flex text-white p-2 rounded-full hover:bg-white/10 transition-colors ${activeTab === 'search' ? 'bg-white/10' : ''}`}
+            className={`inline-flex text-white p-2 rounded-full hover:bg-white/10 transition-colors ${activeTab === 'search' ? 'bg-white/10' : ''}`}
             title="Search" aria-label="Search"
           >
             <Search className="w-5 h-5" />
@@ -228,7 +230,7 @@ export default function Navbar({ activeTab, setActiveTab, onPlay }: NavbarProps)
           </div>
           
           {user ? (
-            <div className="flex items-center gap-2">
+            <div className="hidden items-center gap-2">
               {activeProfile && (
                 <span className="text-sm font-medium text-zinc-300 hidden sm:block">
                   {activeProfile.name}
@@ -261,7 +263,9 @@ export default function Navbar({ activeTab, setActiveTab, onPlay }: NavbarProps)
         </div>
       </div>
       
-      {/* Mobile section nav now lives in the BottomTabBar. */}
+      {/* The family switcher (phoneNavCore.ts): the pages of the tab you are in, a
+          tap apart, as phone apps keep them under the title. */}
+      <PhoneChips tab={activeTab} go={setActiveTab} />
     </nav>
 
     {/* Modals live OUTSIDE <nav>: the nav's backdrop-blur creates a containing
@@ -269,5 +273,26 @@ export default function Navbar({ activeTab, setActiveTab, onPlay }: NavbarProps)
     <AuthModal isOpen={isAuthModalOpen} onClose={() => setIsAuthModalOpen(false)} />
     <ProfileModal isOpen={isProfileModalOpen} onClose={() => setIsProfileModalOpen(false)} />
     </>
+  );
+}
+
+function PhoneChips({ tab, go }: { tab: string; go: (t: string) => void }) {
+  const { chips, on, close } = chipsFor(tab);
+  if (!chips.length) return null;
+  return (
+    <div className="phone-chips md:hidden flex items-center gap-2 px-4 pb-2.5 overflow-x-auto scrollbar-hide">
+      {close && (
+        <button type="button" onClick={() => go(close)} aria-label={tr(close === 'me' ? 'My Sahrae' : 'Home')}
+          className="shrink-0 w-8 h-8 rounded-full border border-white/25 bg-black/30 backdrop-blur-md text-white flex items-center justify-center">
+          <X className="w-4 h-4" />
+        </button>
+      )}
+      {chips.map((c) => (on && on !== c.id && close) ? null : (
+        <button key={c.id} type="button" onClick={() => go(c.id)} aria-pressed={on === c.id}
+          className={`shrink-0 h-8 px-3.5 rounded-full text-[13px] font-semibold whitespace-nowrap transition-colors border ${on === c.id ? 'bg-white text-zinc-950 border-white' : 'bg-black/30 backdrop-blur-md text-white border-white/25'}`}>
+          {tr(c.label)}
+        </button>
+      ))}
+    </div>
   );
 }

@@ -72,6 +72,7 @@ import EmptyState from './components/EmptyState';
 import Coachmark from './components/Coachmark';
 import { applyEq, loadEq } from './services/eq';
 const SettingsView = lazyView(() => import('./components/SettingsView'));
+const MeView = lazyView(() => import('./components/MeView'));
 import { startSync } from './services/cloudSync';
 import Illustration from './components/ui/Illustration';
 import { LuxHeader, LuxGlow, LuxSeg } from './components/ui/Lux';
@@ -566,7 +567,7 @@ export default function App() {
     // `loading` tracks the TMDB catalog fetch. Destinations that don't read TMDB
     // must be listed here or they sit behind a skeleton waiting on data they
     // never use — 'music' was missing, so Sauti stalled on a cold start.
-    const NEEDS_TMDB = !['home', 'radio', 'audio', 'music', 'podcasts', 'audiobooks', 'tv', 'sports', 'continue', 'settings', 'search'].includes(activeTab);
+    const NEEDS_TMDB = !['home', 'radio', 'audio', 'music', 'podcasts', 'audiobooks', 'tv', 'sports', 'continue', 'settings', 'search', 'me'].includes(activeTab);
     if (loading && NEEDS_TMDB) {
       // A skeleton in the shape of the destination, not a spinner over a blank
       // screen: the layout stays still, and the wait reads as "loading this"
@@ -604,7 +605,8 @@ export default function App() {
               inList={(id) => myList.some((m) => m.id === id)}
               onToggleList={toggleMyList}
             />
-            <div className="-mt-16 relative z-10 pb-16">
+            {/* A phone's banner is a framed card (Hero), so the rows follow it rather than rise over it. */}
+            <div className="mt-1 md:-mt-16 relative z-10 pb-16">
               <div className="px-4 md:px-12"><Coachmark id="home" text="Press Play on any title to start, or tap a poster for details, trailers, and episodes." /></div>
               {/* Somewhere to return to, before anything to discover. */}
               <ContinueRow
@@ -771,6 +773,11 @@ export default function App() {
         return <AudiobooksView />;
       case 'settings':
         return <SettingsView onPlay={handlePlay} />;
+      case 'me':
+        return (
+          <MeView myList={myList} onPlay={handlePlay} onRemove={removeProgress} navigate={navigate}
+            progress={progress.map((p) => ({ mediaId: p.mediaId, mediaType: p.mediaType, season: p.season, episode: p.episode, item: p.item, position: p.position, duration: p.duration }))} />
+        );
       case 'downloads':
         return <DownloadsView onPlay={handlePlay} />;
       case 'tv':
@@ -848,7 +855,7 @@ export default function App() {
       // is starting" where a bare spinner reads as "something is stuck".
       return (
         <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center gap-6">
-          <h1 className="text-3xl font-display font-black tracking-tighter animate-in fade-in zoom-in-95 duration-500">
+          <h1 className="brand-mark text-3xl font-black tracking-tighter animate-in fade-in zoom-in-95 duration-500">
             <span className="text-gold">SAHRAE</span>
           </h1>
           <div className="w-40 h-0.5 rounded-full bg-white/10 overflow-hidden">
