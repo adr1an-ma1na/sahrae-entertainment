@@ -336,17 +336,28 @@ function CollectionHero({ kicker, title, tracks, image, icon, round = false, blu
   const covers = [...new Set(tracks.map((t) => t.artworkLarge || t.artwork).filter(Boolean) as string[])].slice(0, 4);
   const lead = image || covers[0];
   const meta = metaText ?? [tracks.length ? `${tracks.length} songs` : '', runtime(tracks)].filter(Boolean).join(' · ');
+  // The room's light (2026-12-08, "elevate the playlist background, make it feel expensive"):
+  // not one blurred cover but the collection's covers as slow drifting pools of colour, an
+  // aurora mixed from its own artwork, with a film grain over it so it reads as print, not
+  // as a gradient. A record slides out from behind the sleeve, as a new LP does.
+  const pools = (covers.length ? covers : lead ? [lead] : []).slice(0, 3);
+  const record = !round && !icon && !!lead;
   return (
     <section className="mb-7">
-      {/* The artwork's own light, filling the top of the page and fading into it. A
-          dark box around the hero cut the page in two. */}
-      {lead && (
-        <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[560px] -z-10 overflow-hidden">
-          <img src={lead} alt="" className="hero-bleed absolute inset-0 w-full h-full object-cover scale-125 blur-3xl opacity-55" />
-          <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, transparent 0%, var(--page-ground) 92%)' }} />
+      {pools.length > 0 && (
+        <div aria-hidden className="ch-room pointer-events-none absolute inset-x-0 top-0 h-[600px] -z-10 overflow-hidden">
+          {pools.map((c, i) => <img key={c} src={c} alt="" className={`ch-pool ch-pool-${i}`} />)}
+          <div className="ch-grain absolute inset-0" />
+          <div className="absolute inset-0" style={{ background: 'linear-gradient(180deg, rgb(0 0 0 / .12) 0%, transparent 30%, var(--page-ground) 94%)' }} />
         </div>
       )}
       <div className="flex flex-col items-center sm:flex-row sm:items-end gap-5 md:gap-8">
+        <div className={`relative shrink-0 ${record ? 'ch-sleeve mr-24 md:mr-28' : ''}`}>
+        {record && (
+          <div aria-hidden className="ch-record">
+            <img src={lead} alt="" className="ch-label" />
+          </div>
+        )}
         <div className={`relative shrink-0 w-56 h-56 md:w-60 md:h-60 overflow-hidden shadow-[0_30px_60px_-18px_rgba(0,0,0,0.85),0_0_0_1px_rgba(255,255,255,0.1)] ${round ? 'rounded-full' : 'rounded-xl'}`}>
           {icon ? icon
             : !image && covers.length >= 4 ? (
@@ -355,6 +366,7 @@ function CollectionHero({ kicker, title, tracks, image, icon, round = false, blu
               </div>
             ) : lead ? <img src={lead} alt="" className="absolute inset-0 w-full h-full object-cover" />
             : <div className={`absolute inset-0 bg-gradient-to-br ${gradFor(title)} flex items-center justify-center`}><ListMusic className="w-16 h-16 text-[#fff] drop-shadow" /></div>}
+        </div>
         </div>
         <div className="min-w-0 w-full sm:flex-1">
           <p className="lux-kicker mb-1.5">{kicker}</p>
@@ -491,7 +503,7 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
   const { current, isPlaying, playQueue, playShuffled, startRadio, likedTracks, playlists, recentlyPlayed: rawRecent, tasteSeeds, onboarded, addTasteSeeds, completeOnboarding, createPlaylist, importPlaylist, deletePlaylist, removeFromPlaylist, openAddSheet, setVideoMode, setExpanded, warmPlayer } = useMusic();
   // The greeting by the listener's first name, as the opening welcomes them.
   const { activeProfile } = useAuth();
-  const firstName = activeProfile?.name?.trim().split(/s+/)[0] || '';
+  const firstName = activeProfile?.name?.trim().split(/\s+/)[0] || '';
   // Music open: YouTube's player loads now, empty, so the first song switches into it.
   useEffect(() => { const id = window.setTimeout(warmPlayer, 600); return () => window.clearTimeout(id); }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // One hover preview at a time across the Music videos shelf.
@@ -1069,7 +1081,7 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
       id: `chart-${top.id}`, kicker: `No. 1 in ${regionMusic(chartRegion).name}`, title: top.title, subtitle: top.artist,
       art: top.artworkLarge || top.artwork, tint: top.dominantColor, note: 'From the live chart below',
       primary: { label: 'Play the chart', icon: <Play className="w-4 h-4 fill-current" />, onClick: () => playQueue(chartTracks, 0, `${chartRegion} Charts`) },
-      secondary: { label: 'Start radio', icon: <RadioIcon className="w-4 h-4" />, onClick: () => startRadio(top) },
+      secondary: { label: 'Start radio', icon: <RadioIcon className="w-4 h-4" />, onClick: () => { startRadio(top); setExpanded(true); } },
     });
   }
   if (recentlyPlayed[0]) {
@@ -1077,8 +1089,8 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
     slides.push({
       id: `radio-${last.id}`, kicker: 'Keep it going', title: `${last.artist} radio`, subtitle: `Songs like ${last.title}, picked to follow on from it.`,
       art: last.artworkLarge || last.artwork, tint: last.dominantColor,
-      primary: { label: 'Start radio', icon: <RadioIcon className="w-4 h-4" />, onClick: () => startRadio(last) },
-      secondary: { label: 'Play the song', icon: <Play className="w-4 h-4 fill-current" />, onClick: () => playQueue([last], 0, 'Recently played') },
+      primary: { label: 'Start radio', icon: <RadioIcon className="w-4 h-4" />, onClick: () => { startRadio(last); setExpanded(true); } },
+      secondary: { label: 'Play the song', icon: <Play className="w-4 h-4 fill-current" />, onClick: () => { playQueue([last], 0, 'Recently played'); setExpanded(true); } },
     });
   }
 
@@ -1265,7 +1277,7 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
       {/* Kept short: on a phone the old header (kicker, title, a line of
           description, then the switch) pushed the first song below the fold. */}
       <LuxHeader className="relative !mb-5 md:!mb-8 !gap-4" kicker={<><Music2 className="w-3.5 h-3.5" /> Sauti</>}
-        title={tab === 'home' ? (firstName ? `${greeting()}, ${firstName}` : greeting()) : 'Your Library'}
+        title={tab === 'home' ? (firstName ? <>{greeting()}, <em className="lux-name">{firstName}</em></> : greeting()) : 'Your Library'}
         right={<LuxSeg active={tab} onChange={(t) => { setTab(t); setOpenId(null); }} items={[
           { id: 'home', label: 'Home', icon: Music2 },
           { id: 'library', label: 'Library', icon: Library },

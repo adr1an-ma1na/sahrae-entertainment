@@ -22,8 +22,8 @@ import { Capacitor } from '@capacitor/core';
 import { musicVideoFor } from '../services/musicVideo.ts';
 import { logPlay, readLog } from '../services/recap.ts';
 import { LIBRARY_SYNCED } from '../services/cloudSync';
-import { indexLibrary, nextSegment, newDjState, noteResult, topArtists, djKey, type DjKind, type DjState, type DjSong, type DjFresh, type DjSegment } from '../services/djCore';
-import { djDiscoveries, djSay, djQuiet, djVoiceOn } from '../services/dj';
+import { indexLibrary, nextSegment, newDjState, noteResult, topArtists, djKey, type DjKind, type DjState, type DjSong, type DjFresh, type DjSegment, type DjStyle } from '../services/djCore';
+import { djDiscoveries, djWorldDiscoveries, djStyleNow, saveDjStyle, djSay, djQuiet, djVoiceOn } from '../services/dj';
 import { loadPicks } from '../services/sautiMixes';
 
 type Repeat = 'off' | 'one' | 'all';
@@ -95,7 +95,10 @@ interface MusicCtx {
   /** Sauti DJ (djCore.ts): the run playing now and why, while the DJ plays. */
   dj: { title: string; line: string; kind: DjKind } | null;
   /** Start the DJ. False when the library has nothing it can play yet. */
-  startDj: () => Promise<boolean>;
+  startDj: (style?: DjStyle) => Promise<boolean>;
+  /** How the DJ's set leans (djCore DJ_STYLES); changing it while the DJ plays re-plans what comes next. */
+  djStyle: DjStyle;
+  setDjStyle: (style: DjStyle) => void;
   /** Another kind of run, now. */
   djSwitch: () => void;
   // Library
@@ -326,7 +329,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       if (before.max > 0) logPlay({ at: Date.now(), artist: before.t.artist, title: before.t.title, art: before.t.artwork, secs: before.max, dur: before.t.duration || 0 });
       // The DJ learns which kinds of run this listener stays for (djCore.noteResult).
       const djSeg = djRef.current?.seg.get(djKey(before.t.artist, before.t.title));
-      if (djSeg && before.max > 0) noteResult(djRef.current!.state, djSeg.kind, wasSkipped(before.max, before.t.duration || 0));
+      if (djSeg && before.max > 0) {
+        const k = djKey(before.t.artist, before.t.title);
+        noteResult(djRef.current!.state, djSeg.fresh.includes(k) ? 'new' : djSeg.kind, wasSkipped(before.max, before.t.duration || 0));
+      }
       // A quick skip: the station plays that artist later, or not again (stationCore.afterSkip).
       if (wasSkipped(before.max, before.t.duration || 0)) {
         const k = artistKey(before.t.artist);
@@ -442,6 +448,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const switchTimerRef = useRef<number>(0);
   const warmPlayerRef = useRef<() => void>(() => {});
   const hushRef = useRef<() => void>(() => {});
+  const captionsOffRef = useRef<string | null>(null);
   // Two YouTube players (owner, 2026-11-19: "the sound … from 1.5 s to 0.3 s"):
   // the one playing, and a standby that loads the song most likely next, muted,
   // buffers it and waits at its start. Choosing that song swaps them: the sound
@@ -486,7 +493,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       standby = { id, ready: false, loaded: standby.loaded };
       // A player that was paused does not start a song it is given: told to play (muted) as well.
       if (standby.loaded) { cmdTo(sb, 'mute'); cmdTo(sb, 'loadVideoById', [{ videoId: id, startSeconds: 0 }]); window.setTimeout(() => { if (standby.id === id && !standby.ready) cmdTo(sb, 'playVideo'); }, 300); }
-      else sb.src = `https://www.youtube.com/embed/${id}?enablejsapi=1&autoplay=1&mute=1&playsinline=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3`;
+      else sb.src = `https://www.youtube.com/embed/${id}?enablejsapi=1&autoplay=1&mute=1&playsinline=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&cc_load_policy=0`;
     };
     const fromStandby = (raw: string) => {
       let d: { event?: string; info?: { playerState?: number; videoData?: { video_id?: string } } };
@@ -539,7 +546,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         }
         const reload = () => {
           frameReadyRef.current = false; reportedIdRef.current = null;
-          f.src = `https://www.youtube.com/embed/${id}?enablejsapi=1&autoplay=1&playsinline=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3`
+          f.src = `https://www.youtube.com/embed/${id}?enablejsapi=1&autoplay=1&playsinline=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&cc_load_policy=0`
             + (start && start > 1 ? `&start=${Math.floor(start)}` : '');
         };
         // Into the player already loaded, when it is there and this device allows it.
@@ -576,7 +583,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     // An empty player, loaded before the first song (it then switches in, not reloads).
     warmPlayerRef.current = () => {
       if (f.getAttribute('src') || ytIdRef.current) return;
-      f.src = 'https://www.youtube.com/embed/?enablejsapi=1&autoplay=0&playsinline=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3';
+      f.src = 'https://www.youtube.com/embed/?enablejsapi=1&autoplay=0&playsinline=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&cc_load_policy=0';
     };
     A.addEventListener('load', onFrameLoad);
     B.addEventListener('load', onFrameLoad);
@@ -632,6 +639,12 @@ export function MusicProvider({ children }: { children: ReactNode }) {
             window.setTimeout(() => { if (ytIdRef.current === want && ytStateRef.current === -1 && wantPlayRef.current) cmd('playVideo'); }, 300);
           }
           if (s === 1 && hushed) { hushed = false; cmd('unMute'); cmd('setVolume', [100]); }
+          // A music video plays clean: YouTube can switch captions on by itself (the viewer's own
+          // setting, or automatic lyrics); taken off each time a song starts (owner, 2026-12-08).
+          if (s === 1 && captionsOffRef.current !== ytIdRef.current) {
+            captionsOffRef.current = ytIdRef.current;
+            cmd('unloadModule', ['captions']); cmd('unloadModule', ['cc']);
+          }
           if (s === 1) { setIsPlaying(true); setBuffering(false); setActive(true); window.dispatchEvent(new CustomEvent('sahrae:audioclaim', { detail: 'music' })); }
           else if (s === 2) { setIsPlaying(false); }
           else if (s === 3) { setBuffering(true); }
@@ -1084,6 +1097,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     setQueueSource(source);
     extendingRef.current = null;
     const first = Math.max(0, Math.min(startIndex, tracks.length - 1));
+    // The same song as the one loaded: from the start, and playing (owner, 2026-12-08:
+    // "start radio and play song ... dont work at all").
+    const target = deal ? null : tracks[first];
+    if (target && loadedIdRef.current === target.id) loadedIdRef.current = null;
     unshuffledRef.current = deal ? tracks : null;
     setQueue(deal ? dealQueue(tracks, first) : tracks);
     setIndex(deal ? 0 : first);
@@ -1146,8 +1163,38 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     append(seg.tracks);
     return true;
   };
-  const startDj = async (): Promise<boolean> => {
+  const [djStyle, setDjStyleState] = useState<DjStyle>(djStyleNow);
+  /** New songs for the set: the listener's artists' stations, or, around the world, scenes they do not play. */
+  const djFind = (songs: Map<string, DjSong>, style: DjStyle) => {
+    const mine = topArtists(songs, 4);
+    const artists = mine.length ? mine : (loadPicks()?.artists.map((a) => a.name).slice(0, 4) || []);
+    if (style === 'world') return djWorldDiscoveries(topArtists(songs, 40), stationCtx());
+    return djDiscoveries(artists, stationCtx());
+  };
+  const setDjStyle = (style: DjStyle) => {
+    saveDjStyle(style);
+    setDjStyleState(style);
+    const r = djRef.current;
+    if (!r || queueSource !== 'DJ') return;
+    const was = r.state.style;
+    r.state.style = style;
+    // What comes next follows the new style at once; the song playing plays on.
+    const replan = () => {
+      if (djRef.current !== r) return;
+      const seg = nextSegment(r.songs, r.fresh, r.state);
+      if (!seg) return;
+      djRemember(r, seg);
+      extendingRef.current = null;
+      setQueue((prev) => [...prev.slice(0, index + 1), ...seg.tracks]);
+    };
+    if ((was === 'world') !== (style === 'world')) {
+      void djFind(r.songs, style).then((list) => { if (djRef.current === r) { r.fresh = list; replan(); } }).catch(() => {});
+    } else replan();
+  };
+  const startDj = async (styleIn?: DjStyle): Promise<boolean> => {
     djQuiet();
+    const style = styleIn || djStyle;
+    if (styleIn && styleIn !== djStyle) { saveDjStyle(styleIn); setDjStyleState(styleIn); }
     const songs = indexLibrary({
       liked: likedTracks,
       playlists: playlists.map((p) => ({ name: p.name, tracks: p.tracks })),
@@ -1155,19 +1202,33 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       seeds: tasteSeeds,
       log: readLog(),
     });
-    const r = { state: newDjState(), songs, fresh: [] as DjFresh[], seg: new Map<string, DjSegment>(), said: new Set<string>() };
+    const r = { state: newDjState(style), songs, fresh: [] as DjFresh[], seg: new Map<string, DjSegment>(), said: new Set<string>() };
     djRef.current = r;
-    // New songs from the listener's own artists (or, before any history, the ones they picked).
-    const mine = topArtists(songs, 4);
-    const artists = mine.length ? mine : (loadPicks()?.artists.map((a) => a.name).slice(0, 4) || []);
-    const finding = djDiscoveries(artists, stationCtx()).then((list) => { if (djRef.current === r) r.fresh = list; }).catch(() => {});
+    // New songs from the listener's own artists (or, before any history, the ones they picked;
+    // around the world, scenes they have never played). The set starts at once with what is
+    // to hand; the run after it, and every one after that, has the new songs threaded in.
+    const finding = djFind(songs, style).then((list) => { if (djRef.current === r) r.fresh = list; }).catch(() => {});
+    // Discover and around the world open with something new, so they wait for it (briefly).
+    if (style === 'discover' || style === 'world') await Promise.race([finding, new Promise((ok) => setTimeout(ok, 6000))]);
+    if (djRef.current !== r) return false;
     let first = nextSegment(songs, r.fresh, r.state);
     if (!first) { await finding; if (djRef.current !== r) return false; first = nextSegment(songs, r.fresh, r.state); }
     if (!first) { djRef.current = null; return false; }
     djRemember(r, first);
-    const second = nextSegment(songs, r.fresh, r.state);
-    if (second) djRemember(r, second);
-    startQueue([...first.tracks, ...(second?.tracks || [])], 0, 'DJ', false);
+    if (r.fresh.length) {
+      const second = nextSegment(songs, r.fresh, r.state);
+      if (second) djRemember(r, second);
+      startQueue([...first.tracks, ...(second?.tracks || [])], 0, 'DJ', false);
+    } else {
+      startQueue(first.tracks, 0, 'DJ', false);
+      void finding.then(() => {
+        if (djRef.current !== r) return;
+        const second = nextSegment(songs, r.fresh, r.state);
+        if (!second) return;
+        djRemember(r, second);
+        setQueue((prev) => [...prev, ...second.tracks]);
+      });
+    }
     return true;
   };
   const djSwitch = () => {
@@ -1205,10 +1266,22 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const stationCtx = () => ({ liked: likedTracks.map((t) => t.artist), sessionSkips: sessionSkipsRef.current });
   const startRadio = (seed: Track) => {
     if (!seed) return;
-    playQueue([seed], 0, `${seed.title} Radio`);
     const sid = seed.id;
+    if (current && (current.id === sid || songKey(current.artist, current.title) === songKey(seed.artist, seed.title))) {
+      // Already this song: it plays on (from where it is), its radio follows it, and the
+      // player opens on it so the radio is seen arriving in Up next.
+      haptics.press();
+      setQueueSource(`${seed.title} Radio`);
+      extendingRef.current = null;
+      setQueue([current]); setIndex(0);
+      if (!isPlaying) { try { if (usingLocalRef.current) audioElRef.current?.play().catch(() => {}); else playerRef.current?.playVideo?.(); } catch { /* ignore */ } }
+      setExpanded(true);
+    } else {
+      playQueue([seed], 0, `${seed.title} Radio`);
+    }
     (async () => {
-      const onRadio = (radio: Track[]) => setQueue((prev) => (prev.length && prev[0]?.id === sid ? radio : prev));
+      const head = current && (current.id === sid || songKey(current.artist, current.title) === songKey(seed.artist, seed.title)) ? current : seed;
+      const onRadio = (radio: Track[]) => setQueue((prev) => (prev.length && (prev[0]?.id === sid || prev[0]?.id === head.id) ? [prev[0], ...radio.filter((t) => t.id !== sid && t.id !== head.id)] : prev));
       // The catalogue first (upNext.ts): related artists' songs, each song once, no versions.
       const cat = await upNext(seed, new Set([songBase(seed.title), ...recentlyPlayed.slice(0, 15).map((t) => songBase(t.title))]), 49, stationCtx()).catch(() => []);
       if (cat.length >= 8) { onRadio([seed, ...cat.map((t) => ({ ...asTrack(t), via: 'radio' as const }))]); return; }
@@ -1504,7 +1577,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         toggle, stop, next, prev, seek, setRate, toggleShuffle, cycleRepeat, toggleLike, isLiked,
         likedTracks, setExpanded,
         videoMode, setVideoMode, canShowVideo, songVideo, setVideoSlot, setVideoCovered,
-        dj, startDj, djSwitch,
+        dj, startDj, djSwitch, djStyle, setDjStyle,
         warmPlayer: () => warmPlayerRef.current(),
         preloadTrack,
         playlists, recentlyPlayed, tasteSeeds, onboarded, addTasteSeeds, completeOnboarding,

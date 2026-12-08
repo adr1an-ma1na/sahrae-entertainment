@@ -12,7 +12,9 @@ import { Capacitor } from '@capacitor/core';
 import { artistNamed } from './sautiMixes';
 import { artistStation, type StationContext } from './upNext';
 import { asTrack } from './resolveYt';
-import type { DjFresh } from './djCore';
+import type { DjFresh, DjStyle } from './djCore';
+import { GENRES, GENRE_GROUPS } from './genres';
+import { artistKey } from './taste';
 
 const FRESH_TTL = 30 * 60_000;
 let fresh: { key: string; at: number; list: DjFresh[] } | null = null;
@@ -86,4 +88,46 @@ export function djSay(text: string): Promise<void> {
 export function djQuiet(): void {
   if (Capacitor.isNativePlatform()) { void fetch('https://localhost/__tts?stop=1').catch(() => {}); return; }
   try { window.speechSynthesis?.cancel(); } catch { /* none */ }
+}
+
+// ── Styles ────────────────────────────────────────────────────────────────────
+const STYLE_KEY = 'sahrae.dj.style';
+const STYLE_IDS: DjStyle[] = ['mix', 'comfort', 'discover', 'rewind', 'world'];
+export const djStyleNow = (): DjStyle => {
+  try { const v = localStorage.getItem(STYLE_KEY) as DjStyle | null; return v && STYLE_IDS.includes(v) ? v : 'mix'; } catch { return 'mix'; }
+};
+export const saveDjStyle = (s: DjStyle): void => { try { localStorage.setItem(STYLE_KEY, s); } catch { /* this session only */ } };
+
+let worldFresh: { key: string; at: number; list: DjFresh[] } | null = null;
+/**
+ * Around the world: four scenes the listener does not play, from four different corners
+ * of the catalogue (genres.ts groups), each heard through one of its own artists'
+ * stations. Artist-led, as every Sauti mix is: never a search for a genre's name. A
+ * different set of scenes each day.
+ */
+export async function djWorldDiscoveries(mine: string[], ctx: StationContext = {}, day = Math.floor(Date.now() / 86_400_000)): Promise<DjFresh[]> {
+  const known = new Set(mine.map(artistKey));
+  const groups = [...GENRE_GROUPS].sort((a, b) => ((a.length * 7 + day) % 11) - ((b.length * 7 + day) % 11));
+  const scenes: { genre: string; artist: string }[] = [];
+  for (const grp of groups) {
+    if (scenes.length >= 4) break;
+    const pool = GENRES.filter((x) => x.group === grp && x.seeds?.length && !x.seeds.some((a) => known.has(artistKey(a))));
+    if (!pool.length) continue;
+    const genre = pool[day % pool.length];
+    const seeds = genre.seeds!;
+    scenes.push({ genre: genre.name, artist: seeds[day % seeds.length] });
+  }
+  const key = scenes.map((x) => x.artist).join('|');
+  if (worldFresh && worldFresh.key === key && Date.now() - worldFresh.at < FRESH_TTL) return worldFresh.list;
+  const per = await Promise.all(scenes.map(async ({ genre, artist: name }) => {
+    const artist = await artistNamed(name).catch(() => null);
+    if (!artist) return [] as DjFresh[];
+    const list = await artistStation(artist, 10, ctx).catch(() => []);
+    return list.map((t) => ({ t: asTrack(t), because: genre, scene: genre }));
+  }));
+  const list: DjFresh[] = [];
+  // A scene at a time, so a run stays somewhere long enough to land.
+  for (const l of per) list.push(...l);
+  if (list.length) worldFresh = { key, at: Date.now(), list };
+  return list;
 }

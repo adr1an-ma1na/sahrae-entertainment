@@ -17,11 +17,41 @@
  * is there; it learns within the session (a kind that keeps getting skipped comes round
  * less, one played through comes round more); and "Switch it up" moves to another kind
  * at once. No song twice in a session, no artist twice in a row.
+ *
+ * Styles (owner, 2026-12-08: "the dj doesn't just settle on the library but also has new
+ * songs added to the mix ... an unimaginable listening experience for all music
+ * archetypes"). The listener picks how the set leans, and every familiar run has new
+ * music threaded through it, so the library is the spine and never the whole set:
+ *
+ *   mix       Everything: the balance above, one new song in every familiar run
+ *   comfort   Comfort: mostly their own music, a new one every other run
+ *   discover  Discover: new music first, two new songs in every familiar run
+ *   rewind    Rewind: throwbacks first, one new song per run
+ *   world     Around the world: scenes they do not play (dj.ts finds them by genre's
+ *             own artists), two in every familiar run
  */
 import type { Track } from './ytmusic.ts';
 import { artistKey, leadArtist } from './taste.ts';
 
 export type DjKind = 'rotation' | 'throwback' | 'saved' | 'new' | 'deep';
+export type DjStyle = 'mix' | 'comfort' | 'discover' | 'rewind' | 'world';
+export const DJ_STYLES: { id: DjStyle; label: string; blurb: string }[] = [
+  { id: 'mix', label: 'Everything', blurb: 'Your music, with new finds threaded through' },
+  { id: 'comfort', label: 'Comfort', blurb: 'The songs you know, the odd new one' },
+  { id: 'discover', label: 'Discover', blurb: 'New music first, close to your taste' },
+  { id: 'rewind', label: 'Rewind', blurb: 'Songs you have not played in a while' },
+  { id: 'world', label: 'Around the world', blurb: 'Scenes you have never played' },
+];
+/** New songs threaded into a familiar run of 4, by style; comfort's 1 is every other run. */
+const BLEND: Record<DjStyle, number> = { mix: 1, comfort: 1, discover: 2, rewind: 1, world: 2 };
+/** How each style leans, added to a kind's pull. */
+const LEAN: Record<DjStyle, Partial<Record<DjKind, number>>> = {
+  mix: {},
+  comfort: { rotation: 0.5, saved: 0.3, throwback: 0.2, new: -0.8, deep: -0.4 },
+  discover: { new: 1, deep: 0.7, rotation: -0.5, saved: -0.2 },
+  rewind: { throwback: 1.4, saved: 0.2, new: -0.3 },
+  world: { new: 1.3, deep: -2, rotation: -0.3 },
+};
 export const DJ_KINDS: DjKind[] = ['rotation', 'throwback', 'saved', 'new', 'deep'];
 const FAMILIAR: ReadonlySet<DjKind> = new Set(['rotation', 'throwback', 'saved']);
 
@@ -36,16 +66,23 @@ export interface DjLibrary {
   log: DjPlay[];
 }
 /** A song the listener has never played, found on the station of an artist they play. */
-export interface DjFresh { t: Track; because: string }
+export interface DjFresh { t: Track; because: string; /** Around the world: the scene it is from. */ scene?: string }
 
 export interface DjSong { t: Track; key: string; plays: number; recentPlays: number; last: number; liked: boolean; lists: string[] }
-export interface DjSegment { kind: DjKind; title: string; line: string; tracks: Track[] }
+export interface DjSegment {
+  kind: DjKind; title: string; line: string; tracks: Track[];
+  /** The new songs threaded into a familiar run (djKey), judged as "new" when skipped. */
+  fresh: string[];
+}
 export interface DjState {
   heard: Set<string>;
   skips: Record<DjKind, number>;
   done: Record<DjKind, number>;
   turn: number;
   last: DjKind[];
+  style: DjStyle;
+  /** Familiar runs so far, for comfort's every-other-run blend. */
+  familiarRuns: number;
 }
 
 const DAY = 86_400_000;
@@ -58,12 +95,14 @@ const fold = (s: string) => (s || '').toLowerCase().normalize('NFD').replace(/[Ì
 export const djKey = (artist: string, title: string) => `${artistKey(artist)}|${fold(title)}`;
 const counts = (p: DjPlay) => p.secs >= Math.min(30, (p.dur || 60) / 2);
 
-export const newDjState = (): DjState => ({
+export const newDjState = (style: DjStyle = 'mix'): DjState => ({
   heard: new Set(),
   skips: { rotation: 0, throwback: 0, saved: 0, new: 0, deep: 0 },
   done: { rotation: 0, throwback: 0, saved: 0, new: 0, deep: 0 },
   turn: 0,
   last: [],
+  style,
+  familiarRuns: 0,
 });
 
 /** Everything the listener has, one entry per song, with how and when it was played. */
@@ -120,7 +159,7 @@ const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 
 const pick = <T,>(list: T[], turn: number) => list[turn % list.length];
 
 /** The songs a kind would play now, best first, none heard this session. */
-function candidates(kind: DjKind, songs: Map<string, DjSong>, fresh: DjFresh[], state: DjState, now: number): { t: Track; s?: DjSong; because?: string }[] {
+function candidates(kind: DjKind, songs: Map<string, DjSong>, fresh: DjFresh[], state: DjState, now: number): { t: Track; s?: DjSong; because?: string; scene?: string }[] {
   const unheard = [...songs.values()].filter((s) => !state.heard.has(s.key));
   const mine = new Set([...songs.values()].map((s) => artistKey(s.t.artist)));
   switch (kind) {
@@ -139,12 +178,12 @@ function candidates(kind: DjKind, songs: Map<string, DjSong>, fresh: DjFresh[], 
         const k = djKey(f.t.artist, f.t.title);
         if (state.heard.has(k) || songs.has(k)) return false;
         return (kind === 'deep') === mine.has(artistKey(f.t.artist));
-      }).map((f) => ({ t: f.t, because: f.because }));
+      }).map((f) => ({ t: f.t, because: f.because, scene: f.scene }));
   }
 }
 
 /** What the DJ says to open a segment: the reason, with names in it. */
-export function lineFor(kind: DjKind, first: { t: Track; s?: DjSong; because?: string }, turn: number, list?: string): { title: string; line: string } {
+export function lineFor(kind: DjKind, first: { t: Track; s?: DjSong; because?: string; scene?: string }, turn: number, list?: string): { title: string; line: string } {
   const artist = leadArtist(first.t.artist), title = first.t.title;
   switch (kind) {
     case 'rotation':
@@ -170,6 +209,11 @@ export function lineFor(kind: DjKind, first: { t: Track; s?: DjSong; because?: s
       ], turn) };
     }
     case 'new':
+      if (first.scene) return { title: `Around the world Â· ${first.scene}`, line: pick([
+        `Let's travel. ${artist}, from the ${first.scene} scene.`,
+        `A new stamp in the passport: ${first.scene}. Here's ${artist}.`,
+        `Somewhere you haven't been yet. ${first.scene}, with ${title}.`,
+      ], turn) };
       return { title: 'New for you', line: pick([
         `Something new: ${artist}. It's here because you play ${first.because}.`,
         `You haven't heard this one yet. If you like ${first.because}, try ${artist}.`,
@@ -187,7 +231,7 @@ export function lineFor(kind: DjKind, first: { t: Track; s?: DjSong; because?: s
 /** How much the DJ wants a kind next: its base pull, what this session taught, and variety. */
 export function kindWeight(kind: DjKind, state: DjState): number {
   const base: Record<DjKind, number> = { rotation: 1, throwback: 0.85, saved: 0.75, new: 0.9, deep: 0.7 };
-  let w = base[kind] + 0.15 * state.done[kind] - 0.35 * state.skips[kind];
+  let w = base[kind] + (LEAN[state.style || 'mix'][kind] || 0) + 0.15 * state.done[kind] - 0.35 * state.skips[kind];
   const [a, b] = state.last;
   if (a === kind) w -= 2;                                  // never the same kind twice running
   if (b === kind) w -= 0.4;
@@ -220,13 +264,60 @@ export function nextSegment(songs: Map<string, DjSong>, fresh: DjFresh[], state:
     const inList = pool.filter((c) => c.s?.lists.includes(list!));
     if (inList.length >= 3) pool = inList;
   }
-  const run = spread(pool.map((c) => ({ ...c, artist: c.t.artist })), SEGMENT);
+  // New music threaded through a familiar run: never only the library.
+  const familiar = FAMILIAR.has(top.k);
+  const style = state.style || 'mix';
+  let want = familiar ? BLEND[style] : 0;
+  if (familiar && style === 'comfort' && state.familiarRuns % 2 === 1) want = 0;
+  const blend = want ? blendFor(songs, fresh, state, style, want) : [];
+  const run = spread(pool.map((c) => ({ ...c, artist: c.t.artist })), SEGMENT - blend.length);
   if (!run.length) return null;
-  for (const c of run) state.heard.add(djKey(c.t.artist, c.t.title));
-  const { title, line } = lineFor(top.k, run[0], state.turn, list);
+  const tracks = thread(run.map((c) => c.t), blend.map((b) => b.t));
+  for (const t of tracks) state.heard.add(djKey(t.artist, t.title));
+  let { title, line } = lineFor(top.k, run[0], state.turn, list);
+  const placed = blend.filter((b) => tracks.includes(b.t));
+  if (placed.length) {
+    const b = placed[0];
+    line += b.scene ? ` And a stop in ${b.scene} on the way, with ${leadArtist(b.t.artist)}.`
+      : placed.length > 1 ? ` With two new ones in there, starting with ${leadArtist(b.t.artist)}.`
+      : ` And a new one in there from ${leadArtist(b.t.artist)}.`;
+  }
+  if (familiar) state.familiarRuns++;
   state.turn++;
   state.last = [top.k, ...state.last].slice(0, 3);
-  return { kind: top.k, title, line, tracks: run.map((c) => c.t) };
+  return { kind: top.k, title, line, tracks, fresh: placed.map((b) => djKey(b.t.artist, b.t.title)) };
+}
+
+/** New songs to thread into a familiar run: artists they do not play first, unless the style is a comfortable one. */
+function blendFor(songs: Map<string, DjSong>, fresh: DjFresh[], state: DjState, style: DjStyle, n: number): DjFresh[] {
+  const mine = new Set([...songs.values()].map((s) => artistKey(s.t.artist)));
+  const open = fresh.filter((f) => { const k = djKey(f.t.artist, f.t.title); return !state.heard.has(k) && !songs.has(k); });
+  const strange = open.filter((f) => !mine.has(artistKey(f.t.artist)));
+  const known = open.filter((f) => mine.has(artistKey(f.t.artist)));
+  const order = style === 'comfort' || style === 'rewind' ? [...known, ...strange] : [...strange, ...known];
+  const out: DjFresh[] = [];
+  for (const f of order) {
+    if (out.length >= n) break;
+    if (out.some((o) => artistKey(o.t.artist) === artistKey(f.t.artist))) continue;
+    out.push(f);
+  }
+  return out;
+}
+
+/**
+ * The new songs set into a run, spaced out (one: third; two: second and fourth), each
+ * moved along where it would follow its own artist. One that cannot sit anywhere is left out.
+ */
+export function thread(run: Track[], extra: Track[]): Track[] {
+  const out = [...run];
+  const slots = extra.length === 1 ? [2] : [1, 3];
+  extra.forEach((t, i) => {
+    const ok = (at: number) => artistKey(out[at - 1]?.artist || '') !== artistKey(t.artist) && artistKey(out[at]?.artist || '') !== artistKey(t.artist);
+    const want = Math.min(slots[i] ?? out.length, out.length);
+    const at = [want, ...Array.from({ length: out.length + 1 }, (_, k) => k)].find((k) => ok(k));
+    if (at !== undefined) out.splice(at, 0, t);
+  });
+  return out;
 }
 
 /** A song of a segment ended: played through, or skipped. The next choices follow. */
