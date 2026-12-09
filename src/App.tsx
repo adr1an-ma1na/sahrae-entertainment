@@ -857,7 +857,7 @@ export default function App() {
       return (
         <div className="min-h-screen bg-zinc-950 flex flex-col items-center justify-center gap-6">
           <h1 className="brand-mark text-3xl font-black tracking-tighter animate-in fade-in zoom-in-95 duration-500">
-            <GoldTitle text="SAHRAE" className="h-[52px]" />
+            <GoldTitle text="SAHRAE" className="h-[66px]" />
           </h1>
           <div className="w-40 h-0.5 rounded-full bg-white/10 overflow-hidden">
             <div className="h-full w-1/3 rounded-full bg-gradient-to-r from-amber-300 to-amber-600 animate-[sahrae-boot-sweep_1.3s_ease-in-out_infinite]" />

@@ -68,7 +68,7 @@ export function RailHeader({ title, kicker, icon, count, unit = "titles", canPre
         {kicker && <p className="lux-kicker mb-1.5">{kicker}</p>}
         {/* A worded title is lettered in the title gold (components/ui/GoldTitle); a composed one keeps its own look. */}
         {typeof title === 'string' && title.length <= 40
-          ? <h2 className="lux-h lux-h-gold text-xl md:text-2xl">{icon}<GoldTitle text={title} className="h-[30px] md:h-[38px]" /></h2>
+          ? <h2 className="lux-h lux-h-gold text-xl md:text-2xl">{icon}<GoldTitle text={title} className="h-[38px] md:h-[48px]" /></h2>
           : <h2 className="lux-h text-xl md:text-2xl">{icon}{title}</h2>}
       </div>
       {(onPrev || onNext || count) ? (
@@ -97,7 +97,7 @@ export function LuxChapter({ kicker, title, note }: { kicker: ReactNode; title: 
       <div className="min-w-0">
         <p className="lux-kicker mb-2">{kicker}</p>
         {typeof title === 'string' && title.length <= 40
-          ? <h2 className="pb-1"><GoldTitle text={title} className="h-[48px] md:h-[72px]" /></h2>
+          ? <h2 className="pb-1"><GoldTitle text={title} className="h-[60px] md:h-[90px]" /></h2>
           : <h2 className="lux-title text-3xl md:text-5xl pb-1">{title}</h2>}
         {note && <p className="mt-1 text-sm text-zinc-400">{note}</p>}
       </div>

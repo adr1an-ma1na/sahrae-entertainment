@@ -2842,15 +2842,16 @@ html.low-gfx .dj-orb .dj-wave { animation: none; }
    then). Their labels are in the same deco capitals.
    ───────────────────────────────────────────────────────────── */
 :root {
-  --gm-0: #fffbe6; --gm-1: #ffe9a0; --gm-2: #ffcf55; --gm-3: #e49a26; --gm-4: #b9721a;
-  --gm-5: #d99a30; --gm-6: #ffd560; --gm-7: #fff0b8; --gm-8: #eeb040; --gm-9: #a86a18;
+  --gm-0: #fffbe6; --gm-1: #fff2bd; --gm-2: #ffe48e; --gm-3: #ffda72; --gm-4: #ffd66a;
+  --gm-5: #ffda72; --gm-6: #ffe286; --gm-7: #fff0b6; --gm-8: #ffe08a; --gm-9: #f0c45a;
   --gm-side-0: #a8701c; --gm-side-1: #6e430c; --gm-side-2: #3a2205; --gm-rim: #2a1603;
   --gm-brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7 .015' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .6 0'/%3E%3C/filter%3E%3Crect width='300' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
-  --gm-face: linear-gradient(180deg, var(--gm-0) 0%, var(--gm-1) 16%, var(--gm-2) 40%, color-mix(in srgb, var(--gm-2) 62%, var(--gm-3)) 50%, color-mix(in srgb, var(--gm-2) 45%, var(--gm-5)) 55%, color-mix(in srgb, var(--gm-2) 60%, var(--gm-6)) 62%, var(--gm-6) 74%, var(--gm-7) 88%, var(--gm-8) 100%);
+  /* One even light gold, no dark band across it (owner, 2026-12-09). */
+  --gm-face: linear-gradient(180deg, var(--gm-0) 0%, var(--gm-1) 18%, var(--gm-3) 45%, var(--gm-4) 60%, var(--gm-6) 80%, var(--gm-7) 92%, var(--gm-9) 100%);
 }
 .gold-title { position: relative; display: inline-block; vertical-align: middle; line-height: 0; max-width: 100%; }
 .gold-title > img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: left center; user-select: none; -webkit-user-drag: none; }
-.gold-title-wait { line-height: 1; display: inline-flex; align-items: center; font-family: Limelight, var(--font-ui), serif; font-weight: 400; letter-spacing: .02em; aspect-ratio: auto !important; }
+.gold-title-wait { line-height: 1; display: inline-flex; align-items: center; font-family: SahraeTitle, var(--font-ui), serif; font-weight: 900; letter-spacing: .02em; aspect-ratio: auto !important; }
 .gold-inline { height: 1.12em; vertical-align: -0.18em; }
 .lux-h-gold::before { display: none; }
 .lux-h-gold { line-height: 0; }
@@ -2867,11 +2868,11 @@ html.tv-mode .gold-glint, html.low-gfx .gold-glint { display: none; }
 html.tv-mode .tv-full:not(:focus-within) .brand-mark .brand-full { display: none; }
 html.tv-mode .tv-full:not(:focus-within) .brand-mark .brand-s { display: inline-block; }
 /* The opening's name: the gold picture, sized by the scene; the sweep is a brighter copy. */
-.hz-word .hz-gold { height: min(1.45em, 23vw); }
+.hz-word .hz-gold { height: min(1.8em, 27vw); }
 .hz-sheen .hz-gold img { filter: brightness(1.55) saturate(.85); }
 /* The buttons. */
 .btn-gold, .lux-btn {
-  font-family: Limelight, var(--font-ui), serif; font-weight: 400; font-synthesis: none; letter-spacing: .04em;
+  font-family: SahraeTitle, var(--font-ui), serif; font-weight: 900; font-synthesis: none; letter-spacing: .05em;
   background-color: var(--gm-2); background-image: var(--gm-brush), var(--gm-face);
   background-blend-mode: overlay, normal; background-size: 300px 120px, 100% 100%;
   color: color-mix(in srgb, var(--gm-side-2) 85%, #000); text-shadow: 0 1px 0 rgba(255, 244, 210, .6);

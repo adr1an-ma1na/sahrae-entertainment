@@ -2,13 +2,15 @@
  * Sahrae's title gold (owner, 2026-12-09: "change the sahrae gold ... entirely
  * across the app ... the exact features like the texture ... the sizes,
  * articles", from a vintage film-title picture; then "go with the deco
- * capitals and build it").
+ * capitals and build it"; then chose Imbue from tall narrow options, asked for
+ * the grooves of the picture and "a uniform gold that is light", with no dark
+ * line across the letters).
  *
- * The look: tall deco capitals (Limelight, open licence, bundled with the app),
- * an oversized first letter, short words ("the", "for you") set small and
- * stacked, and raised gold: bronze depth beneath, a dark rim, a chiselled face
- * that catches the light on its edges, a polished face with a dark reflection
- * across it and a soft brushed grain.
+ * The look: tall, narrow, high-contrast lettering (Imbue, open licence, bundled
+ * with the app), an oversized first letter, short words ("the", "for you") set
+ * small and stacked, and raised gold: bronze depth beneath, a dark rim, a
+ * chiselled face that catches the light on its edges, an engraved groove inside
+ * each heavy stroke, one even light gold and a soft brushed grain.
  *
  * This module is pure so it can be tested without a screen (gold-check.mjs):
  * titleParts (the sizes), metalPalette (the metal in each theme's colours) and
@@ -74,11 +76,11 @@ export interface Palette {
   rim: string;
 }
 
-/** The gold of the film titles the owner sent: bright yellow metal, white-hot edges, only a faint warmer band across the middle (an earlier near-brown band read as dull, 2026-12-09). */
+/** One even, light gold (owner, 2026-12-09: "remove this dark line that cuts across the font ... a uniform gold that is light"); the light and the groove give it its shape. */
 export const GOLD: Palette = {
-  face: ['#fffbe6', '#ffe9a0', '#ffcf55', '#e49a26', '#b9721a', '#d99a30', '#ffd560', '#fff0b8', '#eeb040', '#a86a18'],
+  face: ['#fffbe6', '#fff2bd', '#ffe48e', '#ffda72', '#ffd66a', '#ffda72', '#ffe286', '#fff0b6', '#ffe08a', '#f0c45a'],
   side: ['#a8701c', '#6e430c', '#3a2205'],
-  hair: ['#fff6d6', '#ffd666', '#d0952c', '#ffe08a'],
+  hair: ['#fff8de', '#ffe28a', '#f2c35a', '#ffe9a6'],
   rim: '#2a1603',
 };
 
@@ -114,12 +116,15 @@ export function metalPalette(v: { hi?: string; g1?: string; g2?: string; deep?: 
   if (h >= 25 && h <= 60 && s >= 0.35) return GOLD;
   const hi = v.hi!, g1 = v.g1!, g2 = v.g2!, deep = v.deep!;
   return {
-    face: [mixHex(hi, '#ffffff', 0.4), mixHex(g1, hi, 0.5), g1, mixHex(g2, deep, 0.25), deep, g2, g1, mixHex(g1, hi, 0.55), g2, mixHex(g2, deep, 0.5)],
+    face: [mixHex(hi, '#ffffff', 0.4), mixHex(g1, hi, 0.6), mixHex(g1, hi, 0.35), mixHex(g1, hi, 0.2), g1, mixHex(g1, hi, 0.2), mixHex(g1, hi, 0.35), mixHex(g1, hi, 0.6), mixHex(g1, hi, 0.3), mixHex(g1, g2, 0.4)],
     side: [mixHex(g2, deep, 0.3), deep, mixHex(deep, '#000000', 0.5)],
     hair: [mixHex(hi, '#ffffff', 0.3), g1, mixHex(g2, deep, 0.3), mixHex(g1, hi, 0.4)],
     rim: mixHex(deep, '#000000', 0.65),
   };
 }
+
+/** Where the groove sits inside a stroke and how wide it is, in drawing units (k). */
+export const GROOVE = { inset: 4.5, width: 1.1 };
 
 export type Measure = (text: string, size: number, letterSpacing?: number) => { w: number; cap: number };
 
@@ -142,7 +147,7 @@ export interface GoldOut {
  */
 export function goldSvg(parts: Part[], o: { measure: Measure; fontData: string; palette?: Palette; sub?: string; light?: boolean }): GoldOut {
   const P = o.palette || GOLD, M = o.measure;
-  const F = 'SahraeDeco';
+  const F = 'SahraeTitle';
   let capMax = 1;
   for (const p of parts) if (p.t) capMax = Math.max(capMax, M(p.t, p.size).cap);
   const k = capMax / 110;
@@ -166,18 +171,18 @@ export function goldSvg(parts: Part[], o: { measure: Measure; fontData: string; 
     const half = sw / 2 + ss * 1.2, reach = Math.max(half + ss, Math.min(W / 2 - 4 * k, half + capMax * 1.15));
     const curl = (d: number) => `M ${n(d * half)} ${n(sy - ss * 0.36)} L ${n(d * (reach - capMax * 0.16))} ${n(sy - ss * 0.36)} C ${n(d * (reach - capMax * 0.04))} ${n(sy - ss * 0.36)} ${n(d * reach)} ${n(sy - ss * 0.9)} ${n(d * (reach - capMax * 0.07))} ${n(sy - ss * 1.25)} C ${n(d * (reach - capMax * 0.13))} ${n(sy - ss * 1.55)} ${n(d * (reach - capMax * 0.2))} ${n(sy - ss * 1.05)} ${n(d * (reach - capMax * 0.12))} ${n(sy - ss * 0.86)}`;
     const swell = (d: number) => `M ${n(d * half)} ${n(sy - ss * 0.36)} Q ${n(d * (half + (reach - half) * 0.45))} ${n(sy - ss * 0.05)} ${n(d * (reach - capMax * 0.16))} ${n(sy - ss * 0.36)}`;
-    sub = `<g transform="translate(${n(W / 2)} 0)" filter="url(#s)">${[-1, 1].map((d) => `<path d="${curl(d)}" fill="none" stroke="url(#h)" stroke-width="${n(2.2 * k)}" stroke-linecap="round"/><path d="${swell(d)}" fill="none" stroke="url(#h)" stroke-width="${n(1.3 * k)}" stroke-linecap="round"/>`).join('')}<text x="0" y="${n(sy)}" text-anchor="middle" font-family="${F}" font-size="${n(ss)}" letter-spacing="${n(ls)}" fill="url(#h)">${esc(o.sub)}</text></g>`;
+    sub = `<g transform="translate(${n(W / 2)} 0)" filter="url(#s)">${[-1, 1].map((d) => `<path d="${curl(d)}" fill="none" stroke="url(#h)" stroke-width="${n(2.2 * k)}" stroke-linecap="round"/><path d="${swell(d)}" fill="none" stroke="url(#h)" stroke-width="${n(1.3 * k)}" stroke-linecap="round"/>`).join('')}<text x="0" y="${n(sy)}" text-anchor="middle" font-family="${F}" font-weight="900" font-size="${n(ss)}" letter-spacing="${n(ls)}" fill="url(#h)">${esc(o.sub)}</text></g>`;
     H = capMax + sy + ss * 0.4;
   }
   const pad = 14 * k, dx = 0.022, dy = 0.04, steps = 7;
-  const t = (e: (typeof els)[number], a: string) => `<text x="${n(e.x)}" y="${n(e.y)}" font-family="${F}" font-size="${n(e.size)}" ${a}>${esc(e.s)}</text>`;
+  const t = (e: (typeof els)[number], a: string) => `<text x="${n(e.x)}" y="${n(e.y)}" font-family="${F}" font-weight="900" font-size="${n(e.size)}" ${a}>${esc(e.s)}</text>`;
   const stops = (c: string[]) => c.map((s, i) => `<stop offset="${n(i / (c.length - 1))}" stop-color="${s}"/>`).join('');
   const faceStops = [0, 0.12, 0.3, 0.44, 0.5, 0.56, 0.7, 0.84, 0.94, 1].map((off, i) => `<stop offset="${off}" stop-color="${P.face[i]}"/>`).join('');
   const grads = els.map((e, i) => `<linearGradient id="g${i}" gradientUnits="userSpaceOnUse" x1="0" y1="${n(e.y - e.cap)}" x2="0" y2="${n(e.y)}">${faceStops}</linearGradient>`).join('');
   let depth = '';
   for (const e of els) for (let j = steps; j >= 1; j--) { const f = j / steps; depth += `<g transform="translate(${n(e.size * dx * f)} ${n(e.size * dy * f)})">${t(e, `fill="url(#d)" stroke="url(#d)" stroke-width="${n(0.6 * k)}"`)}</g>`; }
   const vx = -pad, vy = -capMax - pad, vw = W + pad * 2.4, vh = H + pad * 2.4;
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(vx)} ${n(vy)} ${n(vw)} ${n(vh)}" width="${n(vw)}" height="${n(vh)}"><defs><style>@font-face{font-family:'${F}';src:url(${o.fontData}) format('woff2')}</style>${grads}`
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${n(vx)} ${n(vy)} ${n(vw)} ${n(vh)}" width="${n(vw)}" height="${n(vh)}"><defs><style>@font-face{font-family:'${F}';font-weight:100 900;src:url(${o.fontData}) format('woff2')}</style>${grads}`
     + `<linearGradient id="d" x1="0" y1="0" x2="0" y2="1">${stops(P.side)}</linearGradient>`
     + `<linearGradient id="h" x1="0" y1="0" x2="0" y2="1">${stops(P.hair)}</linearGradient>`
     + `<filter id="c" x="-10%" y="-20%" width="120%" height="140%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="${n(2 * k)}" result="b"/>`
@@ -187,7 +192,10 @@ export function goldSvg(parts: Part[], o: { measure: Measure; fontData: string; 
     + `<feTurbulence type="fractalNoise" baseFrequency="${(0.5 / k).toFixed(3)} ${(0.02 / k).toFixed(4)}" numOctaves="2" seed="5" result="n"/><feColorMatrix in="n" values="0 0 0 0 1  0 0 0 0 .93  0 0 0 0 .75  0 0 0 .7 -.42" result="nn"/><feComposite in="nn" in2="SourceAlpha" operator="in" result="brush"/>`
     + `<feMerge result="m"><feMergeNode in="shine"/><feMergeNode in="brush"/></feMerge><feComposite in="m" in2="SourceAlpha" operator="in" result="face"/>`
     + `<feOffset in="SourceAlpha" dx="${n(1.3 * k)}" dy="${n(1.8 * k)}" result="sh"/><feComposite in="SourceAlpha" in2="sh" operator="out" result="edge"/><feFlood flood-color="#fffbe8" flood-opacity=".95"/><feComposite in2="edge" operator="in" result="cut"/>`
-    + `<feMerge><feMergeNode in="face"/><feMergeNode in="cut"/></feMerge></filter>`
+    // The engraved groove: a line set in from the edge of each heavy stroke, dark with a bright lip (thin strokes are too narrow to carry one, as on the picture).
+    + `<feMorphology in="SourceAlpha" operator="erode" radius="${n(GROOVE.inset * k)}" result="i1"/><feMorphology in="SourceAlpha" operator="erode" radius="${n((GROOVE.inset + GROOVE.width) * k)}" result="i2"/><feComposite in="i1" in2="i2" operator="out" result="ring"/>`
+    + `<feFlood flood-color="${P.side[0]}" flood-opacity=".8"/><feComposite in2="ring" operator="in" result="gd"/><feOffset in="ring" dx="${n(0.7 * k)}" dy="${n(0.9 * k)}" result="ro"/><feComposite in="ro" in2="i1" operator="in" result="ro2"/><feFlood flood-color="#fffbe8" flood-opacity=".95"/><feComposite in2="ro2" operator="in" result="gl"/>`
+    + `<feMerge><feMergeNode in="face"/><feMergeNode in="cut"/><feMergeNode in="gl"/><feMergeNode in="gd"/></feMerge></filter>`
     + `<filter id="s" x="-5%" y="-40%" width="110%" height="180%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="${n(0.5 * k)}" result="b"/><feSpecularLighting in="b" surfaceScale="2" specularConstant="1" specularExponent="22" lighting-color="#fff7de" result="s"><feDistantLight azimuth="230" elevation="40"/></feSpecularLighting><feComposite in="s" in2="SourceAlpha" operator="in" result="si"/><feComposite in="SourceGraphic" in2="si" operator="arithmetic" k2="1" k3=".7" result="f"/><feMorphology in="SourceAlpha" operator="dilate" radius="${n(0.6 * k)}" result="fat"/><feFlood flood-color="${P.rim}"/><feComposite in2="fat" operator="in" result="rim"/><feOffset in="SourceAlpha" dx="${n(0.8 * k)}" dy="${n(1.4 * k)}" result="o"/><feFlood flood-color="${P.side[1]}"/><feComposite in2="o" operator="in" result="drop"/><feMerge><feMergeNode in="drop"/><feMergeNode in="rim"/><feMergeNode in="f"/></feMerge></filter>`
     + `<filter id="b" x="-20%" y="-30%" width="140%" height="170%"><feGaussianBlur stdDeviation="${n(7 * k)}"/></filter></defs>`
     + `<g filter="url(#b)" opacity="${o.light ? 0.3 : 0.6}" transform="translate(${n(6 * k)} ${n(12 * k)})">${els.map((e) => t(e, 'fill="#000"')).join('')}</g>`

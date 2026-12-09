@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import decoFont from '@fontsource/limelight/files/limelight-latin-400-normal.woff2?inline';
+import decoFont from '@fontsource-variable/imbue/files/imbue-latin-opsz-normal.woff2?inline';
 import { goldSvg, metalPalette, titleParts, type Palette } from '../../services/goldCore';
 
 /**
@@ -9,10 +9,11 @@ import { goldSvg, metalPalette, titleParts, type Palette } from '../../services/
  * Each title is drawn once into an image and kept, so scrolling, a TV's
  * remote and the opening only move a finished picture: the light on the metal
  * is never recalculated while anything moves. The lettering ships inside the
- * app (Limelight, open licence), so it looks the same offline and on a TV.
+ * app (Imbue, open licence, with its weight and optical-size axes: fine hairlines
+ * at title size, sturdier strokes on a button), so it looks the same offline and on a TV.
  */
 
-export const DECO_FAMILY = 'Limelight';
+export const DECO_FAMILY = 'SahraeTitle';
 
 let fontReady: Promise<void> | null = null;
 /** Registers the bundled lettering for the page (buttons, measuring) once. */
@@ -20,7 +21,7 @@ export function loadDeco(): Promise<void> {
   if (fontReady) return fontReady;
   fontReady = (async () => {
     try {
-      const face = new FontFace(DECO_FAMILY, `url(${decoFont}) format('woff2')`);
+      const face = new FontFace(DECO_FAMILY, `url(${decoFont}) format('woff2')`, { weight: '100 900' });
       await face.load();
       document.fonts.add(face);
     } catch { /* the plain gold text stays */ }
@@ -31,7 +32,7 @@ export function loadDeco(): Promise<void> {
 const cv = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
 function measure(text: string, size: number, ls = 0) {
   if (!cv) return { w: text.length * size * 0.6, cap: size * 0.7 };
-  cv.font = `400 ${size}px "${DECO_FAMILY}"`;
+  cv.font = `900 ${size}px "${DECO_FAMILY}"`;
   try { (cv as unknown as { letterSpacing: string }).letterSpacing = `${ls}px`; } catch { /* older engines: spacing added below */ }
   const m = cv.measureText(text);
   const spaced = (cv as unknown as { letterSpacing?: string }).letterSpacing === `${ls}px`;

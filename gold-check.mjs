@@ -29,19 +29,22 @@ const golden = vars.filter((v) => metalPalette(v) === GOLD).length;
 eq('the golden themes get the picture\'s gold exactly', golden >= 4, true);
 eq('the default theme is one of them', metalPalette(vars[0]), GOLD);
 const indigo = metalPalette({ hi: '#E8ECFF', g1: '#7D8FF5', g2: '#4F5FD8', deep: '#2A3890' });
-eq('another theme gets the same polish in its own colour', [indigo !== GOLD, indigo.face.length, indigo.face[2]], [true, 10, '#7D8FF5']);
+eq('another theme gets the same polish in its own colour', [indigo !== GOLD, indigo.face.length, indigo.face[4]], [true, 10, '#7D8FF5']);
 eq('missing colours: gold', metalPalette({}), GOLD);
 
 console.log('\nthe drawing: raised, chiselled, drawn once');
 const measure = (t, size, ls = 0) => ({ w: t.length * size * 0.62 + ls * t.length, cap: size * 0.72 });
 const out = goldSvg(titleParts('SAHRAE'), { measure, fontData: 'data:font/woff2;base64,AAAA', sub: 'ENTERTAINMENT' });
-eq('the lettering travels inside it (an image cannot fetch fonts)', out.svg.includes("@font-face{font-family:'SahraeDeco';src:url(data:font/woff2;base64,AAAA)"), true);
+eq('the lettering travels inside it (an image cannot fetch fonts)', out.svg.includes("@font-face{font-family:'SahraeTitle';font-weight:100 900;src:url(data:font/woff2;base64,AAAA)"), true);
 eq('bronze depth beneath each letter, kept shallow', (out.svg.match(/fill="url\(#d\)"/g) || []).length, 2 * 7);
 eq('a dark rim, a chiselled lit face, a cut edge and a brushed grain', ['stroke="#2a1603"', '<feSpecularLighting', 'operator="out" result="edge"', '<feTurbulence'].every((x) => out.svg.includes(x)), true);
-eq('bright polished gold: an amber band across the middle, never brown (owner: "the gold is dull")', out.svg.includes('<stop offset="0.5" stop-color="#b9721a"/>') && !/stop-color="#5e3509"/.test(out.svg), true);
+eq('one even light gold, no dark line across it (owner: "a uniform gold that is light")', out.svg.includes('<stop offset="0.5" stop-color="#ffd66a"/>') && !/stop-color="#(5e3509|b9721a)"/.test(out.svg), true);
 const lum = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
-eq('no stop of the face is darker than amber', Math.min(...GOLD.face.map(lum)) > 0.3, true);
-eq('the buttons start in the same gold', css.includes('--gm-4: #b9721a;'), true);
+eq('every stop of the face is light gold', Math.min(...GOLD.face.map(lum)) > 0.6, true);
+eq('other themes: the same even light metal, no dark stop', Math.min(...metalPalette({ hi: '#E8ECFF', g1: '#7D8FF5', g2: '#4F5FD8', deep: '#2A3890' }).face.map(lum)) > 0.3, true);
+eq('an engraved groove inside each heavy stroke (as on the picture)', (out.svg.match(/operator="erode"/g) || []).length === 2 && out.svg.includes('in2="i2" operator="out" result="ring"'), true);
+eq('lettering at its heaviest weight, with the font\'s weight range declared', out.svg.includes("font-weight:100 900;src:url(") && out.svg.includes('font-weight="900"'), true);
+eq('the buttons start in the same light gold', css.includes('--gm-4: #ffd66a;') && !css.includes('var(--gm-2) 62%, var(--gm-3)'), true);
 eq('the scroll and ENTERTAINMENT under the name', out.svg.includes('>ENTERTAINMENT</text>') && (out.svg.match(/stroke-linecap="round"/g) || []).length === 4, true);
 eq('nothing in it moves (a moving part would redraw the light every frame)', /<animate|@keyframes|animation/.test(out.svg), false);
 eq('a sensible shape, sparkle spots inside it', [out.w > out.h, out.glints.every(([x, y]) => x > 0 && x < 1 && y > 0 && y < 1)], [true, true]);
@@ -50,7 +53,7 @@ eq('titles are written safely', odd.svg.includes('&amp;') && odd.svg.includes('&
 
 console.log('\nacross the app');
 const gt = read('src/components/ui/GoldTitle.tsx'), lux = read('src/components/ui/Lux.tsx');
-eq('the lettering ships with the app (works offline and on a TV)', gt.includes("from '@fontsource/limelight/files/limelight-latin-400-normal.woff2?inline'") && existsSync('node_modules/@fontsource/limelight/LICENSE'), true);
+eq('the lettering ships with the app (works offline and on a TV)', gt.includes("from '@fontsource-variable/imbue/files/imbue-latin-opsz-normal.woff2?inline'") && existsSync('node_modules/@fontsource-variable/imbue/LICENSE'), true);
 eq('each title drawn once and kept', gt.includes('const cache = new Map') && gt.includes('URL.createObjectURL(new Blob([out.svg]'), true);
 eq('redrawn in the new colours when the theme changes', gt.includes("attributeFilter: ['class', 'data-mode']"), true);
 eq('ready before the first title', read('src/main.tsx').includes('void primeGold();'), true);
@@ -58,8 +61,8 @@ for (const [file, needle] of [['src/components/Sidebar.tsx', '<GoldTitle text="S
   eq(`the name in ${file.split('/').pop()}`, read(file).includes(needle), true);
 }
 eq('no plain gold wordmark left', /className="text-gold[^"]*">SAHRAE/.test([read('src/components/Sidebar.tsx'), read('src/components/Navbar.tsx'), read('src/App.tsx'), read('src/components/Onboarding.tsx'), read('src/components/SignInGate.tsx')].join('')), false);
-eq('section and chapter titles lettered in it', lux.includes('<GoldTitle text={title} className="h-[30px] md:h-[38px]" />') && lux.includes('<GoldTitle text={title} className="h-[48px] md:h-[72px]" />'), true);
-eq('the buttons in the same metal and capitals', css.includes('.btn-gold, .lux-btn {\n  font-family: Limelight') && css.includes('background-image: var(--gm-brush), var(--gm-face);'), true);
+eq('section and chapter titles lettered in it', lux.includes('<GoldTitle text={title} className="h-[38px] md:h-[48px]" />') && lux.includes('<GoldTitle text={title} className="h-[60px] md:h-[90px]" />'), true);
+eq('the buttons in the same metal and capitals', css.includes('.btn-gold, .lux-btn {\n  font-family: SahraeTitle') && css.includes('background-image: var(--gm-brush), var(--gm-face);'), true);
 eq('bronze depth beneath the buttons', css.includes('0 2px 0 var(--gm-side-1),\n    0 3px 0 var(--gm-side-2)'), true);
 eq('sparkles only turn and fade, and rest on a TV, weak graphics, or less motion', /@keyframes gold-twinkle \{[^}]*\}[^@]*/.test(css) && css.includes('html.tv-mode .gold-glint, html.low-gfx .gold-glint { display: none; }') && css.includes('@media (prefers-reduced-motion: reduce) { .gold-glint { display: none; } }'), true);
 eq('the selected tab is the same metal', css.includes('.nav-on::before {\n  background-color: var(--gm-2); background-image: var(--gm-brush), var(--gm-face);'), true);
