@@ -119,7 +119,7 @@ export function TvServerStrip({ servers, active, onPick, onFocusServer, choices,
   boost?: { value: number; ok: boolean | null; onPick: (g: number) => void };
   /**
    * Picture sharpening (services/sharpen, owner 2026-12-09). `note`: why it is off now,
-   * 'slow' (this box dropped frames, so it stepped down) or 'uhd' (already 4K).
+   * 'slow' (this box dropped frames, so it stepped down) or 'hd' (over 720p, left as it is).
    */
   picture?: { value: SharpLevel; note: SharpWhy | null; onPick: (l: SharpLevel) => void };
   /** Said in the Subtitles row when the server lists none (Sahrae reaches the player but found none). */
@@ -170,7 +170,7 @@ export function TvServerStrip({ servers, active, onPick, onFocusServer, choices,
       )}
       {picture && (
         <ChoiceRow title={picture.note === 'slow' ? 'Picture · this TV box could not keep up, so it stepped down'
-          : picture.note === 'uhd' ? 'Picture · already 4K, nothing to sharpen' : 'Picture'} icon={<Sparkles className="w-4 h-4" />} min={1}
+          : picture.note === 'hd' ? 'Picture · sharpens 720p and lower; this picture is sharper, so it is left as it is' : 'Picture · sharpens 720p and lower'} icon={<Sparkles className="w-4 h-4" />} min={1}
           items={SHARP_LABELS.map((label, id) => ({ id, label }))}
           on={picture.value} onPick={(id) => picture.onPick(id as SharpLevel)} />
       )}

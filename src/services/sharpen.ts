@@ -8,7 +8,9 @@
  * resolution: it makes the edges that are there crisper.
  *
  * Only the film is touched, never a player's buttons or subtitles drawn beside
- * it. Nothing is done to a picture that is already 4K. If the TV box starts
+ * it. Only pictures of 720p or lower are sharpened (owner, 2026-12-09: "let it kick in
+ * for 720p pictures and lower"); a sharper picture is left as it is, and when a
+ * server's player changes quality mid-film it follows. If the TV box starts
  * dropping frames (over 8% in ten seconds of playing), it turns itself off and
  * says so, and Sahrae steps the setting down for next time.
  *
@@ -16,14 +18,20 @@
  * (android-overlay/.../frame-options.js, {sahrae:'sharpen'}); keep the numbers equal.
  */
 export type SharpLevel = 0 | 1 | 2;
-export type SharpWhy = 'slow' | 'uhd';
+export type SharpWhy = 'slow' | 'hd';
 /** Strength of the mask for Off, Sharp and Sharper. */
 export const SHARP = [0, 0.2, 0.45] as const;
 export const SHARP_LABELS = ['Off', 'Sharp', 'Sharper'] as const;
 /** Frames dropped, of those shown, that switch it off. */
 export const SHARP_DROP_LIMIT = 0.08;
-/** Pictures this tall or more are left alone. */
-export const SHARP_UHD = 1800;
+/**
+ * The tallest picture sharpened, in 16:9 rows: 720p, with room for odd encodes
+ * (1280x704). Measured by height or by width, whichever says more, so a wide film
+ * at 1080p (1920x800) counts as 1080p, and a wide one at 720p (1280x536) as 720p.
+ */
+export const SHARP_MAX_ROWS = 760;
+export function sharpRows(w: number, h: number): number { return Math.round(Math.max(h || 0, ((w || 0) * 9) / 16)); }
+export const sharpWanted = (w: number, h: number): boolean => h > 0 && sharpRows(w, h) <= SHARP_MAX_ROWS;
 export const SHARP_KEY = 'sahrae.player.sharpen.v1';
 
 /** The 3x3 unsharp mask for strength `a`: the pixel lifted, its four neighbours taken away. */
@@ -74,7 +82,7 @@ export function sharpenVideo(v: HTMLVideoElement, level: SharpLevel, onState?: (
   const off = () => { if (on) { v.style.filter = was; on = false; } window.clearInterval(watch); };
   const apply = () => {
     if (on || !level) return;
-    if (v.videoHeight >= SHARP_UHD) { onState?.(false, 'uhd'); return; }
+    if (!sharpWanted(v.videoWidth, v.videoHeight)) { onState?.(false, 'hd'); return; }
     v.style.filter = filterUrl(v.ownerDocument, SHARP[level]);
     on = true;
     onState?.(true);
@@ -91,6 +99,14 @@ export function sharpenVideo(v: HTMLVideoElement, level: SharpLevel, onState?: (
     }, 2000);
   };
   if (!level) { onState?.(true); return off; }
+  // The picture's size changes when the player changes quality: on at 720p and below, off above.
+  const follow = () => {
+    if (!v.videoHeight) return;
+    const want = sharpWanted(v.videoWidth, v.videoHeight);
+    if (want && !on) apply();
+    else if (!want && on) { off(); onState?.(false, 'hd'); }
+  };
   if (v.videoHeight > 0) apply(); else v.addEventListener('loadedmetadata', apply, { once: true });
-  return () => { v.removeEventListener('loadedmetadata', apply); off(); };
+  v.addEventListener('resize', follow);
+  return () => { v.removeEventListener('loadedmetadata', apply); v.removeEventListener('resize', follow); off(); };
 }

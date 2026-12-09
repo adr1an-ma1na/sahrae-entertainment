@@ -484,9 +484,10 @@
     // ── Sharpening, TV only (owner, 2026-12-09) ──
     // down {sahrae:'sharpen', level} (0 Off, 1 Sharp, 2 Sharper), up {sahrae:'sharpen-state', level, ok, why}.
     // A light unsharp mask on the film (an SVG convolution, run by the graphics chip),
-    // for the 720p and 1080p these servers send to a 4K TV. Only the film, never the
-    // player's buttons; nothing on a picture already 4K; off by itself if the box starts
-    // dropping frames. Same numbers as src/services/sharpen.ts.
+    // for the soft pictures these servers send to a big TV. Only the film, never the
+    // player's buttons; only at 720p or lower (owner, 2026-12-09), following the player's
+    // quality changes; off by itself if the box starts dropping frames. Same numbers as
+    // src/services/sharpen.ts.
     var SHARP = [0, 0.2, 0.45], sharpLevel = 0, sharpSlow = false, sharpWatch = 0;
     function sharpKernel(a) { var n = -a, c = 1 + 4 * a; return [0, n, 0, n, c, n, 0, n, 0].map(function (x) { return +x.toFixed(3); }).join(' '); }
     function sharpUrl(a) {
@@ -504,6 +505,8 @@
       m.setAttribute('kernelMatrix', sharpKernel(a));
       return 'url(#' + id + ')';
     }
+    // 16:9 rows, by height or width, whichever says more: a wide 1080p film (1920x800) is 1080p.
+    function sharpWanted(v) { var h = v.videoHeight || 0; return h > 0 && Math.round(Math.max(h, (v.videoWidth || 0) * 9 / 16)) <= 760; }
     function sharpOff(v) {
       if (v && v.__sahraeSharp) { v.style.filter = v.__sahraeSharpWas || ''; v.__sahraeSharp = false; }
       clearInterval(sharpWatch); sharpWatch = 0;
@@ -516,7 +519,7 @@
       if (!sharpLevel) { sharpOff(v); sharpState(true); return; }
       if (sharpSlow) { sharpState(false, 'slow'); return; }
       if (!(v.videoHeight > 0)) return; // its size is not known yet: tried again as it plays
-      if (v.videoHeight >= 1800) { sharpOff(v); sharpState(false, 'uhd'); return; }
+      if (!sharpWanted(v)) { sharpOff(v); sharpState(false, 'hd'); return; }
       if (!v.__sahraeSharp) v.__sahraeSharpWas = v.style.filter || '';
       v.style.filter = sharpUrl(SHARP[sharpLevel]);
       v.__sahraeSharp = true;
@@ -537,6 +540,12 @@
     }
     document.addEventListener('playing', function (e) {
       if (sharpLevel && !sharpSlow && e.target && e.target.tagName === 'VIDEO' && !e.target.__sahraeSharp) sharpen(sharpLevel);
+    }, true);
+    // The player changed quality: on when it drops to 720p or lower, off when it rises.
+    document.addEventListener('resize', function (e) {
+      var v = e.target;
+      if (!sharpLevel || sharpSlow || !v || v.tagName !== 'VIDEO' || v !== film() || !(v.videoHeight > 0)) return;
+      if (sharpWanted(v) !== !!v.__sahraeSharp) sharpen(sharpLevel);
     }, true);
 
     // ── Volume boost (owner, 2026-11-20: "volume boost just like the CinemaOS server") ──

@@ -229,7 +229,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   const slowStreamRef = useRef('');
   const onSharpState = (ok: boolean, why?: string, stream?: string) => {
     if (ok) { setSharpNote(null); return; }
-    if (why === 'uhd') { setSharpNote('uhd'); return; }
+    if (why === 'hd') { setSharpNote('hd'); return; }
     if (why === 'slow') {
       setSharpNote('slow');
       if (stream !== undefined && slowStreamRef.current === stream) return;
