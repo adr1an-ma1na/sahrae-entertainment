@@ -2842,9 +2842,9 @@ html.low-gfx .dj-orb .dj-wave { animation: none; }
    then). Their labels are in the same deco capitals.
    ───────────────────────────────────────────────────────────── */
 :root {
-  --gm-0: #fff6d2; --gm-1: #ffdd7e; --gm-2: #efb143; --gm-3: #9a5f18; --gm-4: #5e3509;
-  --gm-5: #ad6d1f; --gm-6: #f3c552; --gm-7: #ffeaa8; --gm-8: #d9952f; --gm-9: #8a5414;
-  --gm-side-0: #9a6418; --gm-side-1: #5a3508; --gm-side-2: #2a1703; --gm-rim: #1c0f02;
+  --gm-0: #fffbe6; --gm-1: #ffe9a0; --gm-2: #ffcf55; --gm-3: #e49a26; --gm-4: #b9721a;
+  --gm-5: #d99a30; --gm-6: #ffd560; --gm-7: #fff0b8; --gm-8: #eeb040; --gm-9: #a86a18;
+  --gm-side-0: #a8701c; --gm-side-1: #6e430c; --gm-side-2: #3a2205; --gm-rim: #2a1603;
   --gm-brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7 .015' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .6 0'/%3E%3C/filter%3E%3Crect width='300' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
   --gm-face: linear-gradient(180deg, var(--gm-0) 0%, var(--gm-1) 16%, var(--gm-2) 40%, color-mix(in srgb, var(--gm-2) 62%, var(--gm-3)) 50%, color-mix(in srgb, var(--gm-2) 45%, var(--gm-5)) 55%, color-mix(in srgb, var(--gm-2) 60%, var(--gm-6)) 62%, var(--gm-6) 74%, var(--gm-7) 88%, var(--gm-8) 100%);
 }

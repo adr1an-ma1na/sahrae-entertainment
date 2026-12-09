@@ -30,10 +30,11 @@ export interface Part { t?: string; stack?: string[]; size: number; gap?: number
  * `plain` sets every letter the same size (words inside a sentence).
  */
 export function titleParts(text: string, base = 100, plain = false): Part[] {
-  const words = text.toUpperCase().trim().split(/\s+/).filter(Boolean);
+  // In the case it is written: the name is capitals, titles are not (owner, 2026-12-09: "we dont need everything big caps").
+  const words = text.trim().split(/\s+/).filter(Boolean);
   if (!words.length) return [];
   if (plain) return [{ t: words.join(' '), size: base }];
-  const isSmall = (w: string) => SMALL_WORDS.has(w.replace(/[.,:;!?]+$/, ''));
+  const isSmall = (w: string) => SMALL_WORDS.has(w.replace(/[.,:;!?]+$/, '').toUpperCase());
   // A title of nothing but small words is set large.
   const allSmall = words.every(isSmall);
   const parts: Part[] = [];
@@ -43,7 +44,8 @@ export function titleParts(text: string, base = 100, plain = false): Part[] {
     let s = big.join(' ');
     if (!initialDone) {
       initialDone = true;
-      const first = s[0];
+      // The large first letter is always a capital, as on a title card.
+      const first = s[0].toUpperCase();
       s = s.slice(1);
       parts.push({ t: first, size: base * INITIAL, gap: s && s[0] !== ' ' ? base * 0.02 : base * 0.12 });
       if (s.trim()) parts.push({ t: s.trimStart(), size: base });
@@ -72,12 +74,12 @@ export interface Palette {
   rim: string;
 }
 
-/** The gold of the picture the owner chose: bright crown, dark horizon reflected across the middle, warm light below. */
+/** The gold of the film titles the owner sent: bright yellow metal, white-hot edges, only a faint warmer band across the middle (an earlier near-brown band read as dull, 2026-12-09). */
 export const GOLD: Palette = {
-  face: ['#fff6d2', '#ffdd7e', '#efb143', '#9a5f18', '#5e3509', '#ad6d1f', '#f3c552', '#ffeaa8', '#d9952f', '#8a5414'],
-  side: ['#9a6418', '#5a3508', '#2a1703'],
-  hair: ['#fff1c2', '#e9ad44', '#a86b1f', '#f3cf72'],
-  rim: '#1c0f02',
+  face: ['#fffbe6', '#ffe9a0', '#ffcf55', '#e49a26', '#b9721a', '#d99a30', '#ffd560', '#fff0b8', '#eeb040', '#a86a18'],
+  side: ['#a8701c', '#6e430c', '#3a2205'],
+  hair: ['#fff6d6', '#ffd666', '#d0952c', '#ffe08a'],
+  rim: '#2a1603',
 };
 
 const hex = (c: string): [number, number, number] | null => {
@@ -167,7 +169,7 @@ export function goldSvg(parts: Part[], o: { measure: Measure; fontData: string; 
     sub = `<g transform="translate(${n(W / 2)} 0)" filter="url(#s)">${[-1, 1].map((d) => `<path d="${curl(d)}" fill="none" stroke="url(#h)" stroke-width="${n(2.2 * k)}" stroke-linecap="round"/><path d="${swell(d)}" fill="none" stroke="url(#h)" stroke-width="${n(1.3 * k)}" stroke-linecap="round"/>`).join('')}<text x="0" y="${n(sy)}" text-anchor="middle" font-family="${F}" font-size="${n(ss)}" letter-spacing="${n(ls)}" fill="url(#h)">${esc(o.sub)}</text></g>`;
     H = capMax + sy + ss * 0.4;
   }
-  const pad = 14 * k, dx = 0.034, dy = 0.06, steps = 9;
+  const pad = 14 * k, dx = 0.022, dy = 0.04, steps = 7;
   const t = (e: (typeof els)[number], a: string) => `<text x="${n(e.x)}" y="${n(e.y)}" font-family="${F}" font-size="${n(e.size)}" ${a}>${esc(e.s)}</text>`;
   const stops = (c: string[]) => c.map((s, i) => `<stop offset="${n(i / (c.length - 1))}" stop-color="${s}"/>`).join('');
   const faceStops = [0, 0.12, 0.3, 0.44, 0.5, 0.56, 0.7, 0.84, 0.94, 1].map((off, i) => `<stop offset="${off}" stop-color="${P.face[i]}"/>`).join('');
@@ -179,8 +181,8 @@ export function goldSvg(parts: Part[], o: { measure: Measure; fontData: string; 
     + `<linearGradient id="d" x1="0" y1="0" x2="0" y2="1">${stops(P.side)}</linearGradient>`
     + `<linearGradient id="h" x1="0" y1="0" x2="0" y2="1">${stops(P.hair)}</linearGradient>`
     + `<filter id="c" x="-10%" y="-20%" width="120%" height="140%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="${n(2 * k)}" result="b"/>`
-    + `<feSpecularLighting in="b" surfaceScale="5" specularConstant="1.25" specularExponent="30" lighting-color="#fff7de" result="s"><feDistantLight azimuth="230" elevation="36"/></feSpecularLighting><feComposite in="s" in2="SourceAlpha" operator="in" result="si"/>`
-    + `<feDiffuseLighting in="b" surfaceScale="5" diffuseConstant="1.12" lighting-color="#fff" result="df"><feDistantLight azimuth="230" elevation="58"/></feDiffuseLighting>`
+    + `<feSpecularLighting in="b" surfaceScale="5" specularConstant="1.6" specularExponent="24" lighting-color="#fffdf2" result="s"><feDistantLight azimuth="235" elevation="40"/></feSpecularLighting><feComposite in="s" in2="SourceAlpha" operator="in" result="si"/>`
+    + `<feDiffuseLighting in="b" surfaceScale="5" diffuseConstant="1.22" lighting-color="#fff" result="df"><feDistantLight azimuth="235" elevation="72"/></feDiffuseLighting>`
     + `<feComposite in="SourceGraphic" in2="df" operator="arithmetic" k1="1" k2="0" k3="0" k4="0" result="lit"/><feComposite in="lit" in2="si" operator="arithmetic" k1="0" k2="1" k3=".95" k4="0" result="shine"/>`
     + `<feTurbulence type="fractalNoise" baseFrequency="${(0.5 / k).toFixed(3)} ${(0.02 / k).toFixed(4)}" numOctaves="2" seed="5" result="n"/><feColorMatrix in="n" values="0 0 0 0 1  0 0 0 0 .93  0 0 0 0 .75  0 0 0 .7 -.42" result="nn"/><feComposite in="nn" in2="SourceAlpha" operator="in" result="brush"/>`
     + `<feMerge result="m"><feMergeNode in="shine"/><feMergeNode in="brush"/></feMerge><feComposite in="m" in2="SourceAlpha" operator="in" result="face"/>`
@@ -188,9 +190,9 @@ export function goldSvg(parts: Part[], o: { measure: Measure; fontData: string; 
     + `<feMerge><feMergeNode in="face"/><feMergeNode in="cut"/></feMerge></filter>`
     + `<filter id="s" x="-5%" y="-40%" width="110%" height="180%" color-interpolation-filters="sRGB"><feGaussianBlur in="SourceAlpha" stdDeviation="${n(0.5 * k)}" result="b"/><feSpecularLighting in="b" surfaceScale="2" specularConstant="1" specularExponent="22" lighting-color="#fff7de" result="s"><feDistantLight azimuth="230" elevation="40"/></feSpecularLighting><feComposite in="s" in2="SourceAlpha" operator="in" result="si"/><feComposite in="SourceGraphic" in2="si" operator="arithmetic" k2="1" k3=".7" result="f"/><feMorphology in="SourceAlpha" operator="dilate" radius="${n(0.6 * k)}" result="fat"/><feFlood flood-color="${P.rim}"/><feComposite in2="fat" operator="in" result="rim"/><feOffset in="SourceAlpha" dx="${n(0.8 * k)}" dy="${n(1.4 * k)}" result="o"/><feFlood flood-color="${P.side[1]}"/><feComposite in2="o" operator="in" result="drop"/><feMerge><feMergeNode in="drop"/><feMergeNode in="rim"/><feMergeNode in="f"/></feMerge></filter>`
     + `<filter id="b" x="-20%" y="-30%" width="140%" height="170%"><feGaussianBlur stdDeviation="${n(7 * k)}"/></filter></defs>`
-    + `<g filter="url(#b)" opacity="${o.light ? 0.38 : 0.8}" transform="translate(${n(6 * k)} ${n(12 * k)})">${els.map((e) => t(e, 'fill="#000"')).join('')}</g>`
+    + `<g filter="url(#b)" opacity="${o.light ? 0.3 : 0.6}" transform="translate(${n(6 * k)} ${n(12 * k)})">${els.map((e) => t(e, 'fill="#000"')).join('')}</g>`
     + depth
-    + els.map((e) => t(e, `fill="none" stroke="${P.rim}" stroke-width="${n(3.4 * k)}" stroke-linejoin="round"`)).join('')
+    + els.map((e) => t(e, `fill="none" stroke="${P.rim}" stroke-width="${n(2.4 * k)}" stroke-linejoin="round"`)).join('')
     + `<g filter="url(#c)">${els.map((e, i) => t(e, `fill="url(#g${i})"`)).join('')}</g>`
     + sub + '</svg>';
   // Sparkles: on the first letter's crown and on the last large letter.

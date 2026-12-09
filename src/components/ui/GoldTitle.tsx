@@ -94,7 +94,7 @@ export default function GoldTitle({ text, sub, plain = false, sparkle = false, c
   const label = alt ?? (sub ? `${text} ${sub}` : text);
   if (!ready) {
     // For the moment before the lettering is ready: the same words in plain gold.
-    return <span className={`gold-title gold-title-wait text-gold ${className}`} style={style} aria-label={label}>{text.toUpperCase()}</span>;
+    return <span className={`gold-title gold-title-wait text-gold ${className}`} style={style} aria-label={label}>{text}</span>;
   }
   const g = draw(text, sub, plain);
   void v;

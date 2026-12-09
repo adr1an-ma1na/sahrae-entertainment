@@ -11,13 +11,14 @@ const shape = (ps) => ps.map((p) => (p.t ? `${p.t}@${Math.round(p.size)}` : `[${
 
 console.log('\nthe sizes, as on a film title');
 eq('SAHRAE: a large S, then AHRAE', shape(titleParts('SAHRAE')), ['S@134', 'AHRAE@100']);
-eq('short words set small and stacked', shape(titleParts('Top picks for you')), ['T@134', 'OP PICKS@100', '[FOR/YOU]@46']);
-eq('a title that starts with one', shape(titleParts('The weekend')), ['[THE]@46', 'W@134', 'EEKEND@100']);
-eq('one between the large words', shape(titleParts('Jump back in')), ['J@134', 'UMP BACK@100', '[IN]@46']);
-eq('more than two short words: stacked in twos', shape(titleParts('Made for you and the family')).filter((s) => s.startsWith('[')), ['[FOR/YOU]@46', '[AND/THE]@46']);
+eq('short words set small and stacked', shape(titleParts('Top picks for you')), ['T@134', 'op picks@100', '[for/you]@46']);
+eq('a title that starts with one', shape(titleParts('The weekend')), ['[The]@46', 'W@134', 'eekend@100']);
+eq('one between the large words', shape(titleParts('Jump back in')), ['J@134', 'ump back@100', '[in]@46']);
+eq('more than two short words: stacked in twos', shape(titleParts('Made for you and the family')).filter((s) => s.startsWith('[')), ['[for/you]@46', '[and/the]@46']);
 eq('only the first letter is enlarged', titleParts('Because you watched Dune').filter((p) => p.size === 100 * INITIAL).length, 1);
-eq('nothing but short words: set large', shape(titleParts('For you')), ['F@134', 'OR YOU@100']);
-eq('words in a sentence: one size', shape(titleParts('One app.', 100, true)), ['ONE APP.@100']);
+eq('nothing but short words: set large', shape(titleParts('For you')), ['F@134', 'or you@100']);
+eq('words in a sentence: one size', shape(titleParts('One app.', 100, true)), ['One app.@100']);
+eq('titles keep their own case; the name stays capitals (owner: "we dont need everything big caps")', [shape(titleParts('Jump back in'))[1], shape(titleParts('SAHRAE'))[1]], ['ump back@100', 'AHRAE@100']);
 eq('Kiswahili short words too', shape(titleParts('Filamu za wiki hii')).length > 1, true);
 
 console.log('\nthe metal, in each theme');
@@ -35,9 +36,12 @@ console.log('\nthe drawing: raised, chiselled, drawn once');
 const measure = (t, size, ls = 0) => ({ w: t.length * size * 0.62 + ls * t.length, cap: size * 0.72 });
 const out = goldSvg(titleParts('SAHRAE'), { measure, fontData: 'data:font/woff2;base64,AAAA', sub: 'ENTERTAINMENT' });
 eq('the lettering travels inside it (an image cannot fetch fonts)', out.svg.includes("@font-face{font-family:'SahraeDeco';src:url(data:font/woff2;base64,AAAA)"), true);
-eq('bronze depth beneath each letter', (out.svg.match(/fill="url\(#d\)"/g) || []).length, 2 * 9);
-eq('a dark rim, a chiselled lit face, a cut edge and a brushed grain', ['stroke="#1c0f02"', '<feSpecularLighting', 'operator="out" result="edge"', '<feTurbulence'].every((x) => out.svg.includes(x)), true);
-eq('the polished face has its dark reflection across the middle', out.svg.includes('<stop offset="0.5" stop-color="#5e3509"/>'), true);
+eq('bronze depth beneath each letter, kept shallow', (out.svg.match(/fill="url\(#d\)"/g) || []).length, 2 * 7);
+eq('a dark rim, a chiselled lit face, a cut edge and a brushed grain', ['stroke="#2a1603"', '<feSpecularLighting', 'operator="out" result="edge"', '<feTurbulence'].every((x) => out.svg.includes(x)), true);
+eq('bright polished gold: an amber band across the middle, never brown (owner: "the gold is dull")', out.svg.includes('<stop offset="0.5" stop-color="#b9721a"/>') && !/stop-color="#5e3509"/.test(out.svg), true);
+const lum = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; };
+eq('no stop of the face is darker than amber', Math.min(...GOLD.face.map(lum)) > 0.3, true);
+eq('the buttons start in the same gold', css.includes('--gm-4: #b9721a;'), true);
 eq('the scroll and ENTERTAINMENT under the name', out.svg.includes('>ENTERTAINMENT</text>') && (out.svg.match(/stroke-linecap="round"/g) || []).length === 4, true);
 eq('nothing in it moves (a moving part would redraw the light every frame)', /<animate|@keyframes|animation/.test(out.svg), false);
 eq('a sensible shape, sparkle spots inside it', [out.w > out.h, out.glints.every(([x, y]) => x > 0 && x < 1 && y > 0 && y < 1)], [true, true]);
