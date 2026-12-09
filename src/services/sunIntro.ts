@@ -8,7 +8,7 @@
  * cannot gets the CSS opening (Horizon), which is sharp at any size, rather
  * than a blurry or stuttering sun.
  */
-import { SUN_KEY, horizonY, renderSize, type SunTier } from './sunCore';
+import { SUN_KEY, horizonY, renderSize, type SunTier, sunPalette, type RGB, type SunPalette } from './sunCore';
 
 export interface SunHandle {
   /** Starts the scene's clock (an absolute time, performance.timeOrigin + now). */
@@ -52,6 +52,31 @@ export function sunCandidate(): boolean {
  * with null (use the CSS opening) if this device cannot draw it sharp and
  * smooth, or has not answered within `waitMs`.
  */
+/**
+ * The theme's colours as the scene needs them (the same ones the flat opening
+ * uses): read once at the start, the theme can't change in four seconds.
+ */
+export function themePalette(): SunPalette {
+  const root = document.documentElement;
+  const probe = document.createElement('i');
+  probe.style.display = 'none';
+  root.appendChild(probe);
+  const cs = getComputedStyle(root);
+  const read = (name: string, rgbList = false): RGB | undefined => {
+    if (!cs.getPropertyValue(name).trim()) return undefined;
+    probe.style.color = '';
+    probe.style.color = rgbList ? `rgb(var(${name}))` : `var(${name})`;
+    const m = getComputedStyle(probe).color.match(/[\d.]+/g);
+    return m && m.length >= 3 ? [+m[0] / 255, +m[1] / 255, +m[2] / 255] : undefined;
+  };
+  try {
+    return sunPalette({
+      page: read('--zinc-950'), groundTop: read('--zinc-800'), acc: read('--acc-rgb', true), acc2: read('--acc2-rgb', true),
+      logo1: read('--logo-1'), logo2: read('--logo-2'), logoHi: read('--logo-hi'),
+    }, root.dataset.mode === 'light');
+  } finally { probe.remove(); }
+}
+
 export function startSun(canvas: HTMLCanvasElement, waitMs = 700): Promise<SunHandle | null> {
   return new Promise((resolve) => {
     let worker: Worker;
@@ -110,6 +135,8 @@ export function startSun(canvas: HTMLCanvasElement, waitMs = 700): Promise<SunHa
         store({ tier: cur?.tier === 'lite' ? 'off' : 'lite', w: size.w, h: size.h, miss: 0 });
       }
     };
-    worker.postMessage({ type: 'init', canvas: off, w: size.w, h: size.h, hz, tier: known }, [off]);
+    let pal: SunPalette | undefined;
+    try { pal = themePalette(); } catch { /* the default colours */ }
+    worker.postMessage({ type: 'init', canvas: off, w: size.w, h: size.h, hz, tier: known, pal }, [off]);
   });
 }

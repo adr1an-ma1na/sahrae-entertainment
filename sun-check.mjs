@@ -4,7 +4,7 @@
 // whatsoever"). The sharpness rule, the timeline, the surface texture, the drawing
 // program's safety on weak graphics chips, and how the opening uses it.
 import { readFileSync } from 'node:fs';
-import { FS, HEAVY, MAX_LINES, MIN_LINES, SUN_REST, SUN_TIMES, VS, horizonY, makeNoise, renderSize, sunState } from './src/services/sunCore.ts';
+import { DEFAULT_PALETTE, FS, HEAVY, MAX_LINES, MIN_LINES, SUN_REST, SUN_TIMES, VS, emissive, horizonY, makeNoise, renderSize, sunPalette, sunState } from './src/services/sunCore.ts';
 
 let pass = 0, fail = 0;
 const eq = (name, a, b) => { if (JSON.stringify(a) === JSON.stringify(b)) { pass++; console.log('  ok', name); } else { fail++; console.log('  FAIL', name, JSON.stringify(a), '!=', JSON.stringify(b)); } };
@@ -82,7 +82,18 @@ eq('the clock starts after its first frame is drawn, sound with it', tsx.include
 eq('the dive starts with the page\'s, and with a skip', tsx.includes("setPhase('out'); diveSound(); sunRef.current?.out();") && tsx.includes('stopIntro(0.35);\n      sunRef.current?.out();'), true);
 eq('the worker is let go once the app shows', tsx.includes("if (phase === 'done') { sunRef.current?.stop();"), true);
 eq('the scene turns with the pointer, the tilt or the remote', tsx.includes('sunRef.current?.tilt(tx, ty);'), true);
-eq('the flat sky steps aside for it; the name and welcome stay, light in every theme', css.includes('.hz-sun3d .hz-dawn') && css.includes('.hz-sun3d .hz-hello { color:'), true);
+eq('the flat sky steps aside for it; the name and welcome keep the theme\'s colours', css.includes('.hz-sun3d .hz-dawn') && !css.includes('.hz-sun3d .hz-hello { color:') && css.includes('.hz-sun3d { background: var(--zinc-950); }'), true);
+
+console.log('\nthe scene in the theme set (owner: "the opening should match the theme set")');
+const pink = sunPalette({ page: [0.97, 0.95, 0.98], groundTop: [0.85, 0.8, 0.86], acc: [0.93, 0.36, 0.55], acc2: [0.55, 0.7, 0.95], logo1: [0.9, 0.45, 0.6], logo2: [0.7, 0.25, 0.4], logoHi: [1, 0.8, 0.88] }, true);
+eq('a light theme: its page colour for the sky, no stars', [pink.sky, pink.light, FS.includes('uStars > 0.01 && uLight < 0.5')], [[0.97, 0.95, 0.98], true, true]);
+eq('the sun in the theme\'s own logo shades, at full strength so it still shines', [pink.sunMid.map((v) => +v.toFixed(2)), Math.max(...pink.sunLo)], [[1, 0.5, 0.67], 1]);
+eq('the corona and the line in its accents', [pink.glow.map((v) => +v.toFixed(2)), pink.glow2[2]], [[1, 0.39, 0.59], 1]);
+eq('a colour that can\'t be read keeps the gold dawn', sunPalette({}, false), DEFAULT_PALETTE);
+eq('a dark accent still glows (its hue at full strength)', emissive([0.2, 0.1, 0.05]), [1, 0.5, 0.25]);
+eq('no fixed colour left in the scene: sky, sun, corona, dunes and line are the theme\'s', ['uSky', 'uSkyGlow', 'uGround', 'uSunLo', 'uSunMid', 'uSunHi', 'uGlow', 'uGlow2', 'uLine', 'uFlash'].every((u) => FS.includes(u)) && !/vec3\(1\.0, 0\.(52|38|24|3|55|48|68|93), /.test(FS), true);
+eq('the light is laid over the sky, never past white (a light sky stays light)', FS.includes('col = 1.0 - (1.0 - bg) * exp(-col * (1.25 - 0.55 * uLight));'), true);
+eq('the page reads the theme\'s colours and hands them to the scene', ctl.includes("read('--acc-rgb', true)") && ctl.includes("read('--logo-hi')") && ctl.includes('tier: known, pal }') && wk.includes('if (m.pal) pal = m.pal as SunPalette;') && wk.includes('  colours();'), true);
 eq('the canvas is shown at the screen\'s size, never scaled by the dive', css.includes('.hz-sun3d .hz-canvas { position: absolute; inset: 0; width: 100%; height: 100%;') && tsx.indexOf('className="hz-canvas"') < tsx.indexOf('className="hz-scene"'), true);
 eq('a launch out of sight (app swapped away, background tab) never marks the device too slow', ctl.includes("document.addEventListener('visibilitychange', onVis);") && ctl.includes('if (!wasHidden) {\n        const miss') && ctl.includes("if (m.type === 'slow') {\n        // Missed frames this time: next time, less detail (still full sharpness), then the CSS opening.\n        if (wasHidden) return;"), true);
 

@@ -12,7 +12,7 @@
  *               size {w, h, hz}, stop.
  * Messages out: ready {tier}, fail {why, tier?}, frames {median, worst, missed, count}, slow, lost.
  */
-import { FS, HEAVY, VS, makeNoise, sunState, type SunState, type SunTier } from './sunCore';
+import { DEFAULT_PALETTE, FS, HEAVY, VS, makeNoise, sunState, type SunPalette, type SunState, type SunTier } from './sunCore';
 
 type Scope = {
   postMessage(m: unknown): void;
@@ -30,6 +30,8 @@ let prog: WebGLProgram | null = null;
 let U: Record<string, WebGLUniformLocation | null> = {};
 let tex: WebGLTexture | null = null;
 let hzY = -0.05, minSide = 1;
+/** The theme's colours for the scene (services/sunCore sunPalette). */
+let pal: SunPalette = DEFAULT_PALETTE;
 let startAt = 0, outAt = -1, running = false;
 const aim = [0, 0], tilt = [0, 0];
 const gaps: number[] = [];
@@ -56,9 +58,20 @@ function compile(lite: boolean): void {
   g.useProgram(p);
   prog = p;
   U = {};
-  for (const n of ['uAsp', 'uN', 'uT', 'uCorona', 'uStars', 'uWhite', 'uSpin', 'uDune', 'uDrop', 'uHz', 'uZoom', 'uSun', 'uTilt']) U[n] = g.getUniformLocation(p, n);
+  for (const n of ['uAsp', 'uN', 'uT', 'uCorona', 'uStars', 'uWhite', 'uSpin', 'uDune', 'uDrop', 'uHz', 'uZoom', 'uSun', 'uTilt', 'uSky', 'uSkyGlow', 'uGround', 'uGroundDeep', 'uSunLo', 'uSunMid', 'uSunHi', 'uGlow', 'uGlow2', 'uLine', 'uFlash', 'uLight']) U[n] = g.getUniformLocation(p, n);
   g.uniform1i(U.uN, 0);
+  colours();
   aspect();
+}
+
+/** The theme's colours into the program (they stay set for every frame it draws). */
+function colours(): void {
+  const g = gl!;
+  for (const k of ['sky', 'skyGlow', 'ground', 'groundDeep', 'sunLo', 'sunMid', 'sunHi', 'glow', 'glow2', 'line', 'flash'] as const) {
+    const c = pal[k];
+    g.uniform3f(U['u' + k[0].toUpperCase() + k.slice(1)], c[0], c[1], c[2]);
+  }
+  g.uniform1f(U.uLight, pal.light ? 1 : 0);
 }
 
 function aspect(): void {
@@ -137,6 +150,7 @@ scope.onmessage = (e: MessageEvent) => {
       try {
         cv = m.canvas as OffscreenCanvas;
         cv.width = m.w; cv.height = m.h; hzY = m.hz;
+        if (m.pal) pal = m.pal as SunPalette;
         gl = cv.getContext('webgl', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' }) as WebGLRenderingContext | null;
         if (!gl) { scope.postMessage({ type: 'fail', why: 'no webgl' }); return; }
         (cv as unknown as EventTarget).addEventListener('webglcontextlost', () => { running = false; scope.postMessage({ type: 'lost' }); });

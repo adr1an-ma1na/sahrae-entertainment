@@ -141,6 +141,50 @@ export function makeNoise(size = 256, seed = 7): Uint8Array {
   return out;
 }
 
+/** A colour, each channel 0..1. */
+export type RGB = [number, number, number];
+/**
+ * The scene's colours. They follow the theme set (owner, 2026-11-17 for the
+ * opening, "match the selected theme"; again 2026-12-09, "the opening should
+ * match the theme set"), as the flat opening does: the page colour for the sky,
+ * the theme's glow at the horizon, its logo shades for the sun, its accents for
+ * the corona and the line, its ground tones for the dunes.
+ */
+export interface SunPalette {
+  sky: RGB; skyGlow: RGB; ground: RGB; groundDeep: RGB;
+  sunLo: RGB; sunMid: RGB; sunHi: RGB; glow: RGB; glow2: RGB; line: RGB; flash: RGB;
+  /** A light theme: a light sky and no stars. */
+  light: boolean;
+}
+/** The night-and-gold scene, used when a theme colour can't be read. */
+export const DEFAULT_PALETTE: SunPalette = {
+  sky: [0.004, 0.003, 0.006], skyGlow: [0.03, 0.016, 0.01], ground: [0.02, 0.012, 0.008], groundDeep: [0.006, 0.004, 0.004],
+  sunLo: [1, 0.3, 0.035], sunMid: [1, 0.53, 0.2], sunHi: [1, 0.76, 0.36], glow: [1, 0.52, 0.16], glow2: [1, 0.38, 0.1],
+  line: [1, 0.68, 0.34], flash: [1, 0.93, 0.81], light: false,
+};
+const mixC = (a: RGB, b: RGB, k: number): RGB => [0, 1, 2].map((i) => a[i] + (b[i] - a[i]) * k) as RGB;
+/** A colour that gives light: the theme's hue at full strength, so a dark accent still glows. */
+export const emissive = (c: RGB): RGB => { const m = Math.max(c[0], c[1], c[2], 0.001); return c.map((v) => v / m) as RGB; };
+/** The scene's colours from the theme's (any missing one keeps the default). */
+export function sunPalette(t: Partial<Record<'page' | 'groundTop' | 'acc' | 'acc2' | 'logo1' | 'logo2' | 'logoHi', RGB>>, light: boolean): SunPalette {
+  const d = DEFAULT_PALETTE;
+  const page = t.page || d.sky, acc2 = t.acc2;
+  return {
+    sky: page,
+    skyGlow: acc2 ? mixC(page, acc2, light ? 0.28 : 0.2) : d.skyGlow,
+    ground: t.groundTop ? (acc2 ? mixC(t.groundTop, acc2, 0.3) : t.groundTop) : d.ground,
+    groundDeep: t.page || d.groundDeep,
+    sunLo: t.logo2 ? emissive(t.logo2) : d.sunLo,
+    sunMid: t.logo1 ? emissive(t.logo1) : d.sunMid,
+    sunHi: t.logoHi ? emissive(t.logoHi) : d.sunHi,
+    glow: t.acc ? emissive(t.acc) : d.glow,
+    glow2: acc2 ? emissive(acc2) : d.glow2,
+    line: t.logo1 && t.logoHi ? emissive(mixC(t.logo1, t.logoHi, 0.5)) : d.line,
+    flash: t.logoHi ? mixC(t.logoHi, [1, 1, 1], 0.6) : d.flash,
+    light,
+  };
+}
+
 /** The vertex program: the scene's coordinates are worked out here, at full precision. */
 export const VS = `attribute vec2 p;
 uniform vec2 uAsp;
@@ -164,13 +208,17 @@ uniform sampler2D uN;
 uniform float uT, uCorona, uStars, uWhite, uSpin, uDune, uDrop, uHz, uZoom;
 uniform vec3 uSun;
 uniform vec2 uTilt;
+uniform vec3 uSky, uSkyGlow, uGround, uGroundDeep, uSunLo, uSunMid, uSunHi, uGlow, uGlow2, uLine, uFlash;
+uniform float uLight;
 varying vec2 vP;
 const float TAU = 6.2831853;
 vec4 N(vec2 q){ return texture2D(uN, q); }
 void main(){
   vec2 uv = vP / uZoom;
-  vec3 col = vec3(0.004, 0.003, 0.006);
-  if (uStars > 0.01) {
+  // Two layers: the light (sun, corona, rims, line), added up then softened,
+  // laid over the theme's sky and ground, so a light theme keeps a light sky.
+  vec3 col = vec3(0.0);
+  if (uStars > 0.01 && uLight < 0.5) {
     vec2 g = (uv + uTilt * 0.01) * 70.0;
     vec2 c = floor(g);
     vec2 f = fract(g) - 0.5;
@@ -188,13 +236,13 @@ void main(){
   float ang = atan(d.y, d.x);
   if (h < 3.0) {
     float str = N(vec2(ang / TAU * 3.0, h * 0.35 - uT * 0.03)).g;
-    col += vec3(1.0, 0.52, 0.16) * (exp(-h * 7.5) * 1.15 + exp(-h * 2.1) * 0.34 * (0.45 + str)) * uCorona;
+    col += uGlow * (exp(-h * 7.5) * 1.15 + exp(-h * 2.1) * 0.34 * (0.45 + str)) * uCorona;
   }
-  col += vec3(1.0, 0.38, 0.1) * 0.1 * exp(-L * 1.3) * uCorona;
+  col += uGlow2 * 0.1 * exp(-L * 1.3) * uCorona;
 #ifndef LITE
   if (L > r && h < 0.2) {
     float pr = N(vec2(ang / TAU * 8.0, h * 1.6 - uT * 0.05)).b;
-    col += vec3(1.0, 0.24, 0.05) * smoothstep(0.6, 0.8, pr) * (1.0 - h / 0.2) * 1.3 * uCorona;
+    col += mix(uGlow2, uSunLo, 0.5) * smoothstep(0.6, 0.8, pr) * (1.0 - h / 0.2) * 1.3 * uCorona;
   }
 #endif
   if (L < r * 1.01) {
@@ -212,12 +260,15 @@ void main(){
     gran = gran * 0.65 + N(vec2(lon * 32.0 - uT * 0.02, lat * 10.0)).r * 0.35;
 #endif
     float f = clamp(big * 0.8 + med * 0.4 + gran * 0.5 - 0.25, 0.0, 1.45);
-    vec3 s = mix(vec3(1.0, 0.3, 0.035), vec3(1.0, 0.76, 0.36), clamp(f, 0.0, 1.0)) + vec3(1.0, 0.95, 0.82) * f * f * f * 0.55;
+    float fc = clamp(f, 0.0, 1.0);
+    vec3 s = mix(mix(uSunLo, uSunMid, clamp(fc * 2.0, 0.0, 1.0)), uSunHi, clamp(fc * 2.0 - 1.0, 0.0, 1.0)) + mix(uSunHi, vec3(1.0), 0.7) * f * f * f * 0.55;
     float mu = z / r;
     vec3 disc = s * (0.34 + 0.66 * pow(mu, 0.55)) * 2.3;
     disc.gb *= 0.9 + 0.1 * mu;
     col = mix(col, disc, 1.0 - smoothstep(r * 0.993, r, L));
   }
+  // The theme's sky, warmed toward its glow round the horizon.
+  vec3 bg = mix(uSkyGlow, uSky, smoothstep(0.0, 0.9, length((uv - vec2(0.0, uHz)) * vec2(0.55, 1.0))));
   if (uDune > 0.0) {
     float x = uv.x + uTilt.x * 0.05;
     float rid = uHz - uDrop + 0.034 * sin(x * 3.1 + 0.6) + 0.021 * sin(x * 7.3 + 1.2) + 0.009 * sin(x * 17.0 + 0.3) + 0.045 * smoothstep(0.25, 1.3, abs(x - 0.32));
@@ -226,13 +277,16 @@ void main(){
     float below = smoothstep(-0.0015, 0.0015, dn) * uDune;
     float sx = exp(-abs(x - sp.x) * 1.9);
     float up = clamp((sp.y + r - rid) / (r * 2.2), 0.0, 1.0);
-    vec3 sand = vec3(0.018, 0.011, 0.007) + vec3(1.0, 0.55, 0.2) * exp(-dp * 70.0) * sx * 1.3 * up + vec3(0.4, 0.2, 0.08) * exp(-dp * 7.0) * sx * 0.35 * up;
-    col = mix(col, sand, below);
-    col += vec3(1.0, 0.48, 0.18) * exp(-max(-dn, 0.0) * 13.0) * sx * 0.38 * uDune * up * (1.0 - below);
+    vec3 rim = uGlow * exp(-dp * 70.0) * sx * 1.3 * up + uGlow2 * 0.4 * exp(-dp * 7.0) * sx * 0.35 * up;
+    col = mix(col, rim, below);
+    bg = mix(bg, mix(uGround, uGroundDeep, smoothstep(0.0, 0.35, dp)), below);
+    col += uGlow * exp(-max(-dn, 0.0) * 13.0) * sx * 0.38 * uDune * up * (1.0 - below);
   }
-  col += vec3(1.0, 0.68, 0.34) * exp(-abs(uv.y - sp.y) * 95.0) * exp(-abs(d.x) * 1.5) * 0.42 * uCorona;
-  col = 1.0 - exp(-col * 1.25);
-  col = mix(col, vec3(1.0, 0.93, 0.81), uWhite);
+  col += uLine * exp(-abs(uv.y - sp.y) * 95.0) * exp(-abs(d.x) * 1.5) * 0.42 * uCorona;
+  // The light, softened (never past white), over the sky: 1 - (1 - sky)(1 - light).
+  // On a light sky it is gentler, or the sun washes out to white and loses the theme's colour.
+  col = 1.0 - (1.0 - bg) * exp(-col * (1.25 - 0.55 * uLight));
+  col = mix(col, uFlash, uWhite);
   col += (N(gl_FragCoord.xy / 256.0).a - 0.5) / 255.0;
   gl_FragColor = vec4(col, 1.0);
 }`;
