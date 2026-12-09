@@ -84,6 +84,7 @@ eq('the worker is let go once the app shows', tsx.includes("if (phase === 'done'
 eq('the scene turns with the pointer, the tilt or the remote', tsx.includes('sunRef.current?.tilt(tx, ty);'), true);
 eq('the flat sky steps aside for it; the name and welcome stay, light in every theme', css.includes('.hz-sun3d .hz-dawn') && css.includes('.hz-sun3d .hz-hello { color:'), true);
 eq('the canvas is shown at the screen\'s size, never scaled by the dive', css.includes('.hz-sun3d .hz-canvas { position: absolute; inset: 0; width: 100%; height: 100%;') && tsx.indexOf('className="hz-canvas"') < tsx.indexOf('className="hz-scene"'), true);
+eq('a launch out of sight (app swapped away, background tab) never marks the device too slow', ctl.includes("document.addEventListener('visibilitychange', onVis);") && ctl.includes('if (!wasHidden) {\n        const miss') && ctl.includes("if (m.type === 'slow') {\n        // Missed frames this time: next time, less detail (still full sharpness), then the CSS opening.\n        if (wasHidden) return;"), true);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

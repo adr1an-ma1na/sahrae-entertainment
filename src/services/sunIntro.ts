@@ -66,12 +66,20 @@ export function startSun(canvas: HTMLCanvasElement, waitMs = 700): Promise<SunHa
       worker = new Worker(new URL('./sunWorker.ts', import.meta.url), { type: 'module' });
     } catch { resolve(null); return; }
     let settled = false;
+    // A page out of sight barely runs (the app opened and swapped away, a
+    // background tab): a slow start or missed frames then say nothing about
+    // the device, so nothing is recorded against it.
+    let wasHidden = document.visibilityState !== 'visible';
+    const onVis = () => { if (document.visibilityState !== 'visible') wasHidden = true; };
+    document.addEventListener('visibilitychange', onVis);
     const finish = (h: SunHandle | null) => { if (settled) return; settled = true; clearTimeout(timer); resolve(h); };
-    const kill = () => { try { worker.postMessage({ type: 'stop' }); } catch { /* gone */ } setTimeout(() => worker.terminate(), 120); };
+    const kill = () => { document.removeEventListener('visibilitychange', onVis); try { worker.postMessage({ type: 'stop' }); } catch { /* gone */ } setTimeout(() => worker.terminate(), 120); };
     const timer = window.setTimeout(() => {
       // Too slow to even start: twice in a row and this device keeps the CSS opening.
-      const miss = (prev?.miss || 0) + 1;
-      store({ tier: miss >= 2 ? 'off' : prev?.tier || 'full', w: size.w, h: size.h, miss });
+      if (!wasHidden) {
+        const miss = (prev?.miss || 0) + 1;
+        store({ tier: miss >= 2 ? 'off' : prev?.tier || 'full', w: size.w, h: size.h, miss });
+      }
       kill(); finish(null);
     }, waitMs);
     worker.onerror = () => { kill(); finish(null); };
@@ -97,6 +105,7 @@ export function startSun(canvas: HTMLCanvasElement, waitMs = 700): Promise<SunHa
         try { sessionStorage.setItem('sahrae.introSun.frames', JSON.stringify({ tier: readStored()?.tier, size, ...m })); } catch { /* not kept */ }
       } else if (m.type === 'slow') {
         // Missed frames this time: next time, less detail (still full sharpness), then the CSS opening.
+        if (wasHidden) return;
         const cur = readStored();
         store({ tier: cur?.tier === 'lite' ? 'off' : 'lite', w: size.w, h: size.h, miss: 0 });
       }
