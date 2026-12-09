@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useMusic } from '../hooks/useMusic';
+import { useMusic, useMusicPosition } from '../hooks/useMusic';
 import { savePodcastProgress } from '../services/podcasts';
 import { activeBook, bookIdFromSource, keepPlace } from '../services/audiobooks';
 
@@ -10,7 +10,8 @@ import { activeBook, bookIdFromSource, keepPlace } from '../services/audiobooks'
  * logic). useMusic positions are seconds → stored as ms.
  */
 export default function PodcastProgressTracker() {
-  const { current, position, duration, queueSource, isPlaying } = useMusic();
+  const { current, duration, queueSource, isPlaying } = useMusic();
+  const position = useMusicPosition();
   const last = useRef(0);
   const live = useRef({ current, position, duration, queueSource });
   live.current = { current, position, duration, queueSource };

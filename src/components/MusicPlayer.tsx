@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef, Fragment } from 'react';
+import { useState, useEffect, useRef, Fragment, memo } from 'react';
 import { Play, Pause, SkipForward, SkipBack, ChevronDown, Heart, Shuffle, Repeat, Repeat1, Music2, Plus, X, ListMusic, Mic2, SlidersHorizontal, RotateCcw, RotateCw, Gauge, Moon, Radio, ArrowUp, ArrowDown, Disc3, Clapperboard, PartyPopper } from 'lucide-react';
 import { startParty, useHostParty } from '../services/party';
-import { useMusic } from '../hooks/useMusic';
+import { useMusic, useMusicPosition } from '../hooks/useMusic';
 import { Track, ytmusic } from '../services/ytmusic';
 import { hdArtwork } from '../services/albumArt';
 import { CoverArt } from './ui/CoverArt';
@@ -39,7 +39,7 @@ function parseLRC(lrc: string): LyricLine[] {
   return out.sort((a, b) => a.t - b.t);
 }
 /* eslint-disable @typescript-eslint/no-explicit-any */
-function LyricsPanel({
+const LyricsPanel = memo(function LyricsPanelView({
   track,
   state,
   synced,
@@ -55,15 +55,31 @@ function LyricsPanel({
   onSeek?: (t: number) => void;
 }) {
   const activeRef = useRef<HTMLButtonElement>(null);
+  const boxRef = useRef<HTMLDivElement>(null);
+  // While the listener scrolls the lyrics themselves, they stop following the song;
+  // a few seconds after they let go, they glide back to the line being sung.
+  const heldUntil = useRef(0);
+  const hold = () => { heldUntil.current = Date.now() + 3500; };
 
+  // Follow the song inside the lyrics box only (owner, 2026-12-09: "you can't scroll down
+  // and up ... make it independent"). scrollIntoView moved every scrolling box above the
+  // line too, the page included, so each new line pulled the screen back mid-scroll.
+  const follow = (smooth: boolean) => {
+    const box = boxRef.current, line = activeRef.current;
+    if (!box || !line || Date.now() < heldUntil.current) return;
+    const top = line.offsetTop - box.clientHeight / 2 + line.offsetHeight / 2;
+    if (Math.abs(box.scrollTop - top) > 2) box.scrollTo({ top, behavior: smooth ? 'smooth' : 'auto' });
+  };
+  useEffect(() => { follow(true); }, [activeIdx]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-  }, [activeIdx]);
+    const t = setInterval(() => { if (heldUntil.current && Date.now() >= heldUntil.current) { heldUntil.current = 0; follow(true); } }, 500);
+    return () => clearInterval(t);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (state === 'loading') return <div className="h-full min-h-[200px] flex items-center justify-center text-zinc-400 text-sm">Finding lyrics…</div>;
   if (state === 'none') return <div className="h-full min-h-[200px] flex items-center justify-center text-zinc-400 text-sm px-8 text-center">No lyrics for this one yet. Many songs in Lingala, Swahili and other languages are not in the lyrics library.</div>;
   if (state === 'plain') return (
-    <div className="flex-1 overflow-y-auto custom-scrollbar px-6 text-left py-10" style={{ background: `linear-gradient(180deg, ${track.dominantColor || '#3b3b44'} 0%, rgba(0,0,0,0.5) 100%)` }}>
+    <div className="flex-1 overflow-y-auto overscroll-contain custom-scrollbar px-6 text-left py-10" style={{ background: `linear-gradient(180deg, ${track.dominantColor || '#3b3b44'} 0%, rgba(0,0,0,0.5) 100%)` }}>
       <p className="text-[11px] uppercase tracking-[0.2em] text-white/60 mb-6">Lyrics, not synced</p>
       {plain.split('\n').map((l, i) => <p key={i} className="text-lg font-semibold text-white/80 leading-relaxed py-0.5">{l || ' '}</p>)}
     </div>
@@ -72,10 +88,11 @@ function LyricsPanel({
     <div className="relative h-full">
       <div aria-hidden className="absolute inset-0 pointer-events-none"
         style={{ background: `linear-gradient(180deg, ${track.dominantColor || '#3b3b44'} 0%, ${track.dominantColor || '#3b3b44'} 62%, rgba(0,0,0,0.5) 100%)` }} />
-      <div className="relative h-full overflow-y-auto custom-scrollbar px-6 py-[40vh] text-left">
+      <div ref={boxRef} onWheel={hold} onTouchStart={hold} onTouchMove={hold} onPointerDown={hold} onKeyDown={hold}
+        className="lyrics-scroll relative h-full overflow-y-auto overscroll-contain custom-scrollbar px-6 py-[40vh] text-left">
       {synced.map((l, i) => (
         <button key={i} ref={i === activeIdx ? activeRef : undefined} onClick={() => onSeek?.(l.t)}
-          className={`lyric-line block w-full text-left leading-[1.18] py-2.5 font-display tracking-tight text-2xl md:text-[30px] font-extrabold origin-left transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
+          className={`lyric-line block w-full text-left leading-[1.18] py-2.5 font-display tracking-tight text-2xl md:text-[30px] font-extrabold origin-left transition-[color,transform] duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
             i === activeIdx ? 'text-white scale-[1.04] drop-shadow-[0_0_24px_rgba(255,255,255,0.35)]'
             : Math.abs(i - activeIdx) === 1 ? 'text-white/55 hover:text-white/80'
             : i < activeIdx ? 'text-white/25 hover:text-white/60 lyric-far' : 'text-white/35 hover:text-white/70 lyric-far'}`}>
@@ -86,7 +103,8 @@ function LyricsPanel({
       </div>
     </div>
   );
-}
+});
+
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
 function QueueRow({
@@ -134,8 +152,9 @@ function QueueRow({
 }
 
 export default function MusicPlayer() {
+  const position = useMusicPosition();
   const {
-    current, isPlaying, position, duration, shuffle, repeat, expanded, active,
+    current, isPlaying, duration, shuffle, repeat, expanded, active,
     queue, index, queueSource, jumpTo, removeFromQueue, playQueue, startRadio,
     toggle, stop, next, prev, seek, setRate, toggleShuffle, cycleRepeat, toggleLike, isLiked, setExpanded, openAddSheet,
     autoplay, toggleAutoplay, reorderQueue, clearQueue, recentlyPlayed,

@@ -4,7 +4,8 @@
  * A server's quality and sound settings sit inside its own player, in a frame a
  * TV remote cannot enter. This asks that player what it offers and sets it,
  * through the player's own controls, so nothing reloads (owner, 2026-11-08):
- *   up   {sahrae:'frame-options', o:{quality,qOn,audio,aOn,subs,sOn}}
+ *   up   {sahrae:'frame-options', o:{quality,qOn,audio,aOn,subs,sOn,real}}  (real: the height of the
+ *        picture actually decoded; a server can list "720p" and send 480p, 2026-12-09)
  *   down {sahrae:'set-quality', id}, {sahrae:'set-audio', id}, {sahrae:'set-subs', id},
  *        {sahrae:'options?'}
  *
@@ -300,6 +301,7 @@
       try { o = read(); } catch (e) { return; }
       if (!o) return;
       o.subs = o.subs || [];
+      try { var mv = main(); o.real = mv && mv.videoHeight > 0 ? mv.videoHeight : 0; } catch (e) { o.real = 0; }
       if (o.quality.length < 2 && o.audio.length < 2 && !o.subs.length) return;
       var s = JSON.stringify(o);
       if (s === sent) return;
@@ -469,9 +471,15 @@
 
     // ── Touched: Sahrae's bar comes back in full screen (a touch on a server's picture
     // never reaches Sahrae's page, which is another document) ──
-    var touched = 0;
-    function poke() {
-      if (warm) return;
+    var touched = 0, px = -1, py = -1;
+    // Only a person: a player that fires its own (untrusted) mouse events, or a "move" that
+    // did not move, kept Sahrae's full-screen bar awake for good on some servers (2026-12-09).
+    function poke(e) {
+      if (warm || (e && e.isTrusted === false)) return;
+      if (e && e.type === 'mousemove') {
+        if (Math.abs(e.clientX - px) < 4 && Math.abs(e.clientY - py) < 4) return;
+        px = e.clientX; py = e.clientY;
+      }
       var n = Date.now();
       if (n - touched < 700) return;
       touched = n;

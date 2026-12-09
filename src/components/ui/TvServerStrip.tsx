@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Server, Gauge, Volume2, Subtitles } from 'lucide-react';
 import { setTvBackHandler, tvFocus } from '../../tv/spatialNavigation';
-import { isOriginal, type Choice, type PlayerChoices } from '../../services/playerChoices';
+import { isOriginal, honestQuality, type Choice, type PlayerChoices } from '../../services/playerChoices';
 import type { SubSize } from '../../services/trackPrefs';
 
 /** How long the strip stays with nothing pressed. */
@@ -143,7 +143,7 @@ export function TvServerStrip({ servers, active, onPick, onFocusServer, choices,
         {children}
       </div>
       </div>
-      {choices && <ChoiceRow title="Quality" icon={<Gauge className="w-4 h-4" />} items={choices.quality} on={choices.qualityOn} onPick={choices.pickQuality} />}
+      {choices && <ChoiceRow title={choices.real ? `Quality · now ${honestQuality(choices).label}` : "Quality"} icon={<Gauge className="w-4 h-4" />} items={choices.quality} on={choices.qualityOn} onPick={choices.pickQuality} />}
       {choices && <ChoiceRow title="Sound" icon={<Volume2 className="w-4 h-4" />}
         items={choices.audio.map((c) => (isOriginal(c.label, original) ? { ...c, label: `${c.label} · Original` } : c))}
         on={choices.audioOn} onPick={onAudio || choices.pickAudio} />}

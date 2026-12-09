@@ -133,7 +133,7 @@ console.log('\nwired in');
 const um = readFileSync('./src/hooks/useMusic.tsx', 'utf8');
 eq('the queue extends with the DJ\'s next run, not radio, while the DJ plays', /djActive\(\)/.test(um) && /extendDj\(/.test(um), true);
 eq('a song leaving goes quiet at once (owner: "keeps playing the previous song")', /hush\(\);/.test(um) && /hushed = false; cmd\('unMute'\)/.test(um), true);
-eq('never waits long for Sahrae\'s own engine before starting', /hifiSrc\(c\.id, HIFI_WAIT_MS\)/.test(um), true);
+eq('never waits long for Sahrae\'s own engine before starting (not at all for a song not yet fetched)', /hifiSrc\(c\.id, hs === 'ready' \? 50 : HIFI_WAIT_MS\)/.test(um) && /hs !== 'none'/.test(um), true);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

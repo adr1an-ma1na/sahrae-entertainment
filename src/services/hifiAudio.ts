@@ -50,6 +50,11 @@ async function fetchBytes(url: string): Promise<Blob | null> {
   return null;
 }
 
+/** Whether this song's own audio is here ('ready'), on its way ('coming'), or not asked for ('none'). */
+export function hifiState(ytId: string): 'ready' | 'coming' | 'none' {
+  return ready.has(ytId) ? 'ready' : pending.has(ytId) ? 'coming' : 'none';
+}
+
 /** A same-origin, seekable source for this song's audio, or null within `timeoutMs`. */
 export function hifiSrc(ytId: string, timeoutMs = 15_000): Promise<string | null> {
   if (ready.has(ytId)) return Promise.resolve(ready.get(ytId)!);

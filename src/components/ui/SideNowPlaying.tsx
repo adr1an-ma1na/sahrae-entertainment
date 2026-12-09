@@ -1,5 +1,5 @@
 import { Pause, Play, Radio, X } from 'lucide-react';
-import { useMusic } from '../../hooks/useMusic';
+import { useMusic, useMusicPosition } from '../../hooks/useMusic';
 import { useRadio } from '../../hooks/useRadio';
 import { t as tr } from '../../i18n';
 import { CoverArt } from './CoverArt';
@@ -26,7 +26,8 @@ export function LevelBars({ on, className = '' }: { on: boolean; className?: str
 const kindOf = (source: string, isPodcast?: boolean) => (source.startsWith('Audiobook:') ? 'Audiobook' : isPodcast ? 'Podcast' : 'Music');
 
 export function SideNowPlaying({ tv = false }: { tv?: boolean }) {
-  const { current, active, isPlaying, buffering, position, duration, toggle, setExpanded, queueSource } = useMusic();
+  const { current, active, isPlaying, buffering, duration, toggle, setExpanded, queueSource } = useMusic();
+  const position = useMusicPosition();
   const radio = useRadio();
 
   // A live station takes the card while it plays (music pauses for it).

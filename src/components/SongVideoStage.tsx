@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Pause, Play, SkipBack, SkipForward, Clapperboard } from 'lucide-react';
-import { useMusic } from '../hooks/useMusic';
+import { useMusic, useMusicPosition } from '../hooks/useMusic';
 import { CoverArt } from './ui/CoverArt';
 import { BeatGlow } from './ui/BeatGlow';
 import { tempoOf } from '../services/beat';
@@ -28,7 +28,8 @@ const fmt = (s: number) => {
  * was, as Spotify's does; it does not close the player.
  */
 export default function SongVideoStage({ onBack, tint }: { onBack: () => void; tint?: string | null }) {
-  const { current, isPlaying, position, duration, toggle, next, prev, seek, canShowVideo, songVideo, setVideoSlot, eqReachable, queue, index, queueSource } = useMusic();
+  const position = useMusicPosition();
+  const { current, isPlaying, duration, toggle, next, prev, seek, canShowVideo, songVideo, setVideoSlot, eqReachable, queue, index, queueSource } = useMusic();
   // The video when there is one; the visualiser while looking, and for a song with only its cover.
   const withVideo = canShowVideo && songVideo === 'video';
   const [shown, setShown] = useState(true);

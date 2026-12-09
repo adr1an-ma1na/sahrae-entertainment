@@ -20,7 +20,8 @@ import EmptyState from './EmptyState';
 const YEAR = new Date().getFullYear();
 import SautiOnboarding, { type OnboardingResult } from './SautiOnboarding';
 import { loadPicks, savePicks, dailyMixes as curatedDailyMixes, pickedGenreMixes, artistNamed } from '../services/sautiMixes';
-import { asTrack, resolveYt, prefetchMatches } from '../services/resolveYt';
+import { asTrack, resolveYt, prefetchMatches, knownMatch } from '../services/resolveYt';
+import { isDataSaver } from '../services/dataSaver';
 import { useAuth } from '../hooks/useAuth';
 
 /**
@@ -32,6 +33,65 @@ import { useAuth } from '../hooks/useAuth';
 function usePrime() {
   const { preloadTrack } = useMusic();
   return (t: Track) => preloadTrack(t);
+}
+
+/**
+ * The phone's version of pointing at a song (owner, 2026-12-09: "once I click play, it should
+ * immediately play ... like YouTube Music, Apple Music, Spotify"). A laptop loads a song while
+ * the pointer rests on it, so the click plays at once; a phone has no pointer, so its tap
+ * loaded the song cold (1.5 to 2.5 s). Now the standby starts loading as the finger lands,
+ * and is called off if the finger turns out to be scrolling (the browser cancels the pointer).
+ */
+function useTouchPrime(t: Track) {
+  const { preloadTrack } = useMusic();
+  const timer = useRef<number | undefined>(undefined);
+  const stop = () => { window.clearTimeout(timer.current); timer.current = undefined; };
+  return {
+    onPointerDown: (e: React.PointerEvent) => {
+      if (e.pointerType === 'mouse') return;
+      stop();
+      timer.current = window.setTimeout(() => { timer.current = undefined; preloadTrack(t, true); }, 70);
+    },
+    onPointerUp: () => { if (timer.current !== undefined) { stop(); preloadTrack(t, true); } },
+    onPointerCancel: stop,
+  };
+}
+
+/**
+ * Catalogue songs are matched to their YouTube audio once they have been on screen a moment,
+ * two at a time, so a tap never waits on that search (the first six of a list were the only
+ * ones matched ahead before). Not on Data Saver.
+ */
+const toMatch: Track[] = [];
+let matching = 0;
+function pumpMatches() {
+  while (matching < 2 && toMatch.length) {
+    const t = toMatch.shift()!;
+    if (knownMatch(t) !== undefined) continue;
+    matching++;
+    void resolveYt(t).catch(() => null).finally(() => { matching--; pumpMatches(); });
+  }
+}
+const seenTracks = new WeakMap<Element, Track>();
+const seenTimers = new WeakMap<Element, number>();
+let seenIo: IntersectionObserver | null = null;
+function watchSeen(el: Element | null, t: Track) {
+  if (!el || !t.id.startsWith('dz:') || typeof IntersectionObserver === 'undefined') return;
+  seenTracks.set(el, t);
+  seenIo ||= new IntersectionObserver((entries) => {
+    for (const e of entries) {
+      window.clearTimeout(seenTimers.get(e.target));
+      if (!e.isIntersecting) continue;
+      seenTimers.set(e.target, window.setTimeout(() => {
+        const tr = seenTracks.get(e.target);
+        seenIo?.unobserve(e.target);
+        if (!tr || isDataSaver() || knownMatch(tr) !== undefined) return;
+        toMatch.push(tr);
+        pumpMatches();
+      }, 400));
+    }
+  }, { threshold: 0.6 });
+  seenIo.observe(el);
 }
 import { weigh, loadTaste, artistKey, TASTE_CHANGE } from '../services/taste';
 import { buildTasteHome, songKey, uniqueSongs, type TasteHome } from '../services/tasteHome';
@@ -191,8 +251,9 @@ function TrackRow({ track, onPlay, onRemove, index, list = false }: { track: Tra
   const active = sameSong(current, track);
   const { handlers, consumed } = useLongPress(() => openAddSheet(track));
   const prime = usePrime();
+  const touch = useTouchPrime(track);
   return (
-    <div tabIndex={0} data-tv-focusable role="button" {...handlers} onPointerEnter={() => prime(track)} onFocus={() => prime(track)} onClick={() => { if (consumed()) return; if (active && isTelevision()) setExpanded(true); else if (active) toggle(); else onPlay(); }}
+    <div ref={(el) => watchSeen(el, track)} tabIndex={0} data-tv-focusable role="button" {...handlers} {...touch} onPointerEnter={() => prime(track)} onFocus={() => prime(track)} onClick={() => { if (consumed()) return; if (active && isTelevision()) setExpanded(true); else if (active) toggle(); else onPlay(); }}
       className={list
         ? `group flex items-center gap-3 px-3 py-2 rounded-xl cursor-pointer focus:outline-none transition-colors hover:bg-white/[0.06] focus-visible:bg-white/[0.08] ${active ? 'bg-amber-400/[0.08]' : ''}`
         : 'card-lift group flex items-center gap-3 p-2 pr-2 rounded-xl border border-white/5 bg-zinc-900/40 cursor-pointer focus:outline-none'}>
@@ -409,8 +470,9 @@ function TrackCard({ track, onPlay }: { track: Track; onPlay: () => void }) {
   const active = sameSong(current, track);
   const { handlers, consumed } = useLongPress(() => openAddSheet(track));
   const prime = usePrime();
+  const touch = useTouchPrime(track);
   return (
-    <div {...handlers} onPointerEnter={() => prime(track)} onFocusCapture={() => prime(track)} className="relative shrink-0 group/card">
+    <div ref={(el) => watchSeen(el, track)} {...handlers} {...touch} onPointerEnter={() => prime(track)} onFocusCapture={() => prime(track)} className="relative shrink-0 group/card">
       <ArtCard
         title={track.title}
         subtitle={track.artist}
@@ -435,8 +497,9 @@ function QuickRow({ track, onPlay }: { track: Track; onPlay: () => void }) {
   const active = sameSong(current, track);
   const { handlers, consumed } = useLongPress(() => openAddSheet(track));
   const prime = usePrime();
+  const touch = useTouchPrime(track);
   return (
-    <div tabIndex={0} data-tv-focusable role="button" {...handlers} onPointerEnter={() => prime(track)} onFocus={() => prime(track)} onClick={() => { if (consumed()) return; if (active && isTelevision()) setExpanded(true); else if (active) toggle(); else onPlay(); }}
+    <div ref={(el) => watchSeen(el, track)} tabIndex={0} data-tv-focusable role="button" {...handlers} {...touch} onPointerEnter={() => prime(track)} onFocus={() => prime(track)} onClick={() => { if (consumed()) return; if (active && isTelevision()) setExpanded(true); else if (active) toggle(); else onPlay(); }}
       className="group flex items-center gap-3 p-1.5 rounded-lg hover:bg-white/5 focus:bg-white/5 cursor-pointer focus:outline-none">
       <div className="relative w-12 h-12 rounded-md overflow-hidden bg-zinc-800 shrink-0">
         <CoverArt imageUrl={track.artworkLarge || track.artwork} fallbackUrl={track.artwork} dominantColor={track.dominantColor} rounded="" className="absolute inset-0 w-full h-full" />

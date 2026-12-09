@@ -14,13 +14,15 @@ export interface PlayerChoices {
   /** Subtitles the stream carries; `subsOn` -1 is Off. */
   subs: Choice[];
   subsOn: number;
+  /** The height of the picture actually being shown (0 when unknown). */
+  real?: number;
   pickQuality: (id: number) => void;
   pickAudio: (id: number) => void;
   /** -1 turns subtitles off. */
   pickSubs: (id: number) => void;
 }
 
-export type ChoiceLists = Pick<PlayerChoices, 'quality' | 'qualityOn' | 'audio' | 'audioOn' | 'subs' | 'subsOn'>;
+export type ChoiceLists = Pick<PlayerChoices, 'quality' | 'qualityOn' | 'audio' | 'audioOn' | 'subs' | 'subsOn' | 'real'>;
 
 interface RawLevel { id?: unknown; label?: unknown; height?: unknown }
 
@@ -95,7 +97,7 @@ export function isOriginal(label: string, original?: string | null): boolean {
 /** What a frame reported, checked: anything on the page can post to Sahrae. */
 export function readFrameOptions(raw: unknown): ChoiceLists | null {
   if (!raw || typeof raw !== 'object') return null;
-  const o = raw as { quality?: unknown; qOn?: unknown; audio?: unknown; aOn?: unknown; subs?: unknown; sOn?: unknown };
+  const o = raw as { quality?: unknown; qOn?: unknown; audio?: unknown; aOn?: unknown; subs?: unknown; sOn?: unknown; real?: unknown };
   const quality = Array.isArray(o.quality) ? qualityList(o.quality as RawLevel[]) : [];
   const audio = Array.isArray(o.audio) ? audioList(o.audio as RawLevel[]) : [];
   const subs = Array.isArray(o.subs) ? subsList(o.subs as RawLevel[]) : [];
@@ -107,7 +109,29 @@ export function readFrameOptions(raw: unknown): ChoiceLists | null {
     audioOn: typeof o.aOn === 'number' ? o.aOn : -1,
     subs,
     subsOn: typeof o.sOn === 'number' ? o.sOn : -1,
+    real: typeof o.real === 'number' && o.real > 0 && o.real < 5000 ? Math.round(o.real) : 0,
   };
+}
+
+const hLabel = (h: number) => (h >= 2000 ? '4K' : h >= 1400 ? '1440p' : `${h}p`);
+/** Picture heights come in steps; 1080 can decode as 1072 or 1088, 720 as 718. */
+const step = (h: number) => [2160, 1440, 1080, 720, 576, 480, 360, 240, 144].find((s) => h >= s * 0.92) || h;
+
+/**
+ * What the quality button should say (owner, 2026-12-09: "getting 720p, but in actual sense
+ * it's 480p"). A server's menu names its levels as it likes, and a server's Auto drops on a slow
+ * line; the button showed the name picked, not the picture. Now it says the picture's real size,
+ * and when that is well under the level chosen, says so in words.
+ */
+export function honestQuality(c: Pick<PlayerChoices, 'quality' | 'qualityOn' | 'real'>): { label: string; note: string | null } {
+  const on = c.quality.find((q) => q.id === c.qualityOn);
+  const named = on?.label || 'Quality';
+  const real = c.real ? step(c.real) : 0;
+  if (!real) return { label: named, note: null };
+  const want = Number(/(\d{3,4})p/.exec(named)?.[1] || 0) || (named === '4K' ? 2160 : 0);
+  if (!want) return { label: `${named} · ${hLabel(real)}`, note: named === 'Auto' && real < 720 ? `Playing at ${hLabel(real)} for now: the connection or this server is holding it back. Another server may be sharper.` : null };
+  if (real < want * 0.9) return { label: hLabel(real), note: `This server lists ${named} but is sending ${hLabel(real)}. Another server may have the sharper copy.` };
+  return { label: named, note: null };
 }
 
 export const hasChoices = (c: PlayerChoices | null | undefined): c is PlayerChoices =>

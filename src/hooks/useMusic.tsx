@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useRef, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, useRef, useEffect, useSyncExternalStore, ReactNode } from 'react';
 import { notePlayed } from '../services/musicLibrary';
 import { loadTaste, saveTaste, recordListen } from '../services/taste';
 import { Track, ytmusic } from '../services/ytmusic';
@@ -15,7 +15,7 @@ import { isDataSaver } from '../services/dataSaver';
 import { artistKey } from '../services/taste';
 import { upNext } from '../services/upNext';
 import { songBase, isVersion, dealQueue, onePerPlay, shuffled } from '../services/curate';
-import { hifiWanted, hifiSrc, prefetchHifi, hifiAvailable } from '../services/hifiAudio';
+import { hifiWanted, hifiSrc, hifiState, prefetchHifi, hifiAvailable } from '../services/hifiAudio';
 /** How long a song waits for Sahrae's own engine before starting in YouTube's player instead. */
 export const HIFI_WAIT_MS = 1200;
 import { Capacitor } from '@capacitor/core';
@@ -40,7 +40,6 @@ interface MusicCtx {
   index: number;
   current: Track | null;
   isPlaying: boolean;
-  position: number;
   duration: number;
   shuffle: boolean;
   repeat: Repeat;
@@ -89,8 +88,9 @@ interface MusicCtx {
   setVideoSlot: (el: HTMLElement | null) => void;
   /** Load YouTube's player now, empty, so the first song switches into it at once (Music opened). */
   warmPlayer: () => void;
-  /** Load this song in the standby player, muted and buffered, so choosing it starts it at once. */
-  preloadTrack: (t: Track) => void;
+  /** Load this song in the standby player, muted and buffered, so choosing it starts it at once.
+   *  `now`: start straight away (a finger is on it) rather than after the pointer settles. */
+  preloadTrack: (t: Track, now?: boolean) => void;
   setVideoCovered: (covered: boolean) => void;
   /** Sauti DJ (djCore.ts): the run playing now and why, while the DJ plays. */
   dj: { title: string; line: string; kind: DjKind } | null;
@@ -130,6 +130,25 @@ interface MusicCtx {
 }
 
 const Ctx = createContext<MusicCtx | undefined>(undefined);
+
+/**
+ * The playing second, kept apart from the music context (owner, 2026-12-09: "when scrolling
+ * up and down in the music section there is a lag"). YouTube reports the time several times
+ * a second; as context state, each report redrew every screen that uses music (all of Music,
+ * the sidebar, Podcasts, Downloads...) mid-scroll. Only what shows the time subscribes now,
+ * through useMusicPosition().
+ */
+const posStore = { t: 0, subs: new Set<() => void>() };
+function publishPosition(t: number) {
+  if (t === posStore.t) return;
+  posStore.t = t;
+  posStore.subs.forEach((f) => f());
+}
+const subscribePosition = (f: () => void) => { posStore.subs.add(f); return () => { posStore.subs.delete(f); }; };
+/** The playing second; re-renders only the component that asks. */
+export function useMusicPosition(): number {
+  return useSyncExternalStore(subscribePosition, () => posStore.t, () => 0);
+}
 const LIKED_KEY = 'sahrae.music.liked.v1';
 const PL_KEY = 'sahrae.music.playlists.v1';
 const RECENT_KEY = 'sahrae.music.recent.v1';
@@ -220,7 +239,13 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   // listener and a YouTube error silently skipped to the next track. Both looked
   // identical to "nothing happened", which is the worst thing a player can do.
   const [playbackError, setPlaybackError] = useState<string | null>(null);
-  const [position, setPosition] = useState(0);
+  const curIdRef = useRef<string | undefined>(undefined);
+  const setPosition = (t: number) => {
+    liveRef.current.position = t;
+    const l = listenRef.current;
+    if (l.t && l.t.id === curIdRef.current && t > l.max) l.max = t;
+    publishPosition(t);
+  };
   const [duration, setDuration] = useState(0);
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState<Repeat>('off');
@@ -617,7 +642,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         // time, or that it ended (which would skip the new one).
         if (info.videoData?.video_id) reportedIdRef.current = info.videoData.video_id;
         if (reportedIdRef.current && ytIdRef.current && reportedIdRef.current !== ytIdRef.current) return;
-        if (typeof info.currentTime === 'number') { liveRef.current.position = info.currentTime; setPosition(info.currentTime); }
+        if (typeof info.currentTime === 'number') setPosition(info.currentTime);
         if (typeof info.duration === 'number' && info.duration > 0) { liveRef.current.duration = info.duration; setDuration(info.duration); }
         if (typeof info.playerState === 'number') {
           const s = info.playerState; // -1 unstarted · 0 ended · 1 playing · 2 paused · 3 buffering · 5 cued
@@ -876,12 +901,17 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       // playing. Now: a moment at most; if it is not there yet, the song starts in YouTube's
       // player straight away and moves over, at the same second, once its audio arrives.
       let upgrade = false;
-      if (!local && !c.isPodcast && hifiWanted() && !videoModeRef.current) {
+      // Waited for only when it is already here or on its way (fetched ahead as the next song):
+      // a song just tapped has to be downloaded whole, which never finished inside the wait, so
+      // every tap sat silent for 1.2 s before YouTube even started (owner, 2026-12-09: "once I
+      // click play, it should immediately play").
+      const hs = hifiState(c.id);
+      if (!local && !c.isPodcast && hifiWanted() && !videoModeRef.current && hs !== 'none') {
         setBuffering(true);
-        local = await hifiSrc(c.id, HIFI_WAIT_MS);
+        local = await hifiSrc(c.id, hs === 'ready' ? 50 : HIFI_WAIT_MS);
         if (loadedIdRef.current !== c.id) return;
         upgrade = !local;
-      }
+      } else if (!local && !c.isPodcast && hifiWanted() && !videoModeRef.current) upgrade = true;
       applyLocal(local, c);
       for (const after of queue.slice(index + 1, index + 3)) prefetchHifi(after.id);
       if (upgrade) {
@@ -1008,8 +1038,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   // ── OS MediaSession: now-playing on the lock screen / notification shade with
   //    working transport buttons (phone & tablet; benign elsewhere). Also gives
   //    Android the strongest signal to keep audio alive when backgrounded. ──
-  liveRef.current = { position, duration };
-  if (listenRef.current.t && listenRef.current.t.id === current?.id && position > listenRef.current.max) listenRef.current.max = position;
+  liveRef.current.duration = duration;
+  curIdRef.current = current?.id;
   useEffect(() => {
     const ms: any = (navigator as any).mediaSession;
     if (!ms || typeof (window as any).MediaMetadata === 'undefined') return;
@@ -1052,8 +1082,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const ms: any = (navigator as any).mediaSession;
     if (!ms || typeof ms.setPositionState !== 'function' || !duration || !isFinite(duration)) return;
-    try { ms.setPositionState({ duration, position: Math.min(position, duration), playbackRate: 1 }); } catch { /* ignore */ }
-  }, [position, duration]);
+    // The OS runs the clock on from here; it needs telling only when the song, length or
+    // play state changes (and on a seek, below), not every tick.
+    try { ms.setPositionState({ duration, position: Math.min(liveRef.current.position, duration), playbackRate: isPlaying ? 1 : 0 }); } catch { /* ignore */ }
+  }, [duration, isPlaying, current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ── The app's media service (MediaPlaybackService.java): the mini player in
   //    the notification shade and on the lock screen, and Bluetooth earbud
@@ -1082,7 +1114,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     if (!Capacitor.isNativePlatform() || !active || !current || !duration || Math.abs(duration - reportedDur.current) < 1) return;
     reportedDur.current = duration;
     fetch(`https://localhost/__bgaudio?on=1&playing=${isPlaying ? 1 : 0}&title=${encodeURIComponent(current.title)}&artist=${encodeURIComponent(current.artist)}`
-      + `&art=${encodeURIComponent(current.artworkLarge || current.artwork || '')}&pos=${Math.floor(position * 1000)}&dur=${Math.floor(duration * 1000)}`).catch(() => {});
+      + `&art=${encodeURIComponent(current.artworkLarge || current.artwork || '')}&pos=${Math.floor(liveRef.current.position * 1000)}&dur=${Math.floor(duration * 1000)}`).catch(() => {});
   }, [duration]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** The list as chosen, for putting it back when shuffle goes off. */
@@ -1127,7 +1159,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   // index 0 so playback never restarts when the radio fills in.
   // A song likely to be chosen (pointed at, focused, next in the queue) waits in the
   // standby player. Not on Data Saver, nor while Sahrae is in the background.
-  const preloadTrack = (t: Track) => {
+  const preloadTrack = (t: Track, now = false) => {
     warmPlayerRef.current();
     // Not on a weak device either (two YouTube players are too much for it): it switches in place instead.
     if (!t || t.audioUrl || t.scStream || t.isPodcast || isDataSaver() || isAway() || document.documentElement.classList.contains('low-gfx')) return;
@@ -1139,7 +1171,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       if (id !== t.id) setQueue((prev) => (prev.some((x) => x.id === t.id) ? prev.map((x) => (x.id === t.id ? { ...x, id } : x)) : prev));
       prefetchHifi(id);
       preloadRef.current(id);
-    }, 200);
+    }, now ? 0 : 200);
   };
   // The next song, once this one has been playing a moment: Next and the song's end then start at once.
   const nextId = queue[index + 1]?.id;
@@ -1380,7 +1412,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   reloadCurrentRef.current = () => {
     const c = queue[index];
     if (!c || c.audioUrl || c.isPodcast || c.id.startsWith('dz:') || downloads.has(c.id)) return;
-    const at = position;
+    const at = liveRef.current.position;
     loadedIdRef.current = null;
     setQueue((q) => [...q]);
     if (at > 3) setTimeout(() => seekRef.current(at), 2500);
@@ -1399,6 +1431,11 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     if (usingLocalRef.current) { const a = audioElRef.current; if (a) try { a.currentTime = sec; } catch { /* ignore */ } }
     else playerRef.current?.seekTo?.(sec, true);
     setPosition(sec);
+    try {
+      const ms: any = (navigator as any).mediaSession;
+      const d = liveRef.current.duration;
+      if (ms?.setPositionState && d && isFinite(d)) ms.setPositionState({ duration: d, position: Math.min(sec, d), playbackRate: 1 });
+    } catch { /* ignore */ }
   };
   const seekRef = useRef(seek);
   seekRef.current = seek;
@@ -1571,7 +1608,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   return (
     <Ctx.Provider
       value={{
-        queue, index, current, isPlaying, position, duration, shuffle, repeat, expanded, buffering, active,
+        queue, index, current, isPlaying, duration, shuffle, repeat, expanded, buffering, active,
         autoplay, toggleAutoplay, queueSource,
         playQueue, playShuffled, addToQueue, playNext, insertInQueue, startRadio, removeFromQueue, jumpTo,
         toggle, stop, next, prev, seek, setRate, toggleShuffle, cycleRepeat, toggleLike, isLiked,

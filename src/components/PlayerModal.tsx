@@ -1,6 +1,7 @@
 import SoundtrackCard from './SoundtrackCard';
 import { Volume2, ChevronDown, X, ExternalLink, AlertCircle, Play, RefreshCw, Plus, Check, Maximize, Minimize, MousePointer2, ThumbsUp, ThumbsDown, Download, Server, Waves, ShieldCheck, AlertTriangle, Gauge, Star, Subtitles, RotateCcw, RotateCw } from 'lucide-react';
 import { useEffect, useState, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
 import { fetchMediaDetails, MediaDetails, getImageUrl, fetchSimilar, MediaItem, SeasonDetails, fetchSeasonDetails, certificationOf } from '../services/tmdb';
 import { useWatchProgress } from '../hooks/useWatchProgress';
@@ -23,7 +24,7 @@ import { useRemoved, isRemoved } from '../services/removed';
 import { tapCenterOf, canTap, tellFrame, canFrameKick } from '../services/nativeTap';
 import TvPointer from './TvPointer';
 import { useFrameChoices } from '../hooks/useFrameChoices';
-import { hasChoices, hasLanguages, isOriginal, languageKey, type PlayerChoices } from '../services/playerChoices';
+import { hasChoices, hasLanguages, isOriginal, languageKey, honestQuality, type PlayerChoices } from '../services/playerChoices';
 import { openLegal } from '../services/consent';
 import { canPlayClean, resolveFilmStream, relayUrl, cleanFirst, isCleanOn, setCleanOn } from '../services/cleanStream';
 import { isTelevision, tvFocus, tvBackFirst } from '../tv/spatialNavigation';
@@ -91,6 +92,37 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   const [similar, setSimilar] = useState<MediaItem[]>([]);
   const [isPlaying, setIsPlaying] = useState(false);
   const [playingTrailer, setPlayingTrailer] = useState<string | null>(null);
+  // Trailers play full screen (owner, 2026-12-09: "when playing trailers on series and movies,
+  // let it go into full screen"): their own stage over everything, the browser's real full
+  // screen where it allows it, landscape on a phone. Back, Esc or the close button return to
+  // the title's page; leaving the browser's full screen does too.
+  const trailerStageRef = useRef<HTMLDivElement>(null);
+  const trailerOnRef = useRef<string | null>(null);
+  trailerOnRef.current = playingTrailer;
+  useEffect(() => {
+    if (!playingTrailer) return;
+    const el = trailerStageRef.current as (HTMLDivElement & { webkitRequestFullscreen?: () => Promise<void> }) | null;
+    const doc = document as Document & { webkitFullscreenElement?: Element; webkitExitFullscreen?: () => void };
+    let entered = false;
+    // The app's window is the whole screen already; a browser goes truly full screen.
+    if (el && !nativeShell && !isTelevision() && !(doc.fullscreenElement || doc.webkitFullscreenElement)) {
+      try {
+        const req = el.requestFullscreen || el.webkitRequestFullscreen;
+        const p = req?.call(el);
+        if (p && typeof p.then === 'function') p.then(() => { entered = true; lockLandscape(); }, () => {});
+      } catch { /* the stage still fills the window */ }
+    }
+    const onFs = () => { if (entered && !(doc.fullscreenElement || doc.webkitFullscreenElement)) setPlayingTrailer(null); };
+    document.addEventListener('fullscreenchange', onFs);
+    document.addEventListener('webkitfullscreenchange', onFs);
+    return () => {
+      document.removeEventListener('fullscreenchange', onFs);
+      document.removeEventListener('webkitfullscreenchange', onFs);
+      const fsEl = doc.fullscreenElement || doc.webkitFullscreenElement;
+      if (fsEl && fsEl === el) { try { (doc.exitFullscreen || doc.webkitExitFullscreen)?.call(document); } catch { /* ignore */ } }
+      if (entered) unlockOrientation();
+    };
+  }, [playingTrailer]); // eslint-disable-line react-hooks/exhaustive-deps
   const [selectedServer, setSelectedServer] = useState(0);
   const [selectedSeason, setSelectedSeason] = useState(initialSeason || 1);
   const [selectedEpisode, setSelectedEpisode] = useState(initialEpisode || 1);
@@ -827,6 +859,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
       if (e.key === 'Escape') {
         // Already used by the remote's navigation (the TV controls or the server strip going away).
         if (e.defaultPrevented) return;
+        if (trailerOnRef.current) { setPlayingTrailer(null); return; }
         if (barHiddenRef.current) { setBarHidden(false); return; }
         onClose();
       }
@@ -1410,8 +1443,35 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
     || videos.find(v => v.site === 'YouTube' && v.iso_639_1 === 'en')
     || videos.find(v => v.site === 'YouTube');
 
+  const trailerStage = playingTrailer && typeof document !== 'undefined' ? createPortal(
+    <div ref={trailerStageRef} role="dialog" aria-label="Trailer" data-tv-layer className="trailer-stage fixed inset-0 z-[160] bg-black flex items-center justify-center">
+      <iframe
+        key={playingTrailer}
+        src={`https://www.youtube-nocookie.com/embed/${playingTrailer}?autoplay=1&rel=0&showinfo=0&modestbranding=1&iv_load_policy=3&playsinline=1`}
+        title="Trailer"
+        className="w-full h-full border-none bg-black"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
+        allowFullScreen
+      />
+      <div className="absolute top-0 inset-x-0 pt-[max(env(safe-area-inset-top),1rem)] px-4 md:px-8 pb-10 flex items-center justify-between gap-3 bg-gradient-to-b from-black/75 to-transparent pointer-events-none">
+        <button type="button" onClick={() => setPlayingTrailer(null)} data-tv-focusable data-tv-close data-tv-autofocus aria-label="Close trailer"
+          className="pointer-events-auto w-11 h-11 grid place-items-center rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md text-white ring-1 ring-white/20 transition-colors">
+          <X className="w-5 h-5" />
+        </button>
+        {!removedNow && (
+          <button type="button" onClick={() => { setPlayingTrailer(null); setIsPlaying(true); }} data-tv-focusable
+            className="pointer-events-auto h-11 px-5 rounded-full bg-white text-zinc-950 font-bold text-sm flex items-center gap-2 shadow-lg active:scale-[0.98] transition-transform">
+            <Play className="w-4 h-4 fill-current" /> Watch {currentMediaType === 'tv' ? 'the series' : 'the film'}
+          </button>
+        )}
+      </div>
+    </div>,
+    document.body,
+  ) : null;
+
   return (
     <>
+      {trailerStage}
       <div id="player-modal-container" role="dialog" data-tv-layer className="fixed inset-0 z-[100] flex justify-center bg-black/60 backdrop-blur-sm overflow-y-auto scroll-smooth py-[5vh] px-4 custom-scrollbar" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
         <div className="relative w-full max-w-[900px] bg-zinc-950 rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-300 ring-1 ring-zinc-800 h-fit">
           {!(isPlaying || playingTrailer) && <button onClick={onClose} data-tv-close className="absolute top-4 right-4 z-50 w-10 h-10 flex items-center justify-center bg-zinc-950/60 hover:bg-zinc-800 backdrop-blur rounded-full text-white ring-1 ring-white/20 transition-all">
@@ -1433,12 +1493,8 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                     <button onClick={() => openLegal('copyright')} data-tv-focusable className="text-amber-400 text-sm font-semibold underline">About removals</button>
                   </div>
                 ) : playingTrailer ? (
-                  <iframe
-                    src={`https://www.youtube-nocookie.com/embed/${playingTrailer}?autoplay=1&rel=0&showinfo=0&modestbranding=1&iv_load_policy=3`}
-                    className="w-full h-full border-none bg-black"
-                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                    allowFullScreen
-                  />
+                  // The trailer itself plays on its full-screen stage (below), over this.
+                  <div className="absolute inset-0 bg-black" />
                 ) : (
                   <>
                     {clean.state === 'ready' && clean.url ? (
@@ -1751,7 +1807,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                     {choices && choices.quality.length > 1 && !isTelevision() && (
                       <button onClick={() => { setShowChoices((v) => !v); setShowLangs(false); }} aria-expanded={showChoices} title="Quality" aria-label="Quality"
                         className="h-10 px-3 shrink-0 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm font-semibold flex items-center gap-1.5 transition-colors active:scale-95">
-                        <Gauge className="w-4 h-4" /> {choices.quality.find((q) => q.id === choices.qualityOn)?.label || 'Quality'}
+                        <Gauge className="w-4 h-4" /> {honestQuality(choices).label}
                       </button>
                     )}
                     {webSubs && (
@@ -1895,6 +1951,8 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                             {c.label} {c.id === on && <Check className="w-4 h-4" />}
                           </button>
                         ))}
+                        {/* The picture's real size, and a plain word when it is under what was chosen. */}
+                        {honestQuality(choices).note && <p className="text-xs text-amber-200/90 px-2 pt-2 pb-1 leading-snug">{honestQuality(choices).note}</p>}
                       </div>
                     ))}
                   </div>

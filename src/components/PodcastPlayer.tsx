@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, X, Play, Pause, SkipBack, SkipForward, RotateCcw, RotateCw, Gauge, Moon, SlidersHorizontal, Heart, Headphones, Clapperboard, ListOrdered, FileText, ListMusic, BookOpen, Mic2 } from 'lucide-react';
-import { useMusic } from '../hooks/useMusic';
+import { useMusic, useMusicPosition } from '../hooks/useMusic';
 import type { Track } from '../services/ytmusic';
 import { fetchChapters } from '../services/podcastRss';
 import { asVideoEpisode, audioEpisodeFor, couldHaveVideo, findEpisodeVideo } from '../services/episodeVideoFind';
@@ -44,8 +44,9 @@ type Tab = 'about' | 'chapters' | 'next';
 export default function PodcastPlayer({ speed, cycleSpeed, sleepMin, cycleSleep, onEq, art }: {
   speed: number; cycleSpeed: () => void; sleepMin: number; cycleSleep: () => void; onEq: () => void; art?: string;
 }) {
+  const position = useMusicPosition();
   const {
-    current, isPlaying, buffering, position, duration, queue, index, queueSource, jumpTo, playQueue,
+    current, isPlaying, buffering, duration, queue, index, queueSource, jumpTo, playQueue,
     toggle, stop, next, prev, seek, setExpanded, videoMode, setVideoMode, canShowVideo, setVideoSlot, toggleLike, isLiked,
   } = useMusic();
   const ep = current as Track;
