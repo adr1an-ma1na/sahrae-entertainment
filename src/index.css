@@ -2830,3 +2830,70 @@ html.low-gfx .dj-orb .dj-wave { animation: none; }
 @keyframes concierge-in { from { opacity: 0; transform: translateY(8px) scale(.99); } }
 @media (prefers-reduced-motion: reduce) { .concierge-pick { animation: none; } }
 [data-mode="light"] .concierge-opt span.text-white { color: var(--zinc-50); }
+
+/* ─────────────────────────────────────────────────────────────
+   THE TITLE GOLD (owner, 2026-12-09: "change the sahrae gold ... entirely
+   across the app ... the exact features like the texture ... the same texture
+   on the buttons too"; "go with the deco capitals").
+   Titles: components/ui/GoldTitle draws raised deco gold once, as a picture.
+   Buttons: the same metal by CSS. Polished bands with a soft reflection, a
+   brushed grain, a lit top edge, bronze depth beneath and a dark rim, in the
+   theme's own metal (--gm-*, set from the theme by GoldTitle; gold below until
+   then). Their labels are in the same deco capitals.
+   ───────────────────────────────────────────────────────────── */
+:root {
+  --gm-0: #fff6d2; --gm-1: #ffdd7e; --gm-2: #efb143; --gm-3: #9a5f18; --gm-4: #5e3509;
+  --gm-5: #ad6d1f; --gm-6: #f3c552; --gm-7: #ffeaa8; --gm-8: #d9952f; --gm-9: #8a5414;
+  --gm-side-0: #9a6418; --gm-side-1: #5a3508; --gm-side-2: #2a1703; --gm-rim: #1c0f02;
+  --gm-brush: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='120'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7 .015' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .6 0'/%3E%3C/filter%3E%3Crect width='300' height='120' filter='url(%23n)'/%3E%3C/svg%3E");
+  --gm-face: linear-gradient(180deg, var(--gm-0) 0%, var(--gm-1) 16%, var(--gm-2) 40%, color-mix(in srgb, var(--gm-2) 62%, var(--gm-3)) 50%, color-mix(in srgb, var(--gm-2) 45%, var(--gm-5)) 55%, color-mix(in srgb, var(--gm-2) 60%, var(--gm-6)) 62%, var(--gm-6) 74%, var(--gm-7) 88%, var(--gm-8) 100%);
+}
+.gold-title { position: relative; display: inline-block; vertical-align: middle; line-height: 0; max-width: 100%; }
+.gold-title > img { display: block; width: 100%; height: 100%; object-fit: contain; object-position: left center; user-select: none; -webkit-user-drag: none; }
+.gold-title-wait { line-height: 1; display: inline-flex; align-items: center; font-family: Limelight, var(--font-ui), serif; font-weight: 400; letter-spacing: .02em; aspect-ratio: auto !important; }
+.gold-inline { height: 1.12em; vertical-align: -0.18em; }
+.lux-h-gold::before { display: none; }
+.lux-h-gold { line-height: 0; }
+/* A sparkle on the metal: a page layer that only turns, grows and fades (the title itself never redraws). */
+.gold-glint { position: absolute; height: 24%; aspect-ratio: 1; opacity: 0; pointer-events: none; will-change: transform, opacity;
+  background: radial-gradient(circle, #fffef6 0 12%, rgba(255, 240, 200, .9) 20%, transparent 62%);
+  clip-path: polygon(50% 0, 57% 43%, 100% 50%, 57% 57%, 50% 100%, 43% 57%, 0 50%, 43% 43%);
+  transform: translate(-50%, -50%) scale(.3); animation: gold-twinkle 4.2s ease-in-out infinite; }
+@keyframes gold-twinkle { 0%, 100% { opacity: 0; transform: translate(-50%, -50%) scale(.3) rotate(0deg); } 45% { opacity: 1; transform: translate(-50%, -50%) scale(1) rotate(25deg); } 60% { opacity: .8; transform: translate(-50%, -50%) scale(.75) rotate(35deg); } }
+html.tv-mode .gold-glint, html.low-gfx .gold-glint { display: none; }
+@media (prefers-reduced-motion: reduce) { .gold-glint { display: none; } }
+/* The sidebar's name; a TV's narrow rail shows its S alone. */
+.brand-mark .brand-s { display: none; }
+html.tv-mode .tv-full:not(:focus-within) .brand-mark .brand-full { display: none; }
+html.tv-mode .tv-full:not(:focus-within) .brand-mark .brand-s { display: inline-block; }
+/* The opening's name: the gold picture, sized by the scene; the sweep is a brighter copy. */
+.hz-word .hz-gold { height: min(1.45em, 23vw); }
+.hz-sheen .hz-gold img { filter: brightness(1.55) saturate(.85); }
+/* The buttons. */
+.btn-gold, .lux-btn {
+  font-family: Limelight, var(--font-ui), serif; font-weight: 400; font-synthesis: none; letter-spacing: .04em;
+  background-color: var(--gm-2); background-image: var(--gm-brush), var(--gm-face);
+  background-blend-mode: overlay, normal; background-size: 300px 120px, 100% 100%;
+  color: color-mix(in srgb, var(--gm-side-2) 85%, #000); text-shadow: 0 1px 0 rgba(255, 244, 210, .6);
+  box-shadow: inset 0 1.5px 0 rgba(255, 250, 225, .92), inset 0 -2px 0 color-mix(in srgb, var(--gm-side-1) 60%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--gm-rim) 55%, transparent), 0 1px 0 var(--gm-side-0), 0 2px 0 var(--gm-side-1),
+    0 3px 0 var(--gm-side-2), 0 10px 20px -8px rgba(0, 0, 0, .6);
+}
+.btn-gold:hover, .lux-btn:hover {
+  box-shadow: inset 0 1.5px 0 rgba(255, 250, 225, .95), inset 0 -2px 0 color-mix(in srgb, var(--gm-side-1) 60%, transparent),
+    inset 0 0 0 1px color-mix(in srgb, var(--gm-rim) 55%, transparent), 0 1px 0 var(--gm-side-0), 0 2px 0 var(--gm-side-1),
+    0 3px 0 var(--gm-side-2), 0 14px 26px -8px rgba(0, 0, 0, .65), 0 0 18px -6px color-mix(in srgb, var(--gm-2) 70%, transparent);
+}
+.btn-gold:active, .lux-btn:active {
+  transform: translateY(2px);
+  box-shadow: inset 0 1.5px 0 rgba(255, 250, 225, .9), inset 0 0 0 1px color-mix(in srgb, var(--gm-rim) 55%, transparent),
+    0 1px 0 var(--gm-side-1), 0 6px 12px -6px rgba(0, 0, 0, .6);
+}
+/* The sidebar's selected item: the same metal slab, its label in the reading face. */
+.nav-on { color: color-mix(in srgb, var(--gm-side-2) 85%, #000) !important; }
+.nav-on::before {
+  background-color: var(--gm-2); background-image: var(--gm-brush), var(--gm-face);
+  background-blend-mode: overlay, normal; background-size: 300px 120px, 100% 100%;
+  box-shadow: inset 0 1.5px 0 rgba(255, 250, 225, .92), inset 0 0 0 1px color-mix(in srgb, var(--gm-rim) 55%, transparent),
+    0 1px 0 var(--gm-side-0), 0 2px 0 var(--gm-side-1), 0 3px 0 var(--gm-side-2), 0 10px 20px -10px rgba(0, 0, 0, .6);
+}

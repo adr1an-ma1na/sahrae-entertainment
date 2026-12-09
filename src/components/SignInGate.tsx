@@ -3,6 +3,7 @@ import { Mail, Lock, User, Eye, EyeOff, AlertCircle, CheckCircle2, Film, Trophy,
 import { auth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, updatePassword, endRecovery } from '../firebase';
 import { t, currentLang, setLang } from '../i18n';
 import { openLegal } from '../services/consent';
+import GoldTitle from './ui/GoldTitle';
 
 /**
  * The front door. Sahrae needs an account to watch or listen, so this is the
@@ -84,7 +85,7 @@ export default function SignInGate() {
 
       <div className="relative min-h-screen max-w-6xl mx-auto px-5 md:px-10 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)] flex flex-col">
         <header className="flex items-center justify-between">
-          <span className="brand-mark text-2xl md:text-3xl font-black tracking-tighter text-gold">SAHRAE</span>
+          <span className="brand-mark"><GoldTitle text="SAHRAE" className="h-[38px] md:h-[44px]" /></span>
           <button type="button" data-tv-focusable
             onClick={() => setLang(currentLang() === 'sw' ? 'en' : 'sw')}
             className="text-xs font-bold px-3 py-1.5 rounded-full border border-white/15 text-zinc-300 hover:text-white hover:border-white/30">
@@ -95,7 +96,7 @@ export default function SignInGate() {
         <div className="flex-1 grid md:grid-cols-2 gap-8 md:gap-16 items-center py-8">
           <section className="hidden md:block">
             <h1 className="text-5xl lg:text-6xl font-display font-black leading-[1.05] tracking-tight">
-              {t('Everything you watch.')}<br /><span className="text-gold">{t('One app.')}</span>
+              {t('Everything you watch.')}<br /><GoldTitle text={t('One app.')} plain className="gold-inline" />
             </h1>
             <p className="mt-5 text-lg text-zinc-300 max-w-md">{t('Films, series, live football and every big match, news channels, music and podcasts. On your phone, laptop and TV.')}</p>
             <ul className="mt-8 grid grid-cols-2 gap-3 max-w-md">
@@ -110,7 +111,7 @@ export default function SignInGate() {
           <section className="w-full max-w-md mx-auto md:mx-0 md:justify-self-end">
             <div className="md:hidden mb-6">
               <h1 className="text-3xl font-display font-black leading-tight tracking-tight">
-                {t('Everything you watch.')} <span className="text-gold">{t('One app.')}</span>
+                {t('Everything you watch.')} <GoldTitle text={t('One app.')} plain className="gold-inline" />
               </h1>
               <div className="mt-3 flex flex-wrap gap-2">
                 {FEATURES.map(({ icon: Icon, text }) => (

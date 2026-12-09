@@ -4,6 +4,7 @@ import { isTelevision } from '../tv/spatialNavigation';
 import { t as tr } from '../i18n';
 import { diveSound, playIntro, releaseIntro, stopIntro } from '../services/introSound';
 import { startSun, sunCandidate, type SunHandle } from '../services/sunIntro';
+import GoldTitle from './ui/GoldTitle';
 
 /**
  * The launch: Horizon (owner's choice, 2026-11-16, from three proposals; the
@@ -47,6 +48,10 @@ import { startSun, sunCandidate, type SunHandle } from '../services/sunIntro';
  * name, the welcome and the ending stay the layers above, on the same clock.
  * A device that cannot draw it sharp and smooth (measured once, remembered)
  * keeps the scene above, which is sharp at any size.
+ *
+ * The name is in the title gold (owner, 2026-12-09: raised deco capitals,
+ * components/ui/GoldTitle), drawn once as a picture, so landing and the sweep
+ * of light only move and fade it.
  */
 const WORD = 'SAHRAE';
 
@@ -263,7 +268,7 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
           <div className="hz-plane" style={at(140)}>
             <div className="hz-title">
               {/* The sweep of light: a window moving over a still, brighter copy of the name. */}
-              <h1 className="hz-word">{WORD}{!plain && <span className="hz-sheenwin"><span className="hz-sheen">{WORD}</span></span>}</h1>
+              <h1 className="hz-word"><GoldTitle text={WORD} className="hz-gold" />{!plain && <span className="hz-sheenwin"><span className="hz-sheen"><GoldTitle text={WORD} className="hz-gold" alt="" /></span></span>}</h1>
               <div className="hz-rule" />
               <span className="hz-sub">Entertainment</span>
               {hello && <p className="hz-hello">{hello}</p>}
