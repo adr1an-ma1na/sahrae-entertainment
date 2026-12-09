@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { canFrameKick } from '../services/nativeTap';
 import { readFrameOptions, type ChoiceLists, type PlayerChoices } from '../services/playerChoices';
+import type { SubFile } from '../services/openSubs';
 
 /**
  * The quality, sound and subtitles a server's own player offers. Android apps only: the
@@ -8,8 +9,11 @@ import { readFrameOptions, type ChoiceLists, type PlayerChoices } from '../servi
  * buttons are in reach of a mouse or a finger anyway.
  *
  * `key` changes when the stream does.
+ *
+ * `subFiles`: Sahrae's own subtitles for this title (services/openSubs). They go
+ * down to the server's player, which offers them when it has none of its own.
  */
-export function useFrameChoices(getFrame: () => HTMLIFrameElement | null | undefined, key: string | null): PlayerChoices | null {
+export function useFrameChoices(getFrame: () => HTMLIFrameElement | null | undefined, key: string | null, subFiles: SubFile[] | null = null): PlayerChoices | null {
   const [lists, setLists] = useState<ChoiceLists | null>(null);
   const frameRef = useRef(getFrame);
   frameRef.current = getFrame;
@@ -29,6 +33,15 @@ export function useFrameChoices(getFrame: () => HTMLIFrameElement | null | undef
     const ask = window.setTimeout(() => frameRef.current()?.contentWindow?.postMessage({ sahrae: 'options?' }, '*'), 1500);
     return () => { window.removeEventListener('message', onMessage); window.clearTimeout(ask); };
   }, [key]);
+
+  // The frames inside a server's page load at their own pace: say it a few times.
+  useEffect(() => {
+    if (!key || !subFiles?.length || !canFrameKick()) return;
+    const list = subFiles.map((f) => ({ label: f.label, url: f.url }));
+    const say = () => { try { frameRef.current()?.contentWindow?.postMessage({ sahrae: 'sub-files', list }, '*'); } catch { /* the frame has gone */ } };
+    const timers = [0, 1500, 4000, 9000, 16000].map((ms) => window.setTimeout(say, ms));
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [key, subFiles]);
 
   if (!lists) return null;
   const send = (sahrae: string, id: number) => {

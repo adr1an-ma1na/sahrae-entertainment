@@ -138,6 +138,8 @@ const Ctx = createContext<MusicCtx | undefined>(undefined);
  * the sidebar, Podcasts, Downloads...) mid-scroll. Only what shows the time subscribes now,
  * through useMusicPosition().
  */
+/** The commands that drop YouTube's captions (see services/ytCaptions). */
+const CC_OFF: [string, unknown[]][] = [['setOption', ['captions', 'track', {}]], ['unloadModule', ['captions']], ['unloadModule', ['cc']]];
 const posStore = { t: 0, subs: new Set<() => void>() };
 function publishPosition(t: number) {
   if (t === posStore.t) return;
@@ -470,6 +472,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const frameReadyRef = useRef(false);
   const inPlaceRef = useRef<boolean>((() => { try { return sessionStorage.getItem('sahrae.yt.inplace') !== '0'; } catch { return true; } })());
   const reportedIdRef = useRef<string | null>(null);
+  const ccOffRef = useRef<string | null>(null);
   const switchTimerRef = useRef<number>(0);
   const warmPlayerRef = useRef<() => void>(() => {});
   const hushRef = useRef<() => void>(() => {});
@@ -646,6 +649,13 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         if (typeof info.duration === 'number' && info.duration > 0) { liveRef.current.duration = info.duration; setDuration(info.duration); }
         if (typeof info.playerState === 'number') {
           const s = info.playerState; // -1 unstarted · 0 ended · 1 playing · 2 paused · 3 buffering · 5 cued
+          // Captions off on every song (owner, 2026-12-09), even when the viewer's
+          // YouTube account asks for them: cc_load_policy alone is overridden.
+          if ((s === 1 || s === 3) && ccOffRef.current !== ytIdRef.current) {
+            ccOffRef.current = ytIdRef.current;
+            CC_OFF.forEach(([f, a]) => cmd(f, a));
+            window.setTimeout(() => CC_OFF.forEach(([f, a]) => cmd(f, a)), 1500);
+          }
           if (s !== ytStateRef.current) {
             ytStateRef.current = s; ytStateAtRef.current = Date.now();
             if (isAway()) bgLog(`Song ${YT_STATE[s] ?? s} at ${mmss(liveRef.current.position)}`);

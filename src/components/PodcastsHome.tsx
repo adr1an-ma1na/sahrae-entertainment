@@ -15,6 +15,7 @@ import EmptyState from './EmptyState';
 import { loadVideoPodcasts, VIDEO_SHOWS, type VideoEpisode } from '../services/videoPodcasts';
 import { listenerRegion } from '../services/region';
 import { ytDataApi } from '../services/ytDataApi';
+import { NO_CC, keepCaptionsOff } from '../services/ytCaptions';
 
 // 'Top' is deliberately absent — the Top Podcasts chart covers it, and fetching
 // a shelf nothing renders was a wasted request on every page load.
@@ -522,7 +523,7 @@ export default function PodcastsHome() {
       {watchId === null ? (
         <div className="flex-1 flex items-center justify-center gap-2 text-zinc-400"><Loader2 className="w-6 h-6 animate-spin text-amber-500" /> Finding video…</div>
       ) : watchId ? (
-        <iframe src={`https://www.youtube.com/embed/${watchId}?autoplay=1&playsinline=1`} title="Watch" className="flex-1 w-full bg-black border-0" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
+        <iframe src={`https://www.youtube.com/embed/${watchId}?autoplay=1&playsinline=1&enablejsapi=1&${NO_CC}`} onLoad={(e) => keepCaptionsOff(e.currentTarget)} title="Watch" className="flex-1 w-full bg-black border-0" allow="autoplay; encrypted-media; picture-in-picture" allowFullScreen />
       ) : (
         <div className="flex-1 flex flex-col items-center justify-center text-zinc-400 px-8 text-center gap-2">
           <Video className="w-8 h-8 text-zinc-600" aria-hidden />

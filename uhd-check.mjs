@@ -48,7 +48,7 @@ eq('marked Â· 4K in the server list', pm.includes("${uhdHere === server.id ? ' Â
 eq('boost inside any server\'s player: gain + limiter, only where it cannot go silent', fo.includes("if (s.indexOf('blob:') === 0) return true;") && fo.includes("why: 'source'") && fo.includes("if (boostCtx.state !== 'running')") && fo.includes('createDynamicsCompressor'), true);
 eq('boost answers travel up from nested frames', fo.includes("d.sahrae === 'frame-clock' || d.sahrae === 'boost-state'"), true);
 eq('boost in Sahrae\'s own player too', cp.includes('const source = ctx.createMediaElementSource(v), gain = ctx.createGain(), lim = ctx.createDynamicsCompressor();') && pm.includes('boost={boost}'), true);
-eq('captions and boost wherever Sahrae reaches the player, the TV too', pm.includes('const trackReach = !playingTrailer && (usingClean || canFrameKick()) && !removedNow;') && pm.includes('{trackReach && !hasLanguages(choices) && (') && pm.includes('{hasLanguages(choices) && (\n'), true);
+eq('captions and boost wherever Sahrae reaches the player, the TV too (one button, same place on every server)', pm.includes('const trackReach = !playingTrailer && (usingClean || canFrameKick()) && !removedNow;') && (pm.match(/aria-label="Audio and subtitles" data-tv-focusable data-bar="langs"/g) || []).length === 1, true);
 eq('the website always has a Subtitles button on a server\'s player', pm.includes('const webSubs = !playingTrailer && !trackReach && !removedNow && isPlaying;') && pm.includes('aria-label="Subtitles"'), true);
 
 console.log(`\n${pass} passed, ${fail} failed`);

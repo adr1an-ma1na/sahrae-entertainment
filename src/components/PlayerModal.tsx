@@ -41,6 +41,8 @@ import { isBigScreen } from '../services/deviceTier';
 import { SUB_PARAM_SERVERS } from '../services/trackPrefs';
 import { readFrameOptions, languageLabel } from '../services/playerChoices';
 import { NO_CROWD, crowdChoice, fetchProof, fetchSeasonPlayable, nextServerRanked, reportPlay, titleKey, warmUp, type CrowdChoice, type ProofRow } from '../services/playProof';
+import { NO_CC, keepCaptionsOff } from '../services/ytCaptions';
+import { fetchSubFiles, subsUrl, type SubFile } from '../services/openSubs';
 
 /** How soon the crowd's answer must arrive to change the opening server; later it would interrupt a loading player. */
 const CROWD_FOLLOW_MS = 4000;
@@ -541,8 +543,19 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   useEffect(() => { if (!playerUp) setBarHidden(false); }, [playerUp]);
   // A TV: Up at the top of the picture brings the servers, as on a live match.
   const strip = useTvServerStrip(isOpen && isPlaying && !playingTrailer && isTelevision(), serverFrameRef);
+  // Sahrae's own subtitles for what is playing, for any server that offers none (apps).
+  const imdb = details?.imdb_id || details?.external_ids?.imdb_id || null;
+  const [ownSubs, setOwnSubs] = useState<SubFile[] | null>(null);
+  useEffect(() => {
+    setOwnSubs(null);
+    if (!isOpen || !isPlaying || !canFrameKick() || !currentMediaType) return;
+    let live = true;
+    fetchSubFiles(subsUrl(imdb, currentMediaType as 'movie' | 'tv', selectedSeason, selectedEpisode), readTrackPrefs().subs)
+      .then((l) => { if (live) setOwnSubs(l.length ? l : null); });
+    return () => { live = false; };
+  }, [isOpen, isPlaying, imdb, currentMediaType, selectedSeason, selectedEpisode]);
   const frameChoices = useFrameChoices(() => serverFrameRef.current?.querySelector('iframe'),
-    isOpen && isPlaying && !playingTrailer ? `${selectedServer}-${selectedSeason}-${selectedEpisode}-${refreshKey}` : null);
+    isOpen && isPlaying && !playingTrailer ? `${selectedServer}-${selectedSeason}-${selectedEpisode}-${refreshKey}` : null, ownSubs);
   const barVisible = !barHidden && !strip.open && (!fsActive || peek || paused === true || showAudioMenu || showChoices || showLangs || showBoost || showWebSubs);
   const showBar = () => { setBarHidden(false); peekBar(5000); };
   // As on Netflix, in full screen the controls go after a moment with nothing done,
@@ -1447,7 +1460,8 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
     <div ref={trailerStageRef} role="dialog" aria-label="Trailer" data-tv-layer className="trailer-stage fixed inset-0 z-[160] bg-black flex items-center justify-center">
       <iframe
         key={playingTrailer}
-        src={`https://www.youtube-nocookie.com/embed/${playingTrailer}?autoplay=1&rel=0&showinfo=0&modestbranding=1&iv_load_policy=3&playsinline=1`}
+        src={`https://www.youtube-nocookie.com/embed/${playingTrailer}?autoplay=1&rel=0&showinfo=0&modestbranding=1&iv_load_policy=3&playsinline=1&enablejsapi=1&${NO_CC}`}
+        onLoad={(e) => keepCaptionsOff(e.currentTarget)}
         title="Trailer"
         className="w-full h-full border-none bg-black"
         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; fullscreen"
@@ -1786,28 +1800,19 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                       </>
                     )}
                     <div className="flex-1" />
-                    {trackReach && !hasLanguages(choices) && (
-                      <button onClick={() => { setShowLangs((v) => !v); setShowChoices(false); setShowBoost(false); }} aria-expanded={showLangs} title="Audio & Subtitles" aria-label="Audio and subtitles" data-tv-focusable
-                        className="h-10 px-3 shrink-0 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm font-semibold flex items-center gap-1.5 transition-colors active:scale-95">
+                    {/* The same buttons in the same places on every server (owner, 2026-12-09:
+                        "uniformity across all the different servers"). A server without a
+                        choice keeps the button; its panel says what that server sends. */}
+                    {trackReach && (
+                      <button onClick={() => { setShowLangs((v) => !v); setShowChoices(false); setShowBoost(false); }} aria-expanded={showLangs} title="Audio & Subtitles" aria-label="Audio and subtitles" data-tv-focusable data-bar="langs"
+                        className={`h-10 px-3 shrink-0 rounded-full text-sm font-semibold flex items-center gap-1.5 transition-colors active:scale-95 ${hasLanguages(choices) && choices && choices.subsOn >= 0 ? 'bg-white text-black' : 'bg-white/10 hover:bg-white/20 text-white'}`}>
                         <Subtitles className="w-4 h-4" /> <span className="hidden sm:inline">Audio &amp; Subtitles</span>
                       </button>
                     )}
-                    {appControls && !(choices && choices.quality.length > 1) && (
-                      <button onClick={() => { setShowChoices((v) => !v); setShowLangs(false); }} aria-expanded={showChoices} title="Quality" aria-label="Quality"
+                    {appControls && (
+                      <button onClick={() => { setShowChoices((v) => !v); setShowLangs(false); }} aria-expanded={showChoices} title="Quality" aria-label="Quality" data-bar="quality"
                         className="h-10 px-3 shrink-0 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm font-semibold flex items-center gap-1.5 transition-colors active:scale-95">
-                        <Gauge className="w-4 h-4" /> Quality
-                      </button>
-                    )}
-                    {hasLanguages(choices) && (
-                      <button onClick={() => { setShowLangs((v) => !v); setShowChoices(false); setShowBoost(false); }} aria-expanded={showLangs} title="Audio & Subtitles" aria-label="Audio and subtitles" data-tv-focusable
-                        className={`h-10 px-3 shrink-0 rounded-full text-sm font-semibold flex items-center gap-1.5 transition-colors active:scale-95 ${choices.subsOn >= 0 ? 'bg-white text-black' : 'bg-white/10 hover:bg-white/20 text-white'}`}>
-                        <Subtitles className="w-4 h-4" /> <span className="hidden sm:inline">Audio &amp; Subtitles</span>
-                      </button>
-                    )}
-                    {choices && choices.quality.length > 1 && !isTelevision() && (
-                      <button onClick={() => { setShowChoices((v) => !v); setShowLangs(false); }} aria-expanded={showChoices} title="Quality" aria-label="Quality"
-                        className="h-10 px-3 shrink-0 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm font-semibold flex items-center gap-1.5 transition-colors active:scale-95">
-                        <Gauge className="w-4 h-4" /> {honestQuality(choices).label}
+                        <Gauge className="w-4 h-4" /> {choices && choices.quality.length > 1 ? honestQuality(choices).label : 'Quality'}
                       </button>
                     )}
                     {webSubs && (
@@ -1932,7 +1937,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                     <p className="text-sm font-bold text-white mb-1">{showLangs ? 'No subtitles offered' : 'No other sizes offered'}</p>
                     <p className="text-xs text-zinc-400 leading-snug mb-3">{showLangs
                       ? (videoLoaded ? 'This server offers no subtitles or other languages for this title. Another server may.' : 'The choices appear once the film starts.')
-                      : (videoLoaded ? 'This server offers this title at one picture size. Another server may offer more.' : 'The choices appear once the film starts.')}</p>
+                      : (videoLoaded ? `This server offers this title at one picture size${choices?.real ? ` (${honestQuality(choices).label.replace('Auto · ', '')} now)` : ''}. Another server may offer more.` : 'The choices appear once the film starts.')}</p>
                     {videoLoaded && dynamicServers.length > 1 && (
                       <button onClick={() => { setShowLangs(false); setShowChoices(false); pickServer((selectedServer + 1) % dynamicServers.length); }}
                         className="h-9 px-4 rounded-full bg-white text-black text-sm font-bold active:scale-95">

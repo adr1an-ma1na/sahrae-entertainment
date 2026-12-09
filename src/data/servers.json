@@ -1,15 +1,16 @@
 {
-  "version": 16,
-  "updated": "2026-11-14",
-  "about": "Movie and series servers. First, in the owner's order (2026-11-14): CinemaOS (starts on its own with sound and reports its playback), VidFast, VidLink Pro, VidCore (VidFast and VidCore play in an ordinary browser, per the owner; they refuse Claude's test browsers), Mapple (not yet proven to play in a frame). Then, by what played when tested from Kenya on 2026-11-13: VidZee (1080p, 5.1), VidRock (1080p), VidSrc.su (1080p), VidSrc.to (1080p), 2Embed (1080p), VixSrc, AutoEmbed, VidNest (adverts over the picture). VidLove, VidSrc.pm, VidSrc.io and VidSrc.sh were not working and were taken out at the owner's request. A server the daily check marks down moves to the back, still offered.",
+  "version": 17,
+  "updated": "2026-12-09",
+  "about": "Movie and series servers, in the owner's order (2026-12-09): VidCore, VidFast, VidLink Pro, VidNest, then the 1080p servers as tested from Kenya on 2026-11-13: VidZee (1080p, 5.1), VidRock, VidSrc.su, VidSrc.to, 2Embed, VixSrc, AutoEmbed. CinemaOS and Mapple were removed at the owner's request (2026-12-09). Retired servers are listed below with the reason.",
   "servers": [
     {
-      "id": "cinemaos",
-      "name": "CinemaOS · plays at once",
-      "movie": "https://cinemaos.tech/player/{id}",
-      "tv": "https://cinemaos.tech/player/{id}/{s}/{e}",
+      "id": "vidcore",
+      "name": "VidCore",
+      "movie": "https://vidcore.io/movie/{id}",
+      "tv": "https://vidcore.io/tv/{id}/{s}/{e}",
       "hosts": [
-        "cinemaos.tech"
+        "vidcore.io",
+        "vidcore.net"
       ],
       "visual": {
         "maxHeight": 1080,
@@ -22,11 +23,11 @@
         "languages": 1
       },
       "coverage": 1,
-      "events": true,
+      "events": false,
       "status": "active",
       "failStreak": 0,
       "checked": "2026-11-14",
-      "note": "Added first at the owner's request (2026-11-14). Tested from Kenya in a plain frame: Oppenheimer and Breaking Bad S1E1 both started by themselves within 10 s, with sound, no advert over the picture, and the player reported its playback (PLAYER_EVENT timeupdate with currentTime and duration), so Sahrae knows at once that it plays. Refuses a sandboxed frame (\"Iframe Sandbox Detected\"). Picture size not measured (the frame is another site's). Its own site (cinemaos.tech/) sits behind a Cloudflare check; the /player/ address does not."
+      "note": "Added at the owner's request (2026-11-14). The same kind of player as VidFast. The owner opened it in an ordinary browser that day and it played perfectly, with no challenge. In Claude's test browsers (the desktop app's pane, and Chrome driven by an automation tool) it stayed on \"Fetching your content...\" and then showed \"(500) Oops\", as VidFast does there: those players appear to refuse automated or unusual browsers, so that result says nothing about viewers. Not yet seen playing inside Sahrae's player."
     },
     {
       "coverage": 0.9,
@@ -80,55 +81,29 @@
       "note": "Owner's list of 2026-10-26, in the owner's order. Picture and sound not measured (the device test was stopped before it finished). Measured 2026-10-25 on Matlock: 1080p at 1.6 Mb/s, showing 720p after 40 s."
     },
     {
-      "id": "vidcore",
-      "name": "VidCore",
-      "movie": "https://vidcore.io/movie/{id}",
-      "tv": "https://vidcore.io/tv/{id}/{s}/{e}",
-      "hosts": [
-        "vidcore.io",
-        "vidcore.net"
-      ],
-      "visual": {
-        "maxHeight": 1080,
-        "mbps": 0,
-        "codec": "h264",
-        "adaptive": true
-      },
-      "audio": {
-        "channels": 2,
-        "languages": 1
-      },
-      "coverage": 1,
-      "events": false,
-      "status": "active",
-      "failStreak": 0,
-      "checked": "2026-11-14",
-      "note": "Added at the owner's request (2026-11-14). The same kind of player as VidFast. The owner opened it in an ordinary browser that day and it played perfectly, with no challenge. In Claude's test browsers (the desktop app's pane, and Chrome driven by an automation tool) it stayed on \"Fetching your content...\" and then showed \"(500) Oops\", as VidFast does there: those players appear to refuse automated or unusual browsers, so that result says nothing about viewers. Not yet seen playing inside Sahrae's player."
-    },
-    {
-      "id": "mapple",
-      "name": "Mapple · 4K",
-      "movie": "https://mappletv.uk/embed/movie/{id}",
-      "tv": "https://mappletv.uk/embed/tv/{id}-{s}-{e}",
-      "hosts": [
-        "mappletv.uk"
-      ],
-      "visual": {
-        "maxHeight": 1080,
-        "mbps": 0,
-        "codec": "h264",
-        "adaptive": true
-      },
-      "audio": {
-        "channels": 2,
-        "languages": 1
-      },
-      "coverage": 1,
+      "coverage": 0.9,
       "events": false,
       "status": "active",
       "failStreak": 0,
       "checked": "2026-11-13",
-      "note": "Added at the owner's request (2026-11-13). Mapple's own site (mapple.tv, now mapple.fun) played Oppenheimer at 3840x2160 with sound, but only lets its own sites frame that page; mappletv.uk/embed is its embed address and may be framed. Tested from Kenya: it opens on a \"confirm to continue\" box, opens an advert tab on taps, and refuses a sandboxed frame. The film and Breaking Bad S1E1 loaded their pages; playback in a frame was not confirmed (the test browser blocks the advert tabs it waits on). Ranked by its measured picture only once proven, so listed last. Episodes use {id}-{s}-{e}: the /{s}/{e} form redirects to mapple.fun, which cannot be framed."
+      "audio": {
+        "channels": 2,
+        "languages": 1
+      },
+      "id": "vidnest",
+      "name": "VidNest · 1080p",
+      "movie": "https://vidnest.fun/movie/{id}",
+      "tv": "https://vidnest.fun/tv/{id}/{s}/{e}",
+      "hosts": [
+        "vidnest.fun"
+      ],
+      "visual": {
+        "maxHeight": 1080,
+        "mbps": 2.7,
+        "codec": "h264",
+        "adaptive": true
+      },
+      "note": "Android emulators 2026-10-26: 1920x1080 on Breaking Bad S1E1 (2.7 Mb/s) and Matlock S1E1, 1920x800 on Dune: Part Two. Was app only because its own web page carries adult adverts; put on the website too at the owner's request (2026-11-13). That day, from Kenya in a plain frame, Oppenheimer and Breaking Bad S1E1 both played, under an advert button laid over the picture."
     },
     {
       "id": "vidzee",
@@ -308,31 +283,6 @@
       "failStreak": 0,
       "checked": "2026-11-13",
       "note": "Kept as a web backup inside Ad Shield; not proven to play (black screen sandboxed on 2026-10-26)."
-    },
-    {
-      "coverage": 0.9,
-      "events": false,
-      "status": "active",
-      "failStreak": 0,
-      "checked": "2026-11-13",
-      "audio": {
-        "channels": 2,
-        "languages": 1
-      },
-      "id": "vidnest",
-      "name": "VidNest · 1080p",
-      "movie": "https://vidnest.fun/movie/{id}",
-      "tv": "https://vidnest.fun/tv/{id}/{s}/{e}",
-      "hosts": [
-        "vidnest.fun"
-      ],
-      "visual": {
-        "maxHeight": 1080,
-        "mbps": 2.7,
-        "codec": "h264",
-        "adaptive": true
-      },
-      "note": "Android emulators 2026-10-26: 1920x1080 on Breaking Bad S1E1 (2.7 Mb/s) and Matlock S1E1, 1920x800 on Dune: Part Two. Was app only because its own web page carries adult adverts; put on the website too at the owner's request (2026-11-13). That day, from Kenya in a plain frame, Oppenheimer and Breaking Bad S1E1 both played, under an advert button laid over the picture."
     }
   ],
   "retired": [
@@ -379,6 +329,14 @@
     {
       "id": "vidjoy",
       "why": "2026-10-22: replaced for quality; refused a Wednesday episode (401)"
+    },
+    {
+      "id": "cinemaos",
+      "why": "2026-12-09: removed at the owner's request"
+    },
+    {
+      "id": "mapple",
+      "why": "2026-12-09: removed at the owner's request"
     }
   ]
 }

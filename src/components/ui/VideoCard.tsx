@@ -2,6 +2,7 @@ import { isDataSaver } from '../../services/dataSaver';
 import { useEffect, useRef, useState } from 'react';
 import type { Track } from '../../services/ytmusic';
 import { compactViews, runtime, timeAgo } from './videoFormat';
+import { NO_CC, keepCaptionsOff } from '../../services/ytCaptions';
 
 /**
  * A YouTube video, laid out the way YouTube lays one out.
@@ -97,7 +98,8 @@ export default function VideoCard({ track, onPlay, activeId, onHoverStart, onHov
             /* mute=1 is not decoration: autoplay is refused without it.
                controls=0 and modestbranding keep a preview looking like a
                preview, and YouTube still serves and counts the play. */
-            src={`https://www.youtube.com/embed/${track.id}?autoplay=1&mute=1&controls=0&modestbranding=1&playsinline=1&rel=0&start=0`}
+            src={`https://www.youtube.com/embed/${track.id}?autoplay=1&mute=1&controls=0&modestbranding=1&playsinline=1&rel=0&start=0&enablejsapi=1&${NO_CC}`}
+            onLoad={(e) => keepCaptionsOff(e.currentTarget)}
             title={`Preview: ${track.title}`}
             allow="autoplay; encrypted-media"
             referrerPolicy="strict-origin-when-cross-origin"

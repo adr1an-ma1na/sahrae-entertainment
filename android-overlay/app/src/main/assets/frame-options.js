@@ -96,9 +96,10 @@
     function nativeRead() {
       var tracks = nativeSubs(), on = -1;
       tracks.forEach(function (t, i) { if (t.mode === 'showing') on = i; });
-      if (!tracks.length && subFiles.length) {
-        // No tracks on the video yet, but the player fetched its list of subtitle files.
-        return { subs: subFiles.map(function (f, i) { return { id: i, label: f.label }; }), sOn: ownOn };
+      if (!tracks.length && extraSubs().length) {
+        // No tracks on the video yet, but the player fetched its list of subtitle files
+        // (or Sahrae brought its own).
+        return { subs: extraSubs().map(function (f, i) { return { id: i, label: f.label }; }), sOn: ownOn };
       }
       return { subs: tracks.map(function (t, i) { return { id: i, label: String(t.label || t.language || '') }; }), sOn: on };
     }
@@ -117,10 +118,72 @@
         if (!x || typeof x !== 'object') return;
         var url = x.url || x.file || x.src, label = x.display || x.label || x.languageName || x.language || x.lang;
         if (typeof url !== 'string' || typeof label !== 'string' || !label.trim()) return;
+        try { url = new URL(url, location.href).href; } catch (e) { return; }
+        if (!/^https?:/i.test(url)) return;
         label = label.trim();
         for (var i = 0; i < subFiles.length; i++) if (subFiles[i].label.toLowerCase() === label.toLowerCase()) return;
         if (subFiles.length < 60) subFiles.push({ label: label, url: url });
       });
+    }
+    // Sahrae's own list (services/openSubs, {sahrae:'sub-files'}), offered only when the
+    // player has none of its own (owner, 2026-12-09: "each server across board").
+    var sahraeSubs = [];
+    function extraSubs() { return subFiles.length ? subFiles : sahraeSubs; }
+    function takeSahraeSubs(l) {
+      var out = [];
+      (Array.isArray(l) ? l : []).forEach(function (x) {
+        if (x && typeof x.url === 'string' && /^https:\/\//.test(x.url) && typeof x.label === 'string' && x.label.trim() && out.length < 40) out.push({ label: x.label.trim(), url: x.url });
+      });
+      if (out.length) sahraeSubs = out;
+    }
+
+    // Where players keep their subtitle lists varies (owner, 2026-12-09: a server's own
+    // menu had subtitles while Sahrae's said none). So every answer the player gets,
+    // through fetch or XMLHttpRequest (most players use the latter), from any address,
+    // is looked through at any depth for entries that are subtitle files: a list under
+    // a "subtitles", "captions" or "tracks" key, a kind of captions or subtitles, or a
+    // .vtt or .srt file; and PlayerJS's "[English]https://.../en.vtt" strings.
+    var SUBKEY = /sub|caption|track/i, SUBURL = /\.(vtt|srt)(\?|#|$)|subtitle|caption|\/subs?\//i;
+    var SKIPURL = /\.(m3u8|m3u|ts|m4s|mp4|m4a|aac|key|png|jpe?g|gif|webp|svg|woff2?|css)(\?|#|$)/i;
+    var SKIPCT = /mpegurl|video|audio|octet|image|font|css/i;
+    function subEntry(x, hinted) {
+      if (!x || typeof x !== 'object' || Array.isArray(x)) return null;
+      var url = x.url || x.file || x.src || x.link || x.path;
+      var label = x.display || x.label || x.languageName || x.language || x.lang || x.name || x.title;
+      if (typeof url !== 'string' || typeof label !== 'string' || !label.trim()) return null;
+      var kind = String(x.kind || x.type || '').toLowerCase();
+      if (/thumb|chapter|metadata|audio|video|image/.test(kind)) return null;
+      if (/\.(m3u8|mp4|jpe?g|png|webp)(\?|$)/i.test(url)) return null;
+      return kind === 'captions' || kind === 'subtitles' || hinted || SUBURL.test(url) ? { url: url, label: label } : null;
+    }
+    function pjsSubs(str) {
+      if (typeof str !== 'string' || str.indexOf('[') < 0 || !/\.(vtt|srt)|sub/i.test(str)) return;
+      var re = /\[([^\]\[]{1,40})\]\s*(https?:\/\/[^,\s"'\]\[]+)/g, m, got = [];
+      while ((m = re.exec(str)) && got.length < 60) if (SUBURL.test(m[2])) got.push({ url: m[2], label: m[1] });
+      if (got.length) noteSubList(got);
+    }
+    function walk(j, hinted, depth) {
+      if (j == null || depth > 7) return;
+      if (typeof j === 'string') { pjsSubs(j); return; }
+      if (Array.isArray(j)) {
+        var got = [], few = j.slice(0, 300);
+        few.forEach(function (x) { var e = subEntry(x, hinted); if (e) got.push(e); });
+        if (got.length) noteSubList(got);
+        few.forEach(function (x) { if (x && typeof x === 'object') walk(x, hinted, depth + 1); });
+        return;
+      }
+      if (typeof j === 'object') for (var k in j) if (Object.prototype.hasOwnProperty.call(j, k)) walk(j[k], SUBKEY.test(k), depth + 1);
+    }
+    function sniff(body) {
+      try {
+        if (typeof body === 'string') {
+          if (body.length > 3e6) return;
+          var t = body.trim();
+          if (t.charAt(0) === '{' || t.charAt(0) === '[') { try { body = JSON.parse(t); } catch (e) { pjsSubs(t.slice(0, 300000)); return; } }
+          else { pjsSubs(t.slice(0, 300000)); return; }
+        }
+        walk(body, false, 0);
+      } catch (x) {}
     }
     try {
       var fetch0 = window.fetch;
@@ -129,9 +192,12 @@
           var p = fetch0.apply(this, arguments);
           try {
             var u = typeof input === 'string' ? input : (input && input.url) || '';
-            if (/wyzie|subtitle|opensub|\/subs?\b|caption/i.test(u)) {
+            if (!SKIPURL.test(u)) {
               p.then(function (r) {
-                try { if (/json/i.test(r.headers.get('content-type') || '')) r.clone().json().then(noteSubList, function () {}); } catch (x) {}
+                try {
+                  var ct = r.headers.get('content-type') || '', n = +(r.headers.get('content-length') || 0);
+                  if (!SKIPCT.test(ct) && !(n > 3e6)) r.clone().text().then(sniff, function () {});
+                } catch (x) {}
               }, function () {});
             }
           } catch (x) {}
@@ -139,6 +205,36 @@
         };
       }
     } catch (x) {}
+    try {
+      var XP = XMLHttpRequest.prototype, xOpen = XP.open, xSend = XP.send;
+      XP.open = function (m, u) { try { this.__sahraeUrl = String(u || ''); } catch (x) {} return xOpen.apply(this, arguments); };
+      XP.send = function () {
+        var xhr = this;
+        try {
+          if (!SKIPURL.test(xhr.__sahraeUrl || '')) xhr.addEventListener('load', function () {
+            try {
+              var rt = xhr.responseType;
+              if (rt === 'json') sniff(xhr.response);
+              else if ((rt === '' || rt === 'text') && !SKIPCT.test(xhr.getResponseHeader('content-type') || '')) sniff(xhr.responseText);
+            } catch (x) {}
+          });
+        } catch (x) {}
+        return xSend.apply(this, arguments);
+      };
+    } catch (x) {}
+    // And what the page itself carries: PlayerJS settings and Next.js data in its scripts.
+    function pageSubs() {
+      try {
+        [].slice.call(document.scripts).forEach(function (sc) {
+          if (sc.src) return;
+          var t = sc.text || '';
+          if (t.length > 2e6) return;
+          if (/json/i.test(sc.type || '')) sniff(t); else pjsSubs(t);
+        });
+      } catch (x) {}
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', pageSubs); else setTimeout(pageSubs, 0);
+    setTimeout(pageSubs, 4000);
     function secs(s) {
       var m = /(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/.exec(s);
       return m ? (+(m[1] || 0)) * 3600 + (+m[2]) * 60 + (+m[3]) + (+m[4]) / Math.pow(10, m[4].length) : NaN;
@@ -160,7 +256,8 @@
     }
     function fileFor(label) {
       var k = String(label || '').trim().toLowerCase();
-      for (var i = 0; i < subFiles.length; i++) if (subFiles[i].label.toLowerCase() === k) return subFiles[i].url;
+      var l = extraSubs();
+      for (var i = 0; i < l.length; i++) if (l[i].label.toLowerCase() === k) return l[i].url;
       return null;
     }
     /** Fill an empty track from its file and show it; true when a fill started. */
@@ -227,7 +324,23 @@
     }
     function vsubs(v) { try { return v.textTracks ? list(v.textTracks()).filter(isSub) : []; } catch (e) { return []; } }
 
+    // The list Sahrae offered came from the player's fetches or Sahrae itself, not from
+    // the player (report() below): a pick goes on Sahrae's own track on the film.
+    var usingOwn = false;
+    function ownPick(id) {
+      var files = extraSubs(), film = main() || vids()[0];
+      if (!film) return;
+      list(film.textTracks).forEach(function (t) { if (t.__sahraeOwn) t.mode = 'disabled'; });
+      ownOn = id;
+      if (id < 0 || !files[id]) { ownOn = -1; return; }
+      var own = null;
+      list(film.textTracks).forEach(function (t) { if (t.__sahraeOwn && t.label === files[id].label) own = t; });
+      if (!own) { own = film.addTextTrack('subtitles', files[id].label); own.__sahraeOwn = true; }
+      own.mode = 'showing';
+      fill(own, files[id].url);
+    }
     function setSubs(id) {
+      if (usingOwn) { ownPick(id); return; }
       var p = jw();
       if (p && p.setCurrentCaptions) { p.setCurrentCaptions(id < 0 ? 0 : id); return; }
       var h = hlsNow();
@@ -235,20 +348,7 @@
       var v = vjs();
       if (v) { vsubs(v).forEach(function (t, i) { t.mode = i === id ? 'showing' : 'disabled'; }); return; }
       var tracks = nativeSubs();
-      if (!tracks.length && subFiles.length) {
-        // Only the player's list: Sahrae's own track on the video, filled from the file.
-        var film = main() || vids()[0];
-        if (!film) return;
-        list(film.textTracks).forEach(function (t) { if (t.__sahraeOwn) t.mode = 'disabled'; });
-        ownOn = id;
-        if (id < 0 || !subFiles[id]) { ownOn = -1; return; }
-        var own = null;
-        list(film.textTracks).forEach(function (t) { if (t.__sahraeOwn && t.label === subFiles[id].label) own = t; });
-        if (!own) { own = film.addTextTrack('subtitles', subFiles[id].label); own.__sahraeOwn = true; }
-        own.mode = 'showing';
-        fill(own, subFiles[id].url);
-        return;
-      }
+      if (!tracks.length && extraSubs().length) { ownPick(id); return; }
       tracks.forEach(function (t, i) { t.mode = i === id ? 'showing' : 'disabled'; });
       // A track the player has not downloaded yet: fill it, once it has had a moment to.
       if (id >= 0 && tracks[id]) setTimeout(function () { fill(tracks[id]); }, 800);
@@ -298,9 +398,17 @@
     var sent = '';
     function report() {
       var o;
-      try { o = read(); } catch (e) { return; }
-      if (!o) return;
+      try { o = read(); } catch (e) { o = null; }
+      var mv0 = main();
+      if (!o && !(mv0 && extraSubs().length)) return;
+      o = o || { quality: [], qOn: -1, audio: [], aOn: -1, subs: [], sOn: -1 };
       o.subs = o.subs || [];
+      usingOwn = false;
+      if (!o.subs.length && mv0 && extraSubs().length) {
+        usingOwn = true;
+        o.subs = extraSubs().map(function (f, i) { return { id: i, label: f.label }; });
+        o.sOn = ownOn;
+      }
       try { var mv = main(); o.real = mv && mv.videoHeight > 0 ? mv.videoHeight : 0; } catch (e) { o.real = 0; }
       if (o.quality.length < 2 && o.audio.length < 2 && !o.subs.length) return;
       var s = JSON.stringify(o);
@@ -498,6 +606,7 @@
         else if (d.sahrae === 'set-audio' && typeof d.id === 'number') { try { setAudio(d.id); } catch (x) {} setTimeout(report, 400); }
         else if (d.sahrae === 'set-subs' && typeof d.id === 'number') { try { setSubs(d.id); } catch (x) {} setTimeout(report, 400); }
         else if (d.sahrae === 'sub-style' && typeof d.size === 'string') subStyle(d.size);
+        else if (d.sahrae === 'sub-files') { takeSahraeSubs(d.list); setTimeout(report, 300); }
         else if (d.sahrae === 'seek' && typeof d.to === 'number') { seek(d.to); setTimeout(function () { clock(true); }, 300); }
         else if (d.sahrae === 'options?') { sent = ''; report(); }
         else if (d.sahrae === 'wake') wake();

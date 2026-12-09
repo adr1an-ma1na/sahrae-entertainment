@@ -98,6 +98,9 @@ export interface MediaDetails extends MediaItem {
   genres?: Genre[];
   /** ISO 639-1, e.g. "ja": marks the Original audio track in the player. */
   original_language?: string;
+  /** Films carry it here; series only under external_ids. Finds Sahrae's own subtitles. */
+  imdb_id?: string | null;
+  external_ids?: { imdb_id?: string | null };
   origin_country?: string[];
   /** TMDB keywords (tv: results, movie: keywords); "anime" is 210024 (services/animeProviders.ts). */
   keywords?: { results?: { id: number; name: string }[]; keywords?: { id: number; name: string }[] };
@@ -391,7 +394,7 @@ export const fetchMediaDetails = async (id: number, type: 'movie' | 'tv' = 'movi
     console.error('Error reading media details cache', e);
   }
 
-  const res = await tmdbFetch(`${BASE_URL}/${type}/${id}?api_key=${API_KEY}&append_to_response=credits,videos,release_dates,content_ratings,keywords&language=en-US&include_video_language=en,null`);
+  const res = await tmdbFetch(`${BASE_URL}/${type}/${id}?api_key=${API_KEY}&append_to_response=credits,videos,release_dates,content_ratings,keywords,external_ids&language=en-US&include_video_language=en,null`);
   const data = await res.json();
   const result = { ...data, media_type: type };
 

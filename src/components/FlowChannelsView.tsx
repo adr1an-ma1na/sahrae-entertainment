@@ -8,6 +8,7 @@ import { fetchDiscover, fetchMediaDetails, getImageUrl, MediaDetails } from '../
 import { isBigScreen } from '../services/deviceTier';
 import { LiveMeta, LuxChapter, RailHeader } from './ui/Lux';
 import { useRail } from '../hooks/useRail';
+import { NO_CC, keepCaptionsOff } from '../services/ytCaptions';
 
 const FLOW_MUTED_KEY = 'sahrae.flow.muted.v1';
 
@@ -298,11 +299,11 @@ export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (
             <iframe
               key={ytId}
               ref={ytFrameRef}
-              src={`https://www.youtube.com/embed/${ytId}?autoplay=1&mute=1&controls=0&playsinline=1&enablejsapi=1&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0`}
+              src={`https://www.youtube.com/embed/${ytId}?autoplay=1&mute=1&controls=0&playsinline=1&enablejsapi=1&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&${NO_CC}`}
               title="Flow Channel"
               className="flow-cover-frame border-none bg-black"
               allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
-              onLoad={() => { try { ytFrameRef.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening' }), '*'); } catch { /* ignore */ } if (pausedRef.current) hush(); else if (!muted) post('unMute'); }}
+              onLoad={() => { keepCaptionsOff(ytFrameRef.current); if (pausedRef.current) hush(); else if (!muted) post('unMute'); }}
             />
           </div>
         )}

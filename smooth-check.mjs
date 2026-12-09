@@ -46,9 +46,9 @@ eq('SRT', parseSubs('1\n00:01:59,455 --> 00:02:02,447\nPeople always ask me\nif 
   [[119.455, 122.447, 'People always ask me\nif I know Tyler Durden.'], [123.535, 124.331, 'Three minutes.']]);
 eq('WebVTT, its header and notes skipped, styling braces dropped', parseSubs('WEBVTT\n\n00:00:01.000 --> 00:00:02.500 align:start\n<i>Hi</i> {\\an8}there\n\nNOTE x\n\n00:03.000 --> 00:04.000\nShort\n'),
   [[1, 2.5, '<i>Hi</i> there'], [3, 4, 'Short']]);
-eq('the lists a player fetches are noted (VidFast\'s /wyzie)', fo.includes('/wyzie|subtitle|opensub|') && fo.includes('x.display || x.label'), true);
+eq('the lists a player fetches are noted (VidFast /wyzie and any other, fetch or XHR)', fo.includes('XP.send = function') && fo.includes('x.display || x.label'), true);
 eq('an empty track Sahrae turns on is filled from its file', fo.includes('setTimeout(function () { fill(tracks[id]); }, 800);') && fo.includes("t.addCue(new C(c[0], c[1], c[2]))"), true);
-eq('a player with only a list gets Sahrae\'s own track', fo.includes("own = film.addTextTrack('subtitles', subFiles[id].label); own.__sahraeOwn = true;"), true);
+eq('a player with only a list gets Sahrae own track', fo.includes("own = film.addTextTrack('subtitles', files[id].label); own.__sahraeOwn = true;"), true);
 
 console.log('\nno redraw of the page behind the player');
 eq('skipped, not hidden: no restyle of 4,000 elements on the way in and out', css.includes('html.tv-mode.player-open .tv-shell,') && /player-open \.tv-shell \{\s*content-visibility: hidden;/.test(css.replace(/html\.low-gfx\.player-open \.tv-shell \{/, 'player-open .tv-shell {')), true);
