@@ -14,7 +14,6 @@ import { useAuth } from '../hooks/useAuth';
 import AuthModal from './AuthModal';
 import ProfileModal from './ProfileModal';
 import ThemePicker from './ui/ThemePicker';
-import GoldTitle from './ui/GoldTitle';
 
 interface NavbarProps {
   activeTab: string;
@@ -95,7 +94,7 @@ export default function Navbar({ activeTab, setActiveTab, onPlay }: NavbarProps)
             onClick={() => setActiveTab('home')}
           >
             {/* SAHRAE alone: "ENTERTAINMENT" ran under the search and bell icons on tablets and small laptops (2026-11-01). */}
-            <GoldTitle text="SAHRAE" className="h-[34px] md:h-[40px] align-middle" />
+            <span className="text-gold drop-shadow-[0_1px_8px_rgb(var(--acc-rgb)/0.25)]">SAHRAE</span>
           </h1>
           {/* Section nav now lives in the Sidebar (desktop) + BottomTabBar (mobile). */}
         </div>

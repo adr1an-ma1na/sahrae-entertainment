@@ -18,7 +18,6 @@ import { applyGraphicsTier } from './services/graphicsTier.ts';
 import { applyDeviceTier } from './services/deviceTier.ts';
 import { startPaintAhead } from './services/paintAhead.ts';
 import { crumb, startHeartbeat } from './services/bootCrumbs.ts';
-import { primeGold } from './components/ui/GoldTitle';
 
 crumb('boot');
 startHeartbeat();
@@ -32,8 +31,6 @@ applyTvViewport();
 
 // The viewer's theme before the first frame, so the opening is drawn in it.
 try { applyTheme(storedTheme()); } catch { /* the app applies it when it mounts */ }
-// The title gold: the bundled lettering and the theme's metal, ready before the first title (components/ui/GoldTitle).
-try { void primeGold(); } catch { /* titles fall back to plain gold text */ }
 
 // Enable D-pad / arrow-key navigation for TV remotes & keyboards.
 initSpatialNavigation();

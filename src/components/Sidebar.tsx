@@ -7,7 +7,6 @@ import { RailNowPlaying, SideNowPlaying } from './ui/SideNowPlaying';
 import { useLayoutEffect, useRef } from 'react';
 import SideArt from './ui/SideArt';
 import { Glyph } from './ui/Glyphs';
-import GoldTitle from './ui/GoldTitle';
 
 /**
  * Left navigation, grouped Watch / Listen / Library.
@@ -137,9 +136,7 @@ export default function Sidebar({ activeTab, setActiveTab, collapsed = false, on
         <SideArt />
         <div className="px-5 pt-5 pb-4 flex items-center justify-between">
           <h1 className="brand-mark text-2xl font-black tracking-tighter cursor-pointer whitespace-nowrap" onClick={() => setActiveTab('home')}>
-            {/* The name in raised gold; a TV's narrow rail shows its S alone. */}
-            <GoldTitle text="SAHRAE" sparkle className="brand-full h-[46px]" />
-            <GoldTitle text="S" className="brand-s h-[46px]" alt="SAHRAE" />
+            <span className="text-gold">S<span className="brand-rest">AHRAE</span></span>
           </h1>
           <button onClick={onToggle} tabIndex={0} data-tv-focusable aria-label="Hide sidebar" data-side-toggle
             className="w-9 h-9 flex items-center justify-center rounded-full text-zinc-400 hover:text-white hover:bg-white/10 transition-colors">
