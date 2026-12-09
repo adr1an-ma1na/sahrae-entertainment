@@ -23,7 +23,8 @@ eq('keyframes found', frames.length > 20, true);
 eq('they change only transform, opacity and visibility', [...props].filter((p) => !['transform', 'opacity', 'visibility'].includes(p)), []);
 const block = css.slice(css.indexOf('.hz { --hz'), css.indexOf('.hz-still.hz-out'));
 eq('no mask, letter-spacing or background moving', /animation:[^;]*hz-(reveal|track|sheen|iris|grain)\b/.test(block), false);
-eq('no film grain, no sand redrawn each frame', [/hz-grain/.test(tsx), /<canvas/.test(tsx), /getContext\(/.test(tsx)], [false, false, false]);
+// The 3D sun (owner, 2026-12-09) is a canvas, but drawn by its worker off this thread (sun-check.mjs).
+eq('no film grain, nothing drawn each frame on the page\'s thread', [/hz-grain/.test(tsx), /getContext\(/.test(tsx), tsx.includes('<canvas ref={canvasRef} className="hz-canvas" />')], [false, false, true]);
 eq('nothing moves before the sound starts', block.includes('.hz:not(.hz-go), .hz:not(.hz-go) * { animation-play-state: paused !important; }') && tsx.includes("classList.add('hz-go')"), true);
 
 console.log('\nNetflix\'s pace, in time with the sound');

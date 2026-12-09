@@ -1,0 +1,106 @@
+/**
+ * Starts the opening's 3D sun (services/sunWorker) and talks to it.
+ *
+ * The sun is used only where it can be both sharp and smooth (owner,
+ * 2026-12-09): the browser must be able to hand the canvas to a worker (so the
+ * sun never waits for the page), and the device must draw the heaviest frame
+ * at full sharpness within budget, measured once and remembered. A device that
+ * cannot gets the CSS opening (Horizon), which is sharp at any size, rather
+ * than a blurry or stuttering sun.
+ */
+import { SUN_KEY, horizonY, renderSize, type SunTier } from './sunCore';
+
+export interface SunHandle {
+  /** Starts the scene's clock (an absolute time, performance.timeOrigin + now). */
+  go(at?: number): void;
+  /** The dive into the sun. */
+  out(): void;
+  /** Turns the scene toward the pointer, the tilt or the remote: -1..1 each way. */
+  tilt(x: number, y: number): void;
+  stop(): void;
+  tier: SunTier;
+  size: { w: number; h: number };
+}
+
+interface Stored { tier: SunTier; w: number; h: number; miss?: number }
+
+function readStored(): Stored | null {
+  try { const v = JSON.parse(localStorage.getItem(SUN_KEY) || 'null'); return v && typeof v.tier === 'string' ? v : null; } catch { return null; }
+}
+function store(v: Stored): void { try { localStorage.setItem(SUN_KEY, JSON.stringify(v)); } catch { /* measured again next time */ } }
+
+const absNow = () => performance.timeOrigin + performance.now();
+
+function screenSize() {
+  const w = window.innerWidth || document.documentElement.clientWidth, h = window.innerHeight || document.documentElement.clientHeight;
+  const size = renderSize(w, h, window.devicePixelRatio || 1);
+  return { size, hz: horizonY(size.w, size.h) };
+}
+
+/** Whether to try the sun at all on this device and browser. */
+export function sunCandidate(): boolean {
+  try {
+    if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return false;
+    if (!('transferControlToOffscreen' in HTMLCanvasElement.prototype)) return false;
+    const s = readStored();
+    return !(s && s.tier === 'off');
+  } catch { return false; }
+}
+
+/**
+ * Hands `canvas` to the worker and resolves once the first frame is drawn, or
+ * with null (use the CSS opening) if this device cannot draw it sharp and
+ * smooth, or has not answered within `waitMs`.
+ */
+export function startSun(canvas: HTMLCanvasElement, waitMs = 700): Promise<SunHandle | null> {
+  return new Promise((resolve) => {
+    let worker: Worker;
+    const { size, hz } = screenSize();
+    const prev = readStored();
+    // A tier measured for this screen size is reused; a new size is measured again.
+    const known = prev && prev.w === size.w && prev.h === size.h ? prev.tier : null;
+    let off: OffscreenCanvas;
+    try {
+      canvas.width = size.w; canvas.height = size.h;
+      off = canvas.transferControlToOffscreen();
+      worker = new Worker(new URL('./sunWorker.ts', import.meta.url), { type: 'module' });
+    } catch { resolve(null); return; }
+    let settled = false;
+    const finish = (h: SunHandle | null) => { if (settled) return; settled = true; clearTimeout(timer); resolve(h); };
+    const kill = () => { try { worker.postMessage({ type: 'stop' }); } catch { /* gone */ } setTimeout(() => worker.terminate(), 120); };
+    const timer = window.setTimeout(() => {
+      // Too slow to even start: twice in a row and this device keeps the CSS opening.
+      const miss = (prev?.miss || 0) + 1;
+      store({ tier: miss >= 2 ? 'off' : prev?.tier || 'full', w: size.w, h: size.h, miss });
+      kill(); finish(null);
+    }, waitMs);
+    worker.onerror = () => { kill(); finish(null); };
+    worker.onmessage = (e: MessageEvent) => {
+      const m = e.data || {};
+      if (m.type === 'ready') {
+        const tier: SunTier = m.tier === 'lite' ? 'lite' : 'full';
+        store({ tier, w: size.w, h: size.h, miss: 0 });
+        const onResize = () => { const s = screenSize(); try { worker.postMessage({ type: 'size', w: s.size.w, h: s.size.h, hz: s.hz }); } catch { /* gone */ } };
+        window.addEventListener('resize', onResize);
+        finish({
+          tier, size,
+          go: (at = absNow()) => worker.postMessage({ type: 'go', at }),
+          out: () => worker.postMessage({ type: 'out', at: absNow() }),
+          tilt: (x, y) => worker.postMessage({ type: 'tilt', x, y }),
+          stop: () => { window.removeEventListener('resize', onResize); kill(); },
+        });
+      } else if (m.type === 'fail') {
+        store({ tier: m.tier === 'off' || m.why === 'no webgl' ? 'off' : prev?.tier || 'full', w: size.w, h: size.h, miss: prev?.miss || 0 });
+        kill(); finish(null);
+      } else if (m.type === 'frames') {
+        // How smoothly it drew this time (kept for this visit, for checking on a device).
+        try { sessionStorage.setItem('sahrae.introSun.frames', JSON.stringify({ tier: readStored()?.tier, size, ...m })); } catch { /* not kept */ }
+      } else if (m.type === 'slow') {
+        // Missed frames this time: next time, less detail (still full sharpness), then the CSS opening.
+        const cur = readStored();
+        store({ tier: cur?.tier === 'lite' ? 'off' : 'lite', w: size.w, h: size.h, miss: 0 });
+      }
+    };
+    worker.postMessage({ type: 'init', canvas: off, w: size.w, h: size.h, hz, tier: known }, [off]);
+  });
+}

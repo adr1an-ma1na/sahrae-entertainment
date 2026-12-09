@@ -3,6 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { isTelevision } from '../tv/spatialNavigation';
 import { t as tr } from '../i18n';
 import { diveSound, playIntro, releaseIntro, stopIntro } from '../services/introSound';
+import { startSun, sunCandidate, type SunHandle } from '../services/sunIntro';
 
 /**
  * The launch: Horizon (owner's choice, 2026-11-16, from three proposals; the
@@ -36,6 +37,16 @@ import { diveSound, playIntro, releaseIntro, stopIntro } from '../services/intro
  * and its sound (services/introSound) starts with the first frame on the same
  * clock: the warp rises as the light opens, lands as SAHRAE does (HIT), and
  * rushes as the camera dives into the sun. Then the viewer is welcomed by name.
+ *
+ * A real 3D sun (owner, 2026-12-09, "Dawn over the dunes", chosen from three
+ * proposals: "lifelike, the actual sun ... clear ... at least 1080p, 720p ...
+ * not cause any lag whatsoever"). Where the device can, the sky, the turning
+ * sun with its moving surface and corona, and the dunes are drawn by the
+ * graphics chip in a worker (services/sunWorker), off this page's thread, at
+ * the screen's own resolution: up to 1080 lines and never fewer than 720. The
+ * name, the welcome and the ending stay the layers above, on the same clock.
+ * A device that cannot draw it sharp and smooth (measured once, remembered)
+ * keeps the scene above, which is sharp at any size.
  */
 const WORD = 'SAHRAE';
 
@@ -123,11 +134,17 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
   const shownRef = useRef(false);
   const showOnce = () => { if (shownRef.current) return; shownRef.current = true; onShown?.(); };
   const skipRef = useRef<() => void>(() => {});
+  // The 3D sun: tried where the browser can draw it off the page's thread; 'wait' until its first frame is ready.
+  const [sunWanted] = useState(() => typeof window !== 'undefined' && !playedThisVisit() && !plain && !reduce && sunCandidate());
+  const [sun, setSun] = useState<'wait' | 'on' | 'off'>(sunWanted ? 'wait' : 'off');
+  const [go, setGo] = useState(false);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const sunRef = useRef<SunHandle | null>(null);
 
   useEffect(() => {
     if (playedThisVisit()) { showOnce(); return; }
-    const out = () => { setPhase('out'); diveSound(); releaseIntro(); };
-    let t1 = 0, t2 = 0, raf2 = 0, started = false;
+    const out = () => { setPhase('out'); diveSound(); sunRef.current?.out(); releaseIntro(); };
+    let t1 = 0, t2 = 0, raf2 = 0, raf = 0, safety = 0, started = false, gone = false;
     const twoFrames = (fn: () => void) => { raf2 = requestAnimationFrame(() => { raf2 = requestAnimationFrame(fn); }); };
     const start = () => {
       if (started) return;
@@ -135,6 +152,8 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
       try { sessionStorage.setItem(PLAYED_KEY, '1'); } catch { /* plays again next reload */ }
       // The scene's clock starts here, the sound's with it.
       rootRef.current?.classList.add('hz-go');
+      setGo(true);
+      sunRef.current?.go();
       if (!reduce) playIntro(performance.now());
       if ((isTelevision() || native) && !reduce) {
         t1 = window.setTimeout(() => {
@@ -156,15 +175,28 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
       clearTimeout(t1); clearTimeout(t2);
       showOnce();
       stopIntro(0.35);
+      sunRef.current?.out();
       twoFrames(() => {
         setPhase('out');
         t2 = window.setTimeout(() => setPhase('done'), FADE_MS);
       });
     };
     // Two frames: the first is drawn by the time the second is asked for.
-    const raf = requestAnimationFrame(() => requestAnimationFrame(start));
-    const safety = window.setTimeout(start, 400); // a page in the background draws no frames
-    return () => { cancelAnimationFrame(raf); cancelAnimationFrame(raf2); clearTimeout(safety); clearTimeout(t1); clearTimeout(t2); stopIntro(0.2); };
+    const begin = () => {
+      raf = requestAnimationFrame(() => requestAnimationFrame(start));
+      safety = window.setTimeout(start, 400); // a page in the background draws no frames
+    };
+    // The 3D sun first draws its opening frame in its worker; the clock starts once it has,
+    // or, if this device cannot draw it sharp and smooth, the scene above starts instead.
+    if (sunWanted && canvasRef.current) {
+      startSun(canvasRef.current).then((h) => {
+        if (gone) { h?.stop(); return; }
+        sunRef.current = h;
+        setSun(h ? 'on' : 'off');
+        begin();
+      });
+    } else begin();
+    return () => { gone = true; cancelAnimationFrame(raf); cancelAnimationFrame(raf2); clearTimeout(safety); clearTimeout(t1); clearTimeout(t2); stopIntro(0.2); sunRef.current?.stop(); sunRef.current = null; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reduce]);
 
@@ -180,6 +212,7 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
       tx = Math.max(-1, Math.min(1, nx)); ty = Math.max(-1, Math.min(1, ny));
       world.style.setProperty('--ry', `${(tx * maxY).toFixed(2)}deg`);
       world.style.setProperty('--rx', `${(-ty * maxX).toFixed(2)}deg`);
+      sunRef.current?.tilt(tx, ty);
     };
     const onMove = (e: PointerEvent) => aim(e.clientX / window.innerWidth * 2 - 1, e.clientY / window.innerHeight * 2 - 1);
     const onTilt = (e: DeviceOrientationEvent) => { if (e.gamma == null || e.beta == null) return; aim(e.gamma / 30, (e.beta - 45) / 30); };
@@ -204,11 +237,16 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
     };
   }, [phase === 'done', reduce, plain, flat]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Once the app is showing, the sun's worker and its graphics memory are let go.
+  useEffect(() => { if (phase === 'done') { sunRef.current?.stop(); sunRef.current = null; } }, [phase]);
+
   if (phase === 'done') return null;
 
-  const cls = ['hz fixed inset-0 z-[200] overflow-hidden', plain ? 'hz-plain' : '', flat ? 'hz-flat' : '', phase === 'out' ? 'hz-out' : '', reduce ? 'hz-still' : ''].filter(Boolean).join(' ');
+  const cls = ['hz fixed inset-0 z-[200] overflow-hidden', go ? 'hz-go' : '', sun !== 'off' ? 'hz-sun3d' : '', plain ? 'hz-plain' : '', flat ? 'hz-flat' : '', phase === 'out' ? 'hz-out' : '', reduce ? 'hz-still' : ''].filter(Boolean).join(' ');
   return (
     <div ref={rootRef} className={cls} style={{ '--s': `${unit}px` } as CSSProperties} aria-hidden onClick={() => skipRef.current()}>
+      {/* The 3D sun, drawn by its worker at the screen's own sharpness (services/sunWorker). */}
+      {sunWanted && sun !== 'off' && <canvas ref={canvasRef} className="hz-canvas" />}
       <div className="hz-scene">
         <div className="hz-world" ref={worldRef}>
           <div className="hz-plane" style={at(-420)}><div className="hz-stars" style={{ boxShadow: stars }} /></div>

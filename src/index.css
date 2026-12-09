@@ -1912,6 +1912,18 @@ a:focus-visible {
 /* Less motion asked for: the finished scene, then a quick fade. */
 .hz-still *, .hz-still { animation-duration: 1ms !important; animation-delay: 0s !important; animation-iteration-count: 1 !important; }
 .hz-still.hz-out { animation: hz-fade .3s ease forwards !important; }
+/* The 3D sun (owner, 2026-12-09, "Dawn over the dunes"; services/sunWorker): the sky, the
+   sun and the dunes are drawn by the graphics chip in a worker at the screen's own sharpness,
+   so the flat sky, sun and ground above step aside; the name, the welcome and the ending stay.
+   The scene is a night sky in every theme, so its words are light in every theme. */
+.hz-sun3d { background: #020103; }
+.hz-sun3d .hz-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.hz-sun3d .hz-scene { background: none; }
+.hz-sun3d .hz-stars, .hz-sun3d .hz-dawn, .hz-sun3d .hz-sunmask, .hz-sun3d .hz-ground, .hz-sun3d .hz-spill,
+.hz-sun3d .hz-bloom, .hz-sun3d .hz-line, .hz-sun3d .hz-streak, .hz-sun3d .hz-spark, .hz-sun3d .hz-flash { display: none; }
+.hz-sun3d .hz-sub { color: #d6c3a0; }
+.hz-sun3d .hz-hello { color: #f3e6cf; }
+.hz-sun3d .hz-vignette, [data-mode="light"] .hz-sun3d .hz-vignette { background: radial-gradient(120% 95% at 50% 55%, transparent 60%, rgba(0, 0, 0, .45) 100%); }
 
 
 
