@@ -2,12 +2,12 @@
  * Sahrae's title gold (owner, 2026-12-09: "change the sahrae gold ... entirely
  * across the app ... the exact features like the texture ... the sizes,
  * articles", from a vintage film-title picture; then "go with the deco
- * capitals and build it"; then chose Imbue from tall narrow options, asked for
- * the grooves of the picture and "a uniform gold that is light", with no dark
- * line across the letters).
+ * capitals and build it"; asked for the grooves of the picture and "a uniform
+ * gold that is light", with no dark line across the letters; then went back to
+ * the lettering of that morning: "let go back to the older font we had").
  *
- * The look: tall, narrow, high-contrast lettering (Imbue, open licence, bundled
- * with the app), an oversized first letter, short words ("the", "for you") set
+ * The look: the app's own lettering (Outfit for the name, Fraunces for titles,
+ * both bundled), an oversized first letter, short words ("the", "for you") set
  * small and stacked, and raised gold: bronze depth beneath, a dark rim, a
  * chiselled face that catches the light on its edges, an engraved groove inside
  * each heavy stroke, one even light gold and a soft brushed grain.
@@ -126,6 +126,13 @@ export function metalPalette(v: { hi?: string; g1?: string; g2?: string; deep?: 
 /** Where the groove sits inside a stroke and how wide it is, in drawing units (k). */
 export const GROOVE = { inset: 4.5, width: 1.1 };
 
+/** A lettering: its family name, weight, tracking (in em) and any variable-font settings. */
+export interface Face { family: string; weight: number; tracking: number; variation?: string }
+/** The name, as it was set that morning: Outfit at its heaviest, tightly tracked (.brand-mark). */
+export const NAME_FACE: Face = { family: 'SahraeName', weight: 800, tracking: -0.05 };
+/** Titles, as they were set that morning: Fraunces at 620, a little soft (.lux-h), at its text-size optical cut. */
+export const TITLE_FACE: Face = { family: 'SahraeTitle', weight: 620, tracking: -0.016, variation: "'SOFT' 40, 'WONK' 0, 'opsz' 36" };
+
 export type Measure = (text: string, size: number, letterSpacing?: number) => { w: number; cap: number };
 
 export const esc = (s: string) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));
@@ -145,9 +152,11 @@ export interface GoldOut {
  * Nothing in it moves: a moving part would make the graphics chip redraw the
  * light on every frame. Sparkles are separate page layers (GoldTitle).
  */
-export function goldSvg(parts: Part[], o: { measure: Measure; fontData: string; palette?: Palette; sub?: string; light?: boolean }): GoldOut {
-  const P = o.palette || GOLD, M = o.measure;
-  const F = 'SahraeTitle';
+export function goldSvg(parts: Part[], o: { measure: Measure; fontData: string; face?: Face; palette?: Palette; sub?: string; light?: boolean }): GoldOut {
+  const P = o.palette || GOLD, FC = o.face || TITLE_FACE;
+  const F = FC.family;
+  // Every measurement includes the face's tracking, as the drawing does.
+  const M: Measure = (s, size, ls) => o.measure(s, size, ls ?? FC.tracking * size);
   let capMax = 1;
   for (const p of parts) if (p.t) capMax = Math.max(capMax, M(p.t, p.size).cap);
   const k = capMax / 110;
@@ -171,11 +180,11 @@ export function goldSvg(parts: Part[], o: { measure: Measure; fontData: string; 
     const half = sw / 2 + ss * 1.2, reach = Math.max(half + ss, Math.min(W / 2 - 4 * k, half + capMax * 1.15));
     const curl = (d: number) => `M ${n(d * half)} ${n(sy - ss * 0.36)} L ${n(d * (reach - capMax * 0.16))} ${n(sy - ss * 0.36)} C ${n(d * (reach - capMax * 0.04))} ${n(sy - ss * 0.36)} ${n(d * reach)} ${n(sy - ss * 0.9)} ${n(d * (reach - capMax * 0.07))} ${n(sy - ss * 1.25)} C ${n(d * (reach - capMax * 0.13))} ${n(sy - ss * 1.55)} ${n(d * (reach - capMax * 0.2))} ${n(sy - ss * 1.05)} ${n(d * (reach - capMax * 0.12))} ${n(sy - ss * 0.86)}`;
     const swell = (d: number) => `M ${n(d * half)} ${n(sy - ss * 0.36)} Q ${n(d * (half + (reach - half) * 0.45))} ${n(sy - ss * 0.05)} ${n(d * (reach - capMax * 0.16))} ${n(sy - ss * 0.36)}`;
-    sub = `<g transform="translate(${n(W / 2)} 0)" filter="url(#s)">${[-1, 1].map((d) => `<path d="${curl(d)}" fill="none" stroke="url(#h)" stroke-width="${n(2.2 * k)}" stroke-linecap="round"/><path d="${swell(d)}" fill="none" stroke="url(#h)" stroke-width="${n(1.3 * k)}" stroke-linecap="round"/>`).join('')}<text x="0" y="${n(sy)}" text-anchor="middle" font-family="${F}" font-weight="900" font-size="${n(ss)}" letter-spacing="${n(ls)}" fill="url(#h)">${esc(o.sub)}</text></g>`;
+    sub = `<g transform="translate(${n(W / 2)} 0)" filter="url(#s)">${[-1, 1].map((d) => `<path d="${curl(d)}" fill="none" stroke="url(#h)" stroke-width="${n(2.2 * k)}" stroke-linecap="round"/><path d="${swell(d)}" fill="none" stroke="url(#h)" stroke-width="${n(1.3 * k)}" stroke-linecap="round"/>`).join('')}<text x="0" y="${n(sy)}" text-anchor="middle" font-family="${F}" font-weight="${FC.weight}"${FC.variation ? ` style="font-variation-settings:${FC.variation}"` : ''} font-size="${n(ss)}" letter-spacing="${n(ls)}" fill="url(#h)">${esc(o.sub)}</text></g>`;
     H = capMax + sy + ss * 0.4;
   }
   const pad = 14 * k, dx = 0.022, dy = 0.04, steps = 7;
-  const t = (e: (typeof els)[number], a: string) => `<text x="${n(e.x)}" y="${n(e.y)}" font-family="${F}" font-weight="900" font-size="${n(e.size)}" ${a}>${esc(e.s)}</text>`;
+  const t = (e: (typeof els)[number], a: string) => `<text x="${n(e.x)}" y="${n(e.y)}" font-family="${F}" font-weight="${FC.weight}" font-size="${n(e.size)}" letter-spacing="${n(FC.tracking * e.size)}"${FC.variation ? ` style="font-variation-settings:${FC.variation}"` : ''} ${a}>${esc(e.s)}</text>`;
   const stops = (c: string[]) => c.map((s, i) => `<stop offset="${n(i / (c.length - 1))}" stop-color="${s}"/>`).join('');
   const faceStops = [0, 0.12, 0.3, 0.44, 0.5, 0.56, 0.7, 0.84, 0.94, 1].map((off, i) => `<stop offset="${off}" stop-color="${P.face[i]}"/>`).join('');
   const grads = els.map((e, i) => `<linearGradient id="g${i}" gradientUnits="userSpaceOnUse" x1="0" y1="${n(e.y - e.cap)}" x2="0" y2="${n(e.y)}">${faceStops}</linearGradient>`).join('');

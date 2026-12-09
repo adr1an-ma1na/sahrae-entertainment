@@ -95,7 +95,7 @@ export default function Navbar({ activeTab, setActiveTab, onPlay }: NavbarProps)
             onClick={() => setActiveTab('home')}
           >
             {/* SAHRAE alone: "ENTERTAINMENT" ran under the search and bell icons on tablets and small laptops (2026-11-01). */}
-            <GoldTitle text="SAHRAE" className="h-[42px] md:h-[50px] align-middle" />
+            <GoldTitle text="SAHRAE" className="h-[34px] md:h-[40px] align-middle" />
           </h1>
           {/* Section nav now lives in the Sidebar (desktop) + BottomTabBar (mobile). */}
         </div>

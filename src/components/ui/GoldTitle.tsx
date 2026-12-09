@@ -1,6 +1,7 @@
 import { useEffect, useState, useSyncExternalStore, type CSSProperties } from 'react';
-import decoFont from '@fontsource-variable/imbue/files/imbue-latin-opsz-normal.woff2?inline';
-import { goldSvg, metalPalette, titleParts, type Palette } from '../../services/goldCore';
+import nameFont from '@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2?inline';
+import titleFont from '@fontsource-variable/fraunces/files/fraunces-latin-full-normal.woff2?inline';
+import { NAME_FACE, TITLE_FACE, goldSvg, metalPalette, titleParts, type Face, type Palette } from '../../services/goldCore';
 
 /**
  * A title in Sahrae's raised gold (services/goldCore): the wordmark, section
@@ -8,12 +9,15 @@ import { goldSvg, metalPalette, titleParts, type Palette } from '../../services/
  *
  * Each title is drawn once into an image and kept, so scrolling, a TV's
  * remote and the opening only move a finished picture: the light on the metal
- * is never recalculated while anything moves. The lettering ships inside the
- * app (Imbue, open licence, with its weight and optical-size axes: fine hairlines
- * at title size, sturdier strokes on a button), so it looks the same offline and on a TV.
+ * is never recalculated while anything moves. The lettering is the app's own
+ * from before the gold (owner, 2026-12-09: "the older font we had"): Outfit for
+ * the name, Fraunces for titles. Both ship inside the app (open licences), as
+ * an image can't fetch a font, so they look the same offline and on a TV.
  */
 
-export const DECO_FAMILY = 'SahraeTitle';
+const FONTS: [Face, string][] = [[NAME_FACE, nameFont], [TITLE_FACE, titleFont]];
+/** The name's lettering for the wordmark ("SAHRAE", and the S alone in a TV's narrow rail). */
+const isName = (text: string) => text === 'SAHRAE' || text === 'S';
 
 let fontReady: Promise<void> | null = null;
 /** Registers the bundled lettering for the page (buttons, measuring) once. */
@@ -21,23 +25,47 @@ export function loadDeco(): Promise<void> {
   if (fontReady) return fontReady;
   fontReady = (async () => {
     try {
-      const face = new FontFace(DECO_FAMILY, `url(${decoFont}) format('woff2')`, { weight: '100 900' });
-      await face.load();
-      document.fonts.add(face);
+      await Promise.all(FONTS.map(async ([f, data]) => {
+        const face = new FontFace(f.family, `url(${data}) format('woff2')`, { weight: '100 900' });
+        await face.load();
+        document.fonts.add(face);
+      }));
     } catch { /* the plain gold text stays */ }
   })();
   return fontReady;
 }
 
 const cv = typeof document !== 'undefined' ? document.createElement('canvas').getContext('2d') : null;
-function measure(text: string, size: number, ls = 0) {
-  if (!cv) return { w: text.length * size * 0.6, cap: size * 0.7 };
-  cv.font = `900 ${size}px "${DECO_FAMILY}"`;
+// Widths are measured with exactly the settings the drawing uses (weight,
+// tracking, softness, optical size): a canvas can't apply a font's variable
+// settings, and measuring without them cut the end off "tonight".
+let ruler: HTMLSpanElement | null = null;
+function widthOf(f: Face, text: string, size: number, ls: number): number | null {
+  if (typeof document === 'undefined' || !document.body) return null;
+  if (!ruler) {
+    ruler = document.createElement('span');
+    ruler.setAttribute('aria-hidden', 'true');
+    ruler.style.cssText = 'position:absolute;left:-99999px;top:0;visibility:hidden;white-space:pre;line-height:1;font-kerning:normal;contain:layout style';
+    document.body.appendChild(ruler);
+  }
+  ruler.style.fontFamily = `"${f.family}"`;
+  ruler.style.fontWeight = String(f.weight);
+  ruler.style.fontSize = `${size}px`;
+  ruler.style.letterSpacing = `${ls}px`;
+  ruler.style.fontVariationSettings = f.variation || 'normal';
+  ruler.textContent = text;
+  const w = ruler.getBoundingClientRect().width;
+  return w > 0 ? w : null;
+}
+const measureIn = (f: Face) => (text: string, size: number, ls = 0) => {
+  const exact = widthOf(f, text, size, ls);
+  if (!cv) return { w: exact ?? text.length * size * 0.6, cap: size * 0.7 };
+  cv.font = `${f.weight} ${size}px "${f.family}"`;
   try { (cv as unknown as { letterSpacing: string }).letterSpacing = `${ls}px`; } catch { /* older engines: spacing added below */ }
   const m = cv.measureText(text);
   const spaced = (cv as unknown as { letterSpacing?: string }).letterSpacing === `${ls}px`;
-  return { w: m.width + (spaced ? 0 : ls * text.length), cap: m.actualBoundingBoxAscent || size * 0.7 };
-}
+  return { w: exact ?? m.width + (spaced ? 0 : ls * text.length), cap: m.actualBoundingBoxAscent || size * 0.7 };
+};
 
 // The theme's metal, read from its colours; titles are redrawn when the theme changes.
 let palette: Palette | null = null, light = false, version = 0;
@@ -75,7 +103,8 @@ function draw(text: string, sub: string | undefined, plain: boolean) {
   const key = `${version}|${plain ? 1 : 0}|${sub || ''}|${text}`;
   let hit = cache.get(key);
   if (!hit) {
-    const out = goldSvg(titleParts(text, 100, plain), { measure, fontData: decoFont, palette: palette || undefined, sub, light });
+    const [face, data] = FONTS[isName(text) ? 0 : 1];
+    const out = goldSvg(titleParts(text, 100, plain), { measure: measureIn(face), fontData: data, face, palette: palette || undefined, sub, light });
     const src = URL.createObjectURL(new Blob([out.svg], { type: 'image/svg+xml' }));
     hit = { src, ratio: out.w / out.h, glints: out.glints };
     cache.set(key, hit);

@@ -2,7 +2,7 @@
 // The title gold (owner, 2026-12-09: the gold of a film-title picture "entirely across
 // the app ... the texture ... the sizes, articles", then "go with the deco capitals").
 import { readFileSync, existsSync } from 'node:fs';
-import { GOLD, INITIAL, goldSvg, metalPalette, titleParts } from './src/services/goldCore.ts';
+import { GOLD, INITIAL, NAME_FACE, goldSvg, metalPalette, titleParts } from './src/services/goldCore.ts';
 
 let pass = 0, fail = 0;
 const eq = (name, a, b) => { if (JSON.stringify(a) === JSON.stringify(b)) { pass++; console.log('  ok', name); } else { fail++; console.log('  FAIL', name, JSON.stringify(a), '!=', JSON.stringify(b)); } };
@@ -43,7 +43,10 @@ const lum = (h) => { const v = [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 
 eq('every stop of the face is light gold', Math.min(...GOLD.face.map(lum)) > 0.6, true);
 eq('other themes: the same even light metal, no dark stop', Math.min(...metalPalette({ hi: '#E8ECFF', g1: '#7D8FF5', g2: '#4F5FD8', deep: '#2A3890' }).face.map(lum)) > 0.3, true);
 eq('an engraved groove inside each heavy stroke (as on the picture)', (out.svg.match(/operator="erode"/g) || []).length === 2 && out.svg.includes('in2="i2" operator="out" result="ring"'), true);
-eq('lettering at its heaviest weight, with the font\'s weight range declared', out.svg.includes("font-weight:100 900;src:url(") && out.svg.includes('font-weight="900"'), true);
+eq('titles in the morning\'s Fraunces settings (owner: "the older font we had")', out.svg.includes("font-weight:100 900;src:url(") && out.svg.includes('font-family="SahraeTitle" font-weight="620"') && out.svg.includes("font-variation-settings:'SOFT' 40, 'WONK' 0, 'opsz' 36"), true);
+const nameOut = goldSvg(titleParts('SAHRAE'), { measure, fontData: 'x', face: NAME_FACE });
+eq('the name in the morning\'s Outfit: heaviest weight, tightly tracked', nameOut.svg.includes('font-family="SahraeName" font-weight="800"') && nameOut.svg.includes('letter-spacing="-5"') && !nameOut.svg.includes('font-variation-settings'), true);
+eq('the app picks the name\'s lettering for the wordmark only', read('src/components/ui/GoldTitle.tsx').includes("const isName = (text: string) => text === 'SAHRAE' || text === 'S';"), true);
 eq('the buttons start in the same light gold', css.includes('--gm-4: #ffd66a;') && !css.includes('var(--gm-2) 62%, var(--gm-3)'), true);
 eq('the scroll and ENTERTAINMENT under the name', out.svg.includes('>ENTERTAINMENT</text>') && (out.svg.match(/stroke-linecap="round"/g) || []).length === 4, true);
 eq('nothing in it moves (a moving part would redraw the light every frame)', /<animate|@keyframes|animation/.test(out.svg), false);
@@ -53,7 +56,7 @@ eq('titles are written safely', odd.svg.includes('&amp;') && odd.svg.includes('&
 
 console.log('\nacross the app');
 const gt = read('src/components/ui/GoldTitle.tsx'), lux = read('src/components/ui/Lux.tsx');
-eq('the lettering ships with the app (works offline and on a TV)', gt.includes("from '@fontsource-variable/imbue/files/imbue-latin-opsz-normal.woff2?inline'") && existsSync('node_modules/@fontsource-variable/imbue/LICENSE'), true);
+eq('the lettering ships with the app (works offline and on a TV)', gt.includes("from '@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2?inline'") && gt.includes("from '@fontsource-variable/fraunces/files/fraunces-latin-full-normal.woff2?inline'") && existsSync('node_modules/@fontsource-variable/outfit/LICENSE') && existsSync('node_modules/@fontsource-variable/fraunces/LICENSE'), true);
 eq('each title drawn once and kept', gt.includes('const cache = new Map') && gt.includes('URL.createObjectURL(new Blob([out.svg]'), true);
 eq('redrawn in the new colours when the theme changes', gt.includes("attributeFilter: ['class', 'data-mode']"), true);
 eq('ready before the first title', read('src/main.tsx').includes('void primeGold();'), true);
@@ -61,8 +64,8 @@ for (const [file, needle] of [['src/components/Sidebar.tsx', '<GoldTitle text="S
   eq(`the name in ${file.split('/').pop()}`, read(file).includes(needle), true);
 }
 eq('no plain gold wordmark left', /className="text-gold[^"]*">SAHRAE/.test([read('src/components/Sidebar.tsx'), read('src/components/Navbar.tsx'), read('src/App.tsx'), read('src/components/Onboarding.tsx'), read('src/components/SignInGate.tsx')].join('')), false);
-eq('section and chapter titles lettered in it', lux.includes('<GoldTitle text={title} className="h-[38px] md:h-[48px]" />') && lux.includes('<GoldTitle text={title} className="h-[60px] md:h-[90px]" />'), true);
-eq('the buttons in the same metal and capitals', css.includes('.btn-gold, .lux-btn {\n  font-family: SahraeTitle') && css.includes('background-image: var(--gm-brush), var(--gm-face);'), true);
+eq('section and chapter titles lettered in it', lux.includes('<GoldTitle text={title} className="h-[30px] md:h-[38px]" />') && lux.includes('<GoldTitle text={title} className="h-[48px] md:h-[72px]" />'), true);
+eq('the buttons in the same metal and capitals', !/\.btn-gold, \.lux-btn \{\n  font-family/.test(css) && css.includes('background-image: var(--gm-brush), var(--gm-face);'), true);
 eq('bronze depth beneath the buttons', css.includes('0 2px 0 var(--gm-side-1),\n    0 3px 0 var(--gm-side-2)'), true);
 eq('sparkles only turn and fade, and rest on a TV, weak graphics, or less motion', /@keyframes gold-twinkle \{[^}]*\}[^@]*/.test(css) && css.includes('html.tv-mode .gold-glint, html.low-gfx .gold-glint { display: none; }') && css.includes('@media (prefers-reduced-motion: reduce) { .gold-glint { display: none; } }'), true);
 eq('the selected tab is the same metal', css.includes('.nav-on::before {\n  background-color: var(--gm-2); background-image: var(--gm-brush), var(--gm-face);'), true);
