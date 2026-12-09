@@ -481,6 +481,64 @@
     }
     if (!warm && parent !== window.top) up({ sahrae: 'warm?' });
 
+    // ── Sharpening, TV only (owner, 2026-12-09) ──
+    // down {sahrae:'sharpen', level} (0 Off, 1 Sharp, 2 Sharper), up {sahrae:'sharpen-state', level, ok, why}.
+    // A light unsharp mask on the film (an SVG convolution, run by the graphics chip),
+    // for the 720p and 1080p these servers send to a 4K TV. Only the film, never the
+    // player's buttons; nothing on a picture already 4K; off by itself if the box starts
+    // dropping frames. Same numbers as src/services/sharpen.ts.
+    var SHARP = [0, 0.2, 0.45], sharpLevel = 0, sharpSlow = false, sharpWatch = 0;
+    function sharpKernel(a) { var n = -a, c = 1 + 4 * a; return [0, n, 0, n, c, n, 0, n, 0].map(function (x) { return +x.toFixed(3); }).join(' '); }
+    function sharpUrl(a) {
+      var id = 'sahrae-sharp', m = document.getElementById(id + '-m');
+      if (!m) {
+        var NS = 'http://www.w3.org/2000/svg', svg = document.createElementNS(NS, 'svg'), fl = document.createElementNS(NS, 'filter');
+        svg.setAttribute('aria-hidden', 'true');
+        svg.setAttribute('style', 'position:absolute;width:0;height:0;overflow:hidden;pointer-events:none');
+        [['id', id], ['x', '0'], ['y', '0'], ['width', '1'], ['height', '1'], ['color-interpolation-filters', 'sRGB']].forEach(function (p) { fl.setAttribute(p[0], p[1]); });
+        m = document.createElementNS(NS, 'feConvolveMatrix');
+        [['id', id + '-m'], ['order', '3'], ['divisor', '1'], ['edgeMode', 'duplicate'], ['preserveAlpha', 'true']].forEach(function (p) { m.setAttribute(p[0], p[1]); });
+        fl.appendChild(m); svg.appendChild(fl);
+        (document.body || document.documentElement).appendChild(svg);
+      }
+      m.setAttribute('kernelMatrix', sharpKernel(a));
+      return 'url(#' + id + ')';
+    }
+    function sharpOff(v) {
+      if (v && v.__sahraeSharp) { v.style.filter = v.__sahraeSharpWas || ''; v.__sahraeSharp = false; }
+      clearInterval(sharpWatch); sharpWatch = 0;
+    }
+    function sharpState(ok, why) { up({ sahrae: 'sharpen-state', level: ok ? sharpLevel : 0, ok: ok, why: why || '' }); }
+    function sharpen(level) {
+      sharpLevel = level === 1 || level === 2 ? level : 0;
+      var v = film();
+      if (!v) return; // not yet, or not the frame with the film: tried again as it plays
+      if (!sharpLevel) { sharpOff(v); sharpState(true); return; }
+      if (sharpSlow) { sharpState(false, 'slow'); return; }
+      if (!(v.videoHeight > 0)) return; // its size is not known yet: tried again as it plays
+      if (v.videoHeight >= 1800) { sharpOff(v); sharpState(false, 'uhd'); return; }
+      if (!v.__sahraeSharp) v.__sahraeSharpWas = v.style.filter || '';
+      v.style.filter = sharpUrl(SHARP[sharpLevel]);
+      v.__sahraeSharp = true;
+      sharpState(true);
+      // Ten seconds of playing at a time: over 8% of frames dropped and it goes off.
+      clearInterval(sharpWatch);
+      if (!v.getVideoPlaybackQuality) return;
+      var q0 = v.getVideoPlaybackQuality(), played = 0;
+      sharpWatch = setInterval(function () {
+        if (!v.__sahraeSharp) { clearInterval(sharpWatch); return; }
+        if (v.paused || document.hidden) return;
+        played += 2;
+        if (played < 10) return;
+        var q = v.getVideoPlaybackQuality(), total = q.totalVideoFrames - q0.totalVideoFrames, lost = q.droppedVideoFrames - q0.droppedVideoFrames;
+        q0 = q; played = 0;
+        if (total > 60 && lost / total > 0.08) { sharpSlow = true; sharpOff(v); sharpState(false, 'slow'); }
+      }, 2000);
+    }
+    document.addEventListener('playing', function (e) {
+      if (sharpLevel && !sharpSlow && e.target && e.target.tagName === 'VIDEO' && !e.target.__sahraeSharp) sharpen(sharpLevel);
+    }, true);
+
     // ── Volume boost (owner, 2026-11-20: "volume boost just like the CinemaOS server") ──
     // down {sahrae:'boost', g} (1 = normal, up to 3), up {sahrae:'boost-state', ok, g, why}.
     // The film's sound goes through a gain and a limiter, so loud scenes do not
@@ -612,7 +670,8 @@
         else if (d.sahrae === 'wake') wake();
         else if (d.sahrae === 'warm-yes') warm = true;
         else if (d.sahrae === 'boost' && typeof d.g === 'number') boost(d.g);
-      } else if (d.sahrae === 'frame-options' || d.sahrae === 'frame-clock' || d.sahrae === 'boost-state' || d.sahrae === 'frame-touch') {
+        else if (d.sahrae === 'sharpen' && typeof d.level === 'number') sharpen(d.level);
+      } else if (d.sahrae === 'frame-options' || d.sahrae === 'frame-clock' || d.sahrae === 'boost-state' || d.sahrae === 'sharpen-state' || d.sahrae === 'frame-touch') {
         up(d);
       } else if (d.sahrae === 'warm?' && warm && e.source) {
         try { e.source.postMessage({ sahrae: 'warm-yes' }, '*'); } catch (x) {}

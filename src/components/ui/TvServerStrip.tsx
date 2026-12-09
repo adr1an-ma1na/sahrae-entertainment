@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
-import { Server, Gauge, Volume2, Subtitles } from 'lucide-react';
+import { Server, Gauge, Volume2, Subtitles, Sparkles } from 'lucide-react';
 import { setTvBackHandler, tvFocus } from '../../tv/spatialNavigation';
 import { isOriginal, honestQuality, type Choice, type PlayerChoices } from '../../services/playerChoices';
 import type { SubSize } from '../../services/trackPrefs';
+import { SHARP_LABELS, type SharpLevel, type SharpWhy } from '../../services/sharpen';
 
 /** How long the strip stays with nothing pressed. */
 const IDLE_MS = 7000;
@@ -95,7 +96,7 @@ function ChoiceRow({ title, icon, items, on, onPick, min = 2 }: { title: string;
   );
 }
 
-export function TvServerStrip({ servers, active, onPick, onFocusServer, choices, original, subSize, onSubs, onAudio, onSize, boost, subsNote, children }: {
+export function TvServerStrip({ servers, active, onPick, onFocusServer, choices, original, subSize, onSubs, onAudio, onSize, boost, picture, subsNote, children }: {
   servers: StripServer[];
   /** Index in `servers` of the one playing. */
   active: number;
@@ -116,6 +117,11 @@ export function TvServerStrip({ servers, active, onPick, onFocusServer, choices,
    * remote should bring the boost and the subtitles with the servers). 1 is normal.
    */
   boost?: { value: number; ok: boolean | null; onPick: (g: number) => void };
+  /**
+   * Picture sharpening (services/sharpen, owner 2026-12-09). `note`: why it is off now,
+   * 'slow' (this box dropped frames, so it stepped down) or 'uhd' (already 4K).
+   */
+  picture?: { value: SharpLevel; note: SharpWhy | null; onPick: (l: SharpLevel) => void };
   /** Said in the Subtitles row when the server lists none (Sahrae reaches the player but found none). */
   subsNote?: string;
   /** Anything else offered on the strip, after the servers. */
@@ -161,6 +167,12 @@ export function TvServerStrip({ servers, active, onPick, onFocusServer, choices,
         <ChoiceRow title={boost.ok === false ? "Volume boost · this server's sound cannot be boosted" : 'Volume boost'} icon={<Volume2 className="w-4 h-4" />} min={1}
           items={[1, 1.5, 2, 3].map((g) => ({ id: Math.round(g * 100), label: g === 1 ? 'Normal' : `${g * 100}%` }))}
           on={Math.round(boost.value * 100)} onPick={(id) => boost.onPick(id / 100)} />
+      )}
+      {picture && (
+        <ChoiceRow title={picture.note === 'slow' ? 'Picture · this TV box could not keep up, so it stepped down'
+          : picture.note === 'uhd' ? 'Picture · already 4K, nothing to sharpen' : 'Picture'} icon={<Sparkles className="w-4 h-4" />} min={1}
+          items={SHARP_LABELS.map((label, id) => ({ id, label }))}
+          on={picture.value} onPick={(id) => picture.onPick(id as SharpLevel)} />
       )}
       {choices && choices.subs.length > 0 && choices.subsOn >= 0 && onSize && (
         <ChoiceRow title="Subtitle size" icon={<Subtitles className="w-4 h-4" />}

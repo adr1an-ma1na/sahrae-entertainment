@@ -5,6 +5,7 @@ import { useHls } from '../services/hlsLoader';
 import { pictureRule, heightLabel, type PictureSetting } from '../services/cleanStream';
 import { isTvBuild } from '../tv/tvViewport';
 import { qualityList, audioList, subsList, type PlayerChoices } from '../services/playerChoices';
+import { sharpenVideo, type SharpLevel, type SharpWhy } from '../services/sharpen';
 
 /**
  * Sahrae's own film and episode player, used in the Android app (phone,
@@ -40,13 +41,17 @@ export interface CleanPlayerProps {
    */
   onFullscreen?: () => void;
   isFull?: boolean;
+  /** Picture sharpening on a TV (services/sharpen): 0 Off, 1 Sharp, 2 Sharper. */
+  sharpen?: SharpLevel;
+  /** Whether it is on, and why not (the box could not keep up, or the picture is already 4K). */
+  onSharpen?: (ok: boolean, why?: SharpWhy) => void;
   /** Volume boost, 1 (normal) to 3 (owner, 2026-11-20: "volume boost like CinemaOS"). */
   boost?: number;
   /** Whether the boost could be applied (the sound engine may refuse until a tap). */
   onBoost?: (ok: boolean) => void;
 }
 
-export default function CleanPlayer({ src, picture, startAt = 0, onPlaying, onProgress, onEnded, onFail, onChoices, onClock, seekRef, onFullscreen, isFull, boost = 1, onBoost }: CleanPlayerProps) {
+export default function CleanPlayer({ src, picture, startAt = 0, onPlaying, onProgress, onEnded, onFail, onChoices, onClock, seekRef, onFullscreen, isFull, boost = 1, onBoost, sharpen = 0, onSharpen }: CleanPlayerProps) {
   const Hls = useHls();
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<HlsT | null>(null);
@@ -95,6 +100,13 @@ export default function CleanPlayer({ src, picture, startAt = 0, onPlaying, onPr
     if (ctx.state === 'running') route(); else ctx.resume().then(route, () => onBoostRef.current?.(false));
   }, [boost]);
   useEffect(() => () => { try { void boostRef.current?.ctx.close(); } catch { /* gone */ } }, []);
+  const onSharpenRef = useRef(onSharpen);
+  onSharpenRef.current = onSharpen;
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!v) return;
+    return sharpenVideo(v, sharpen, (ok, why) => onSharpenRef.current?.(ok, why));
+  }, [sharpen, src]);
   const cb = useRef({ onPlaying, onProgress, onEnded, onFail, onClock });
   cb.current = { onPlaying, onProgress, onEnded, onFail, onClock };
   useEffect(() => {

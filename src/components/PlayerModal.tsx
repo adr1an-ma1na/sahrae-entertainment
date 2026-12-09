@@ -43,6 +43,7 @@ import { readFrameOptions, languageLabel } from '../services/playerChoices';
 import { NO_CROWD, crowdChoice, fetchProof, fetchSeasonPlayable, nextServerRanked, reportPlay, titleKey, warmUp, type CrowdChoice, type ProofRow } from '../services/playProof';
 import { NO_CC, keepCaptionsOff } from '../services/ytCaptions';
 import { fetchSubFiles, subsUrl, type SubFile } from '../services/openSubs';
+import { readSharp, saveSharp, stepDown, type SharpLevel, type SharpWhy } from '../services/sharpen';
 
 /** How soon the crowd's answer must arrive to change the opening server; later it would interrupt a loading player. */
 const CROWD_FOLLOW_MS = 4000;
@@ -220,6 +221,22 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   const [boost, setBoostState] = useState<number>(() => { try { const n = Number(localStorage.getItem('sahrae.player.boost.v1')); return n >= 1 && n <= 3 ? n : 1; } catch { return 1; } });
   const [boostOk, setBoostOk] = useState<boolean | null>(null);
   const [showBoost, setShowBoost] = useState(false);
+  // Picture sharpening, TV only (services/sharpen). Sharp by default on a TV; one step
+  // down, remembered, when this box drops frames with it.
+  const [sharp, setSharpState] = useState<SharpLevel>(() => readSharp(isTelevision()));
+  const [sharpNote, setSharpNote] = useState<SharpWhy | null>(null);
+  const setSharp = (l: SharpLevel) => { setSharpState(l); saveSharp(l); setSharpNote(null); };
+  const slowStreamRef = useRef('');
+  const onSharpState = (ok: boolean, why?: string, stream?: string) => {
+    if (ok) { setSharpNote(null); return; }
+    if (why === 'uhd') { setSharpNote('uhd'); return; }
+    if (why === 'slow') {
+      setSharpNote('slow');
+      if (stream !== undefined && slowStreamRef.current === stream) return;
+      slowStreamRef.current = stream ?? '';
+      setSharpState((l) => { const n = stepDown(l); saveSharp(n); return n; });
+    }
+  };
   const setBoost = (g: number) => { setBoostState(g); try { localStorage.setItem('sahrae.player.boost.v1', String(g)); } catch { /* this film only */ } };
   // Subtitles on the website, where a server's own player cannot be reached (webSubs below).
   const [showWebSubs, setShowWebSubs] = useState(false);
@@ -1357,6 +1374,29 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
     return () => window.removeEventListener('message', onMsg);
   }, []);
   useEffect(() => { setBoostOk(null); }, [selectedServer, usingClean]);
+  // Sharpening into a server's own player on a TV: as the stream starts (its frames load
+  // at their own pace, so a few times) and whenever the setting changes.
+  const sharpStream = isOpen && isPlaying && !playingTrailer && !usingClean && isTelevision() && canFrameKick()
+    ? `${currentMediaId}|${selectedServer}|${refreshKey}|${selectedSeason}|${selectedEpisode}` : '';
+  const sharpStreamRef = useRef(sharpStream);
+  sharpStreamRef.current = sharpStream;
+  useEffect(() => {
+    if (!sharpStream) return;
+    const say = () => { try { iframeRef.current?.contentWindow?.postMessage({ sahrae: 'sharpen', level: sharp }, '*'); } catch { /* frame gone */ } };
+    const timers = [300, 2000, 6000, 14000].map((ms) => window.setTimeout(say, ms));
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [sharp, sharpStream]);
+  useEffect(() => {
+    const onMsg = (e: MessageEvent) => {
+      const d = e.data as { sahrae?: string; ok?: boolean; why?: string } | null;
+      if (!d || d.sahrae !== 'sharpen-state' || e.source !== iframeRef.current?.contentWindow) return;
+      onSharpState(!!d.ok, d.why, sharpStreamRef.current);
+    };
+    window.addEventListener('message', onMsg);
+    return () => window.removeEventListener('message', onMsg);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => { setSharpNote(null); }, [selectedServer, usingClean]);
   // The subtitle and audio language picked before, set on each new stream once it says what it has.
   const streamKey = `${currentMediaId}-${selectedServer}-${selectedSeason}-${selectedEpisode}-${refreshKey}-${usingClean ? 'clean' : 'frame'}`;
   const appliedRef = useRef('');
@@ -1528,6 +1568,8 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                         onChoices={setCleanChoices}
                         boost={boost}
                         onBoost={setBoostOk}
+                        sharpen={isTelevision() ? sharp : 0}
+                        onSharpen={(ok, why) => onSharpState(ok, why, `clean|${currentMediaId}|${selectedSeason}|${selectedEpisode}`)}
                       />
                     ) : clean.state === 'resolving' ? null : (
                     // On a TV, OK presses the server's own play button (services/nativeTap.ts).
@@ -1752,6 +1794,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                   onAudio={(id) => choices && pickAudio(choices, id)}
                   onSize={pickSize}
                   boost={trackReach ? { value: boost, ok: boostOk, onPick: setBoost } : undefined}
+                  picture={trackReach ? { value: sharp, note: sharpNote, onPick: setSharp } : undefined}
                   subsNote={trackReach ? (videoLoaded ? 'This server lists no subtitles for this title. Another server may.' : 'The subtitles appear here once the film starts.') : undefined}
                   onPick={(i) => { pickServer(i); strip.close(); }}>
                   {pointerOffered && !(clean.state === 'ready' && clean.url) && (
