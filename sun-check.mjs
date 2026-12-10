@@ -77,7 +77,10 @@ eq('each device measured once at full sharpness: full detail, less detail, or th
 eq('missed frames lower the detail next time, never the sharpness', wk.includes("type: 'slow'") && ctl.includes("cur?.tier === 'lite' ? 'off' : 'lite'"), true);
 eq('the canvas is sized by the sharpness rule, not stretched', ctl.includes('renderSize(w, h, window.devicePixelRatio || 1)') && ctl.includes('canvas.width = size.w; canvas.height = size.h;'), true);
 eq('a device that cannot keeps the CSS opening', tsx.includes("setSun(h ? 'on' : 'off')") && tsx.includes("sun !== 'off' ? 'hz-sun3d' : ''"), true);
-eq('not on weak graphics, nor when less motion is asked for', tsx.includes('!plain && !reduce && sunCandidate()'), true);
+eq('not when less motion is asked for; 2 GB (low-gfx, most TV boxes) does not rule it out (owner, 2026-12-10)', tsx.includes('!playedThisVisit() && !reduce && sunCandidate()') && !tsx.includes('!plain && !reduce && sunCandidate()'), true);
+eq('ruled out only by no graphics chip or a renderer that crashed', ctl.includes('if (safeGraphicsRequested() || gpuReport().software) return false;'), true);
+eq('a TV gets longer to start the worker', tsx.includes('isTelevision() ? SUN_WAIT_TV_MS : SUN_WAIT_MS') && /SUN_WAIT_TV_MS = 1800/.test(ctl), true);
+eq('a device that could not draw it tries again after a week; old measurements start afresh', ctl.includes('Date.now() - (s.at || 0) < SUN_RETRY_MS') && read('src/services/sunCore.ts').includes("SUN_KEY = 'sahrae.introSun.v2'"), true);
 eq('the clock starts after its first frame is drawn, sound with it', tsx.includes("sunRef.current?.go();\n      if (!reduce) playIntro(performance.now());"), true);
 eq('the dive starts with the page\'s, and with a skip', tsx.includes("setPhase('out'); diveSound(); sunRef.current?.out();") && tsx.includes('stopIntro(0.35);\n      sunRef.current?.out();'), true);
 eq('the worker is let go once the app shows', tsx.includes("if (phase === 'done') { sunRef.current?.stop();"), true);

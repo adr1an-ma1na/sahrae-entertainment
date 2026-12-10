@@ -5,13 +5,18 @@ import { isOriginal, honestQuality, type Choice, type PlayerChoices } from '../.
 import type { SubSize } from '../../services/trackPrefs';
 import { SHARP_LABELS, type SharpLevel, type SharpWhy } from '../../services/sharpen';
 
-/** How long the strip stays with nothing pressed. */
-const IDLE_MS = 7000;
+/**
+ * How long the strip stays with nothing pressed. It was 7 s and sat over the film
+ * (owner, 2026-12-10: the server controls should disappear immediately).
+ */
+export const STRIP_IDLE_MS = 3000;
 
 /**
  * On a TV, pressing Up at the top of a playing match or film brings the servers
  * across the top of the picture (owner, 2026-11-08). Left and right move along
  * them, OK switches, Down or Back puts them away, and they leave by themselves.
+ * Any pick (a server, quality, sound, subtitles, boost, picture) puts them away at
+ * once, back to the film (owner, 2026-12-10).
  */
 export function useTvServerStrip(enabled: boolean, picture: RefObject<HTMLElement | null>) {
   const [open, setOpen] = useState(false);
@@ -32,7 +37,7 @@ export function useTvServerStrip(enabled: boolean, picture: RefObject<HTMLElemen
   closeRef.current = close;
   const poke = () => {
     window.clearTimeout(timer.current);
-    timer.current = window.setTimeout(() => closeRef.current(), IDLE_MS);
+    timer.current = window.setTimeout(() => closeRef.current(), STRIP_IDLE_MS);
   };
 
   useEffect(() => {
@@ -81,14 +86,14 @@ export interface StripServer { id: string; label: string; detail?: string; down?
 
 const chip = 'shrink-0 h-12 px-5 rounded-full text-base font-bold flex items-center gap-2';
 
-function ChoiceRow({ title, icon, items, on, onPick, min = 2 }: { title: string; icon: ReactNode; items: Choice[]; on: number; onPick: (id: number) => void; min?: number }) {
+function ChoiceRow({ title, icon, items, on, onPick, onDone, min = 2 }: { title: string; icon: ReactNode; items: Choice[]; on: number; onPick: (id: number) => void; onDone?: () => void; min?: number }) {
   if (items.length < min) return null;
   return (
     <div data-strip-row className="mt-2">
       <p className="flex items-center gap-2 mb-1 text-xs font-bold uppercase tracking-[0.2em] text-zinc-300">{icon} {title}</p>
       <div className="flex items-center gap-3 overflow-x-auto scrollbar-hide py-2 px-1">
         {items.map((c) => (
-          <button key={c.id} type="button" onClick={() => onPick(c.id)} tabIndex={0} data-tv-focusable aria-pressed={c.id === on}
+          <button key={c.id} type="button" onClick={() => { onPick(c.id); onDone?.(); }} tabIndex={0} data-tv-focusable aria-pressed={c.id === on}
             className={`${chip} ${c.id === on ? 'bg-amber-400 text-amber-950' : 'bg-white/15 text-white'}`}>{c.label}</button>
         ))}
       </div>
@@ -96,11 +101,13 @@ function ChoiceRow({ title, icon, items, on, onPick, min = 2 }: { title: string;
   );
 }
 
-export function TvServerStrip({ servers, active, onPick, onFocusServer, choices, original, subSize, onSubs, onAudio, onSize, boost, picture, subsNote, children }: {
+export function TvServerStrip({ servers, active, onPick, onFocusServer, onDone, choices, original, subSize, onSubs, onAudio, onSize, boost, picture, subsNote, children }: {
   servers: StripServer[];
   /** Index in `servers` of the one playing. */
   active: number;
   onPick: (i: number) => void;
+  /** Puts the strip away: called after any choice is picked. */
+  onDone?: () => void;
   /** The remote has moved onto this server. */
   onFocusServer?: (i: number) => void;
   /** The quality, sound and subtitles the playing server offers. */
@@ -149,13 +156,13 @@ export function TvServerStrip({ servers, active, onPick, onFocusServer, choices,
         {children}
       </div>
       </div>
-      {choices && <ChoiceRow title={choices.real ? `Quality · now ${honestQuality(choices).label}` : "Quality"} icon={<Gauge className="w-4 h-4" />} items={choices.quality} on={choices.qualityOn} onPick={choices.pickQuality} />}
+      {choices && <ChoiceRow title={choices.real ? `Quality · now ${honestQuality(choices).label}` : "Quality"} icon={<Gauge className="w-4 h-4" />} items={choices.quality} on={choices.qualityOn} onPick={choices.pickQuality} onDone={onDone} />}
       {choices && <ChoiceRow title="Sound" icon={<Volume2 className="w-4 h-4" />}
         items={choices.audio.map((c) => (isOriginal(c.label, original) ? { ...c, label: `${c.label} · Original` } : c))}
-        on={choices.audioOn} onPick={onAudio || choices.pickAudio} />}
+        on={choices.audioOn} onPick={onAudio || choices.pickAudio} onDone={onDone} />}
       {choices && choices.subs.length > 0 && (
         <ChoiceRow title="Subtitles" icon={<Subtitles className="w-4 h-4" />} min={1}
-          items={[{ id: -1, label: 'Off' }, ...choices.subs]} on={choices.subsOn} onPick={onSubs || choices.pickSubs} />
+          items={[{ id: -1, label: 'Off' }, ...choices.subs]} on={choices.subsOn} onPick={onSubs || choices.pickSubs} onDone={onDone} />
       )}
       {subsNote && !(choices && choices.subs.length > 0) && (
         <div className="mt-2">
@@ -166,18 +173,18 @@ export function TvServerStrip({ servers, active, onPick, onFocusServer, choices,
       {boost && (
         <ChoiceRow title={boost.ok === false ? "Volume boost · this server's sound cannot be boosted" : 'Volume boost'} icon={<Volume2 className="w-4 h-4" />} min={1}
           items={[1, 1.5, 2, 3].map((g) => ({ id: Math.round(g * 100), label: g === 1 ? 'Normal' : `${g * 100}%` }))}
-          on={Math.round(boost.value * 100)} onPick={(id) => boost.onPick(id / 100)} />
+          on={Math.round(boost.value * 100)} onPick={(id) => boost.onPick(id / 100)} onDone={onDone} />
       )}
       {picture && (
         <ChoiceRow title={picture.note === 'slow' ? 'Picture · this TV box could not keep up, so it stepped down'
           : picture.note === 'hd' ? 'Picture · sharpens 720p and lower; this picture is sharper, so it is left as it is' : 'Picture · sharpens 720p and lower'} icon={<Sparkles className="w-4 h-4" />} min={1}
           items={SHARP_LABELS.map((label, id) => ({ id, label }))}
-          on={picture.value} onPick={(id) => picture.onPick(id as SharpLevel)} />
+          on={picture.value} onPick={(id) => picture.onPick(id as SharpLevel)} onDone={onDone} />
       )}
       {choices && choices.subs.length > 0 && choices.subsOn >= 0 && onSize && (
         <ChoiceRow title="Subtitle size" icon={<Subtitles className="w-4 h-4" />}
           items={[{ id: 0, label: 'Small' }, { id: 1, label: 'Medium' }, { id: 2, label: 'Large' }]}
-          on={subSize === 'S' ? 0 : subSize === 'L' ? 2 : 1} onPick={(id) => onSize(id === 0 ? 'S' : id === 2 ? 'L' : 'M')} />
+          on={subSize === 'S' ? 0 : subSize === 'L' ? 2 : 1} onPick={(id) => onSize(id === 0 ? 'S' : id === 2 ? 'L' : 'M')} onDone={onDone} />
       )}
     </div>
   );

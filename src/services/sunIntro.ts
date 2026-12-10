@@ -9,6 +9,8 @@
  * than a blurry or stuttering sun.
  */
 import { SUN_KEY, horizonY, renderSize, type SunTier, sunPalette, type RGB, type SunPalette } from './sunCore';
+import { gpuReport } from './gpu';
+import { safeGraphicsRequested } from './graphicsTier';
 
 export interface SunHandle {
   /** Starts the scene's clock (an absolute time, performance.timeOrigin + now). */
@@ -22,12 +24,17 @@ export interface SunHandle {
   size: { w: number; h: number };
 }
 
-interface Stored { tier: SunTier; w: number; h: number; miss?: number }
+interface Stored { tier: SunTier; w: number; h: number; miss?: number; at?: number }
+
+/** A device that could not draw the sun tries again after a week (a WebView update, a new box). */
+export const SUN_RETRY_MS = 7 * 86_400_000;
+/** A TV box starts the worker and builds the drawing program more slowly than a phone. */
+export const SUN_WAIT_MS = 700, SUN_WAIT_TV_MS = 1800;
 
 function readStored(): Stored | null {
   try { const v = JSON.parse(localStorage.getItem(SUN_KEY) || 'null'); return v && typeof v.tier === 'string' ? v : null; } catch { return null; }
 }
-function store(v: Stored): void { try { localStorage.setItem(SUN_KEY, JSON.stringify(v)); } catch { /* measured again next time */ } }
+function store(v: Stored): void { try { localStorage.setItem(SUN_KEY, JSON.stringify({ ...v, at: Date.now() })); } catch { /* measured again next time */ } }
 
 const absNow = () => performance.timeOrigin + performance.now();
 
@@ -37,13 +44,22 @@ function screenSize() {
   return { size, hz: horizonY(size.w, size.h) };
 }
 
-/** Whether to try the sun at all on this device and browser. */
+/**
+ * Whether to try the sun at all on this device and browser.
+ *
+ * Not ruled out by little memory or few cores (html.low-gfx): most TV boxes have
+ * 2 GB, and that kept the sun off every TV (owner, 2026-12-10). The sun is drawn
+ * by the graphics chip in a worker, so what rules it out is no graphics chip (a
+ * software renderer) or a renderer that crashed here; whether this chip keeps up
+ * is measured on the first run, as on any device.
+ */
 export function sunCandidate(): boolean {
   try {
     if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return false;
     if (!('transferControlToOffscreen' in HTMLCanvasElement.prototype)) return false;
+    if (safeGraphicsRequested() || gpuReport().software) return false;
     const s = readStored();
-    return !(s && s.tier === 'off');
+    return !(s && s.tier === 'off' && Date.now() - (s.at || 0) < SUN_RETRY_MS);
   } catch { return false; }
 }
 
@@ -77,7 +93,7 @@ export function themePalette(): SunPalette {
   } finally { probe.remove(); }
 }
 
-export function startSun(canvas: HTMLCanvasElement, waitMs = 700): Promise<SunHandle | null> {
+export function startSun(canvas: HTMLCanvasElement, waitMs = SUN_WAIT_MS): Promise<SunHandle | null> {
   return new Promise((resolve) => {
     let worker: Worker;
     const { size, hz } = screenSize();

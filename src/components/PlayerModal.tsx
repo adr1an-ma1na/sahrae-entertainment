@@ -1796,6 +1796,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                   boost={trackReach ? { value: boost, ok: boostOk, onPick: setBoost } : undefined}
                   picture={trackReach ? { value: sharp, note: sharpNote, onPick: setSharp } : undefined}
                   subsNote={trackReach ? (videoLoaded ? 'This server lists no subtitles for this title. Another server may.' : 'The subtitles appear here once the film starts.') : undefined}
+                  onDone={strip.close}
                   onPick={(i) => { pickServer(i); strip.close(); }}>
                   {pointerOffered && !(clean.state === 'ready' && clean.url) && (
                     <button type="button" onClick={() => { strip.close(); setPointerOn(true); }} tabIndex={0} data-tv-focusable

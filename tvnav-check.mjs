@@ -140,7 +140,7 @@ same('an old size (70%) steps from the standard', stepZoom(70, 1), 110);
   const card = readFileSync(new URL('./src/components/PosterCard.tsx', import.meta.url), 'utf8');
   same('a poster has a preview and a name while its picture loads', card.includes('data-tv-preview') && card.includes('poster-card-ph'), true);
   const app = readFileSync(new URL('./src/App.tsx', import.meta.url), 'utf8');
-  same('the large preview is for televisions only', app.includes('{isTelevision() && <TvFocusPreview />}'), true);
+  same('the large preview is for televisions only', app.includes('{isTelevision() ? <TvFocusPreview /> : <HoverPreview />}'), true);
 }
 
 // 3D motion (owner, 2026-11-17).

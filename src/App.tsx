@@ -59,6 +59,7 @@ import { RefreshCw, Heart, Search, Film, Users } from 'lucide-react';
 import { fetchTrending, fetchDiscover, searchMedia, fetchGenres, fetchRecommendations, MediaItem, Genre } from './services/tmdb';
 import { useMyList } from './hooks/useMyList';
 import TvFocusPreview from './components/TvFocusPreview';
+import HoverPreview from './components/HoverPreview';
 import { runNotifications, askForMatch, FOLLOWS_CHANGED, type RunInput } from './services/notify';
 import { OPEN_EVENT } from './services/deviceNotify';
 import { useWatchProgress } from './hooks/useWatchProgress';
@@ -915,7 +916,7 @@ export default function App() {
 
         <PlayerHost />
         
-        {isTelevision() && <TvFocusPreview />}
+        {isTelevision() ? <TvFocusPreview /> : <HoverPreview />}
         <GlobalAudioPlayer />
         <MusicPlayer />
         <PodcastProgressTracker />

@@ -3,7 +3,7 @@ import { Capacitor } from '@capacitor/core';
 import { isTelevision } from '../tv/spatialNavigation';
 import { t as tr } from '../i18n';
 import { diveSound, playIntro, releaseIntro, stopIntro } from '../services/introSound';
-import { startSun, sunCandidate, type SunHandle } from '../services/sunIntro';
+import { SUN_WAIT_MS, SUN_WAIT_TV_MS, startSun, sunCandidate, type SunHandle } from '../services/sunIntro';
 
 /**
  * The launch: Horizon (owner's choice, 2026-11-16, from three proposals; the
@@ -135,7 +135,8 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
   const showOnce = () => { if (shownRef.current) return; shownRef.current = true; onShown?.(); };
   const skipRef = useRef<() => void>(() => {});
   // The 3D sun: tried where the browser can draw it off the page's thread; 'wait' until its first frame is ready.
-  const [sunWanted] = useState(() => typeof window !== 'undefined' && !playedThisVisit() && !plain && !reduce && sunCandidate());
+  // Not ruled out by `plain`: that is set for 2 GB of memory, which most TV boxes have (sunCandidate).
+  const [sunWanted] = useState(() => typeof window !== 'undefined' && !playedThisVisit() && !reduce && sunCandidate());
   const [sun, setSun] = useState<'wait' | 'on' | 'off'>(sunWanted ? 'wait' : 'off');
   const [go, setGo] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -189,7 +190,7 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
     // The 3D sun first draws its opening frame in its worker; the clock starts once it has,
     // or, if this device cannot draw it sharp and smooth, the scene above starts instead.
     if (sunWanted && canvasRef.current) {
-      startSun(canvasRef.current).then((h) => {
+      startSun(canvasRef.current, isTelevision() ? SUN_WAIT_TV_MS : SUN_WAIT_MS).then((h) => {
         if (gone) { h?.stop(); return; }
         sunRef.current = h;
         setSun(h ? 'on' : 'off');

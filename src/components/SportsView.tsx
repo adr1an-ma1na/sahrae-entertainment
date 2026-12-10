@@ -1609,6 +1609,7 @@ export default function SportsView() {
                   active={playing.idx}
                   choices={sportChoices}
                   onFocusServer={warmServer}
+                  onDone={strip.close}
                   onPick={(i) => { selectSource(i); strip.close(); }}>
                   {isEmbedUrl && canTap() && (
                     <button type="button" onClick={() => { strip.close(); setSportPointer(true); }} tabIndex={0} data-tv-focusable

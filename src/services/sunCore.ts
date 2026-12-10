@@ -20,7 +20,9 @@
  */
 
 /** Stored per device: which detail the graphics chip keeps up with at full sharpness. */
-export const SUN_KEY = 'sahrae.introSun.v1';
+// v2 (2026-12-10): devices turned off under the old rules (TV boxes with 2 GB, a 0.7 s
+// start on a TV) are measured afresh.
+export const SUN_KEY = 'sahrae.introSun.v2';
 export type SunTier = 'full' | 'lite' | 'off';
 
 /** The sharpest the sun is drawn: 1080 lines (1920 × 1080 pixels at most). */
