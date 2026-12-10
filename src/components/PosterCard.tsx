@@ -2,7 +2,7 @@ import { Play, Star, Trash2 } from 'lucide-react';
 import { MediaItem, getImageUrl } from '../services/tmdb';
 import { usePreviewRef } from '../tv/focusPreview';
 import { isTelevision } from '../tv/spatialNavigation';
-import { hoverEnter, hoverLeave } from './HoverPreview';
+import { hoverHandlers } from './HoverPreview';
 
 /** On a TV the gold ring and the large preview say which poster the remote is on. The
  *  poster itself stays still: growing, tilting and shading each one as the remote passed
@@ -36,8 +36,7 @@ export default function PosterCard({ item, type, onPlay, onRemove, eager = false
       aria-label={item.title || item.name}
       onClick={onPlay}
       // Resting the mouse on a poster grows it into a preview with the trailer, as on Netflix (HoverPreview).
-      onPointerEnter={TV ? undefined : (e) => { if (e.pointerType === 'mouse') hoverEnter(e.currentTarget, item, type, onPlay); }}
-      onPointerLeave={TV ? undefined : (e) => { if (e.pointerType === 'mouse') hoverLeave(); }}
+      {...hoverHandlers(item, type, onPlay)}
       className="poster-card group flex-none w-[120px] md:w-[140px] lg:w-[160px] xl:w-[180px] snap-start cursor-pointer focus:outline-none"
     >
       {/* Lift + shadow, not just scale: a card that rises off the page reads as

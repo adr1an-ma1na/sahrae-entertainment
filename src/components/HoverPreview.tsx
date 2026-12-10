@@ -45,6 +45,20 @@ export function hoverEnter(el: HTMLElement, item: MediaItem, type: 'movie' | 'tv
   openTimer = window.setTimeout(() => { if (target && target.el === el) { opened = target; emit(); } }, wait);
 }
 
+/**
+ * What a title card spreads on its element to get the hover preview: the shared
+ * poster, the Top 10's numbered cards, an actor's films (owner, 2026-12-10: it
+ * did not work on the Top 10, which draws its own cards). Mouse only; nothing on a TV.
+ */
+const TV_HERE = typeof window !== 'undefined' && isTelevision();
+export function hoverHandlers(item: MediaItem, type: 'movie' | 'tv', onInfo: () => void) {
+  if (TV_HERE) return {};
+  return {
+    onPointerEnter: (e: React.PointerEvent<HTMLElement>) => { if (e.pointerType === 'mouse') hoverEnter(e.currentTarget, item, type, onInfo); },
+    onPointerLeave: (e: React.PointerEvent<HTMLElement>) => { if (e.pointerType === 'mouse') hoverLeave(); },
+  };
+}
+
 /** The mouse has left a poster (or the card). */
 export function hoverLeave(): void {
   window.clearTimeout(openTimer);

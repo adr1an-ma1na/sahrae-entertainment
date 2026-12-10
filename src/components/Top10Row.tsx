@@ -6,6 +6,7 @@ import { MediaItem, getImageUrl } from '../services/tmdb';
 import { RailHeader } from './ui/Lux';
 import { useRail } from '../hooks/useRail';
 import { isTelevision } from '../tv/spatialNavigation';
+import { hoverHandlers } from './HoverPreview';
 
 const TV = isTelevision(); // the poster stays still there (PosterCard.tsx)
 
@@ -43,6 +44,7 @@ function Top10Row({ items, onPlay, title = "Top 10 Trending Today", kicker = "Tr
               aria-label={`${index + 1}. ${item.title || item.name}`}
               className="relative flex-none w-[130px] md:w-[160px] lg:w-[200px] aspect-[2/3] rounded-xl group cursor-pointer snap-start flex items-center focus:outline-none"
               onClick={() => onPlay(item.id, type, true)}
+              {...hoverHandlers(item, type, () => onPlay(item.id, type, true))}
               ref={(el) => { if (el) registerPreview(el, item, type); }}
               data-tv-preview
             >

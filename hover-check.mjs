@@ -71,7 +71,8 @@ eq('other messages', [isPlayingMessage('nonsense'), isPlayingMessage(null), isPl
 
 console.log('wired into the app');
 const card = read('src/components/PosterCard.tsx'), hp = read('src/components/HoverPreview.tsx'), app = read('src/App.tsx');
-eq('posters report the mouse (mouse only, never on a TV)', card.includes("onPointerEnter={TV ? undefined : (e) => { if (e.pointerType === 'mouse') hoverEnter(e.currentTarget, item, type, onPlay); }}") && card.includes('onPointerLeave={TV ? undefined'), true);
+eq('mouse only, never on a TV', hp.includes("if (TV_HERE) return {};") && (hp.match(/if \(e\.pointerType === 'mouse'\)/g) || []).length === 2, true);
+eq('every title card gets it: posters, the Top 10, an actor\'s films (owner: not working on the Top 10)', [card, read('src/components/Top10Row.tsx'), read('src/components/TalentExplorer.tsx')].every((s) => s.includes('{...hoverHandlers(item, ')), true);
 eq('one card for the app, not on a TV', app.includes('{isTelevision() ? <TvFocusPreview /> : <HoverPreview />}'), true);
 eq('the video fades in only once playing', hp.includes("${playing ? 'opacity-100' : 'opacity-0'}") && hp.includes('if (isPlayingMessage(e.data)) setPlaying(true);'), true);
 eq('only messages from its own trailer count', hp.includes('if (e.source !== frame.current?.contentWindow) return;'), true);

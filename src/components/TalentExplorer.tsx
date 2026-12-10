@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { Search, User, Clapperboard, ArrowLeft, Sparkles, TrendingUp, X, Calendar, MapPin, Award, Loader2, Play } from 'lucide-react';
 import { fetchPopularPeople, searchPeople, fetchPersonDetails, fetchDiscover, fetchMediaDetails, getImageUrl } from '../services/tmdb';
 import { haptics } from '../services/haptics';
+import { hoverHandlers } from './HoverPreview';
 
 interface TalentExplorerProps {
   onPlay: (id: number, type: 'movie' | 'tv', startInInfo?: boolean) => void;
@@ -426,6 +427,7 @@ export default function TalentExplorer({ onPlay }: TalentExplorerProps) {
                   <div
                     key={item.id}
                     onClick={() => onPlay(item.id, detailsTab === 'movies' ? 'movie' : 'tv', true)}
+                    {...hoverHandlers(item, detailsTab === 'movies' ? 'movie' : 'tv', () => onPlay(item.id, detailsTab === 'movies' ? 'movie' : 'tv', true))}
                     className="group cursor-pointer flex flex-col active:scale-95 transition-all duration-200"
                   >
                     <div className="relative aspect-[2/3] w-full rounded-xl overflow-hidden border border-white/10 bg-zinc-900 shadow-md group-hover:border-amber-500/50 group-hover: transition-all">
