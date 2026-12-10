@@ -1559,6 +1559,10 @@ html.player-open .tv-preview-panel, html.sports-open .tv-preview-panel, html.tv-
   background-size: cover; background-position: center 22%;
   transition: opacity 0.35s ease; will-change: opacity;
 }
+/* The trailer over the picture (TvFocusPreview), cropped to fill it like the picture, a
+   little enlarged so YouTube's corners fall outside. Fades in once playing. */
+.tv-preview-video { position: absolute; top: 0; right: 0; bottom: 0; width: 68%; overflow: hidden; transition: opacity 0.5s ease; }
+.tv-preview-video iframe { position: absolute; left: 50%; top: 50%; height: 100%; min-width: 100%; aspect-ratio: 16 / 9; transform: translate(-50%, -50%) scale(1.15); }
 .tv-preview-shade {
   position: absolute; inset: 0;
   background:

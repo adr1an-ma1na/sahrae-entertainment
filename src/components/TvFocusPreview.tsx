@@ -1,6 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Star } from 'lucide-react';
-import { getImageUrl, knownTitleLogo } from '../services/tmdb';
+import { fetchMediaDetails, getImageUrl, knownTitleLogo } from '../services/tmdb';
+import { usePlayerOpen } from '../services/playerStore';
+import { isDataSaver } from '../services/dataSaver';
+import { TRAILER_MS, pickTrailer, trailerAllowed } from '../services/hoverPreviewCore';
+import TrailerFrame from './ui/TrailerFrame';
 import { SCREEN_GENRES } from '../services/tasteProfileCore';
 import { PREVIEW_CLASS, TV_FOCUSED, previewOf, type PreviewItem } from '../tv/focusPreview';
 
@@ -16,6 +20,13 @@ import { PREVIEW_CLASS, TV_FOCUSED, previewOf, type PreviewItem } from '../tv/fo
  *   - the picture is decoded before it is shown, then two layers cross-fade
  *     (opacity only, which the TV's GPU does without redrawing anything);
  *   - no blur, no animation while nothing changes.
+ *
+ * And its trailer, as on Netflix's TV app (owner, 2026-12-10: "when you move to
+ * the next title it automatically plays ... the sound always on"): two seconds
+ * after the remote stops on a title, the trailer plays behind its name, with
+ * sound, shown once it is actually playing. Moving on stops it at once; opening
+ * a title, leaving the rows or the app going to the background stops it too.
+ * Not on Data Saver or when less motion is asked for.
  */
 const SETTLE_MS = 220;
 
@@ -28,6 +39,10 @@ export default function TvFocusPreview() {
   const topRef = useRef(0);
   const want = useRef<PreviewItem | null>(null);
   const timer = useRef(0);
+  const focusAt = useRef(0);
+  const [trailer, setTrailer] = useState<string | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const playerOpen = usePlayerOpen();
 
   useEffect(() => {
     document.documentElement.classList.add(PREVIEW_CLASS);
@@ -55,6 +70,8 @@ export default function TvFocusPreview() {
       const el = (e as CustomEvent).detail as Element | null;
       const p = previewOf(el);
       window.clearTimeout(timer.current);
+      // The remote has moved: the last trailer stops at once.
+      if (want.current !== p) { setTrailer(null); setPlaying(false); focusAt.current = performance.now(); }
       want.current = p || null;
       if (!p) { setVisible(false); return; }
       timer.current = window.setTimeout(() => show(p), SETTLE_MS);
@@ -67,6 +84,22 @@ export default function TvFocusPreview() {
     };
   }, []);
 
+  // The trailer for the title the remote rests on.
+  useEffect(() => {
+    setTrailer(null); setPlaying(false);
+    if (!shown || !visible || playerOpen) return;
+    if (!trailerAllowed({ dataSaver: isDataSaver(), reduceMotion: window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false, lowGfx: false })) return;
+    let live = true, t = 0;
+    fetchMediaDetails(shown.item.id, shown.type).then((d) => {
+      const key = live && want.current === shown ? pickTrailer(d?.videos?.results as never) : null;
+      if (!key) return;
+      t = window.setTimeout(() => { if (live && want.current === shown) setTrailer(key); }, Math.max(0, TRAILER_MS - (performance.now() - focusAt.current)));
+    }).catch(() => { /* the picture stays */ });
+    const onVis = () => { if (document.visibilityState !== 'visible') { setTrailer(null); setPlaying(false); } };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { live = false; window.clearTimeout(t); document.removeEventListener('visibilitychange', onVis); };
+  }, [shown, visible, playerOpen]);
+
   const it = shown?.item;
   const title = it ? it.title || it.name || '' : '';
   const logo = it && shown ? knownTitleLogo(it.id, shown.type) : undefined;
@@ -78,6 +111,11 @@ export default function TvFocusPreview() {
       {layers.map((src, i) => (
         <div key={i} className="tv-preview-art" style={{ opacity: src && top === i ? 1 : 0, backgroundImage: src ? `url("${src}")` : undefined }} />
       ))}
+      {trailer && !playerOpen && (
+        <div className="tv-preview-video" style={{ opacity: playing ? 1 : 0 }}>
+          <TrailerFrame key={trailer} videoKey={trailer} sound title={`${title} trailer`} onPlaying={() => setPlaying(true)} />
+        </div>
+      )}
       <div className="tv-preview-shade" />
       {it && (
         <div className="tv-preview-text">

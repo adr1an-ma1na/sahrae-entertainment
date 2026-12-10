@@ -41,24 +41,26 @@ export function pickTrailer(videos: Video[] | undefined | null): string | null {
 }
 
 /**
- * The trailer's address: muted (a browser only starts video by itself when it is),
- * no controls, looping, no captions, no related videos.
+ * The trailer's address: with sound unless asked otherwise (owner, 2026-12-10:
+ * "ensure the sound is always on, not on mute"), no controls, looping, no
+ * captions, no related videos.
  */
-export function trailerSrc(key: string): string {
+export function trailerSrc(key: string, sound = true): string {
   const k = encodeURIComponent(key);
-  return `https://www.youtube-nocookie.com/embed/${k}?autoplay=1&mute=1&controls=0&disablekb=1&fs=0&loop=1&playlist=${k}`
+  return `https://www.youtube-nocookie.com/embed/${k}?autoplay=1&mute=${sound ? 0 : 1}&controls=0&disablekb=1&fs=0&loop=1&playlist=${k}`
     + '&rel=0&modestbranding=1&iv_load_policy=3&playsinline=1&cc_load_policy=0&enablejsapi=1';
 }
 
 export interface Rect { left: number; top: number; width: number; height: number }
 
-/** The card's width for a poster this wide: about twice the poster, as on Netflix, within limits. */
+/** The card's width for a poster this wide: about three times the poster, within limits. */
 export function cardWidth(posterW: number, viewportW: number): number {
-  return Math.round(Math.min(400, Math.max(300, posterW * 2.2), viewportW - 32));
+  // Bigger than Netflix's own (owner, 2026-12-10: "can we make it bigger").
+  return Math.round(Math.min(600, Math.max(420, posterW * 3.2), viewportW - 32));
 }
 
 /** Room for the title, what it is and the buttons, under the 16:9 picture. */
-export const INFO_H = 132;
+export const INFO_H = 150;
 
 /**
  * Where the card sits: centred on the poster, its picture over the poster's middle,

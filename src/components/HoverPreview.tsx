@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Play, Plus, Star, Volume2, VolumeX } from 'lucide-react';
 import { fetchMediaDetails, getImageUrl, type MediaItem } from '../services/tmdb';
@@ -6,15 +6,16 @@ import { openPlayer, usePlayerOpen } from '../services/playerStore';
 import { isDataSaver } from '../services/dataSaver';
 import { useMyList } from '../hooks/useMyList';
 import { isTelevision } from '../tv/spatialNavigation';
+import TrailerFrame from './ui/TrailerFrame';
 import {
-  LEAVE_GRACE_MS, OPEN_MS, cardWidth, TRAILER_MS, isPlayingMessage, pickTrailer, placeCard, previewAllowed, trailerAllowed, trailerSrc,
+  LEAVE_GRACE_MS, OPEN_MS, cardWidth, TRAILER_MS, pickTrailer, placeCard, previewAllowed, trailerAllowed,
 } from '../services/hoverPreviewCore';
 
 /**
  * The hover preview on posters, as on Netflix (services/hoverPreviewCore has the
  * rules and timings). One card for the whole app: PosterCard reports the mouse
  * resting on and leaving a poster; this grows the card over it, then plays the
- * trailer, muted, once it is actually playing (until then the picture shows, so
+ * trailer, with sound, once it is actually playing (until then the picture shows, so
  * a slow or refused video never shows a black box or YouTube's own screens).
  */
 
@@ -72,8 +73,8 @@ export function closeHoverPreview(): void {
   if (opened) { opened = null; emit(); }
 }
 
-// Muted to start, as Netflix's are; unmuting holds for the visit.
-let soundOn = false;
+// With sound (owner, 2026-12-10: "ensure the sound is always on"); muting holds for the visit.
+let soundOn = true;
 
 export default function HoverPreview() {
   const t = useSyncExternalStore(subscribe, snapshot, () => null);
@@ -114,7 +115,6 @@ function Card({ t }: { t: Target }) {
   const [trailer, setTrailer] = useState<string | null>(null);
   const [playing, setPlaying] = useState(false);
   const [sound, setSound] = useState(soundOn);
-  const frame = useRef<HTMLIFrameElement>(null);
   const { myList, toggleMyList } = useMyList();
   const inList = myList.some((m) => m.id === item.id);
 
@@ -138,30 +138,7 @@ function Card({ t }: { t: Target }) {
     return () => { live = false; window.clearTimeout(timer); };
   }, [item.id, type]);
 
-  // The trailer shows only once YouTube says it is playing.
-  useEffect(() => {
-    if (!trailer) return;
-    const onMsg = (e: MessageEvent) => {
-      if (e.source !== frame.current?.contentWindow) return;
-      if (isPlayingMessage(e.data)) setPlaying(true);
-    };
-    window.addEventListener('message', onMsg);
-    return () => window.removeEventListener('message', onMsg);
-  }, [trailer]);
-  const listen = () => {
-    try { frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'sahrae-hover', channel: 'widget' }), '*'); } catch { /* no word: the picture stays */ }
-    if (soundOn) command('unMute');
-  };
-  const command = (func: string) => {
-    try { frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args: [] }), '*'); } catch { /* gone */ }
-  };
-  const toggleSound = () => {
-    soundOn = !sound;
-    setSound(soundOn);
-    command(soundOn ? 'unMute' : 'mute');
-    // Sound from the trailer quiets the music, as a film does.
-    if (soundOn) window.dispatchEvent(new CustomEvent('sahrae:audioclaim', { detail: 'video' }));
-  };
+  const toggleSound = () => { soundOn = !sound; setSound(soundOn); };
 
   const title = item.title || item.name || '';
   const year = (item.release_date || item.first_air_date || '').slice(0, 4);
@@ -191,36 +168,35 @@ function Card({ t }: { t: Target }) {
           className="absolute inset-0 w-full h-full object-cover" />
         {trailer && (
           // A little larger than the card, so YouTube's title bar and corners fall outside it.
-          <iframe ref={frame} src={trailerSrc(trailer)} title={`${title} trailer`} tabIndex={-1} onLoad={listen}
-            allow="autoplay; encrypted-media" referrerPolicy="strict-origin-when-cross-origin"
-            className={`absolute left-1/2 top-1/2 w-[120%] h-[120%] -translate-x-1/2 -translate-y-1/2 pointer-events-none border-0 transition-opacity duration-500 ${playing ? 'opacity-100' : 'opacity-0'}`} />
+          <TrailerFrame videoKey={trailer} sound={sound} title={`${title} trailer`} onPlaying={() => setPlaying(true)} onMutedFallback={() => setSound(false)}
+            className={`absolute left-1/2 top-1/2 w-[120%] h-[120%] -translate-x-1/2 -translate-y-1/2 transition-opacity duration-500 ${playing ? 'opacity-100' : 'opacity-0'}`} />
         )}
         <span className="absolute inset-x-0 bottom-0 h-1/2 bg-gradient-to-t from-zinc-900 to-transparent pointer-events-none" />
-        <span className="absolute left-3 bottom-2 right-12 text-left text-base font-black leading-tight drop-shadow line-clamp-2">{title}</span>
+        <span className="absolute left-3 bottom-2 right-12 text-left text-xl font-black leading-tight drop-shadow line-clamp-2">{title}</span>
       </button>
       {playing && (
         <button type="button" onClick={toggleSound} aria-label={sound ? 'Mute trailer' : 'Turn trailer sound on'} title={sound ? 'Mute' : 'Sound on'}
-          className="absolute right-3 grid place-items-center w-8 h-8 rounded-full ring-1 ring-white/40 bg-black/40 hover:bg-black/60"
-          style={{ top: Math.round((box.width * 9) / 16) - 40 }}>
+          className="absolute right-4 grid place-items-center w-10 h-10 rounded-full ring-1 ring-white/40 bg-black/40 hover:bg-black/60"
+          style={{ top: Math.round((box.width * 9) / 16) - 52 }}>
           {sound ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
         </button>
       )}
-      <div className="px-3 pt-2.5 pb-3">
+      <div className="px-4 pt-3 pb-4">
         <div className="flex items-center gap-2">
           <button type="button" onClick={play} aria-label={`Play ${title}`} title="Play"
-            className="grid place-items-center w-9 h-9 rounded-full bg-white text-black hover:bg-white/85"><Play className="w-4 h-4 fill-current ml-0.5" /></button>
+            className="grid place-items-center w-11 h-11 rounded-full bg-white text-black hover:bg-white/85"><Play className="w-5 h-5 fill-current ml-0.5" /></button>
           <button type="button" onClick={list} aria-label={inList ? 'Remove from My List' : 'Add to My List'} title={inList ? 'Remove from My List' : 'My List'}
-            className="grid place-items-center w-9 h-9 rounded-full ring-1 ring-white/40 hover:ring-white">{inList ? <Check className="w-4 h-4" /> : <Plus className="w-4 h-4" />}</button>
+            className="grid place-items-center w-11 h-11 rounded-full ring-1 ring-white/40 hover:ring-white">{inList ? <Check className="w-5 h-5" /> : <Plus className="w-5 h-5" />}</button>
           <button type="button" onClick={info} aria-label="More info" title="More info"
-            className="ml-auto grid place-items-center w-9 h-9 rounded-full ring-1 ring-white/40 hover:ring-white"><ChevronDown className="w-4 h-4" /></button>
+            className="ml-auto grid place-items-center w-11 h-11 rounded-full ring-1 ring-white/40 hover:ring-white"><ChevronDown className="w-5 h-5" /></button>
         </div>
-        <p className="mt-2.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-zinc-300">
+        <p className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-zinc-300">
           {typeof rating === 'number' && rating > 0 && <span className="flex items-center gap-1 text-amber-300 font-semibold"><Star className="w-3.5 h-3.5 fill-current" />{rating.toFixed(1)}</span>}
           {year && <span>{year}</span>}
           {type === 'tv' && seasons ? <span>{seasons} {seasons === 1 ? 'season' : 'seasons'}</span> : runtime ? <span>{Math.floor(runtime / 60) ? `${Math.floor(runtime / 60)}h ` : ''}{runtime % 60}m</span> : null}
           <span className="px-1.5 rounded border border-white/30 text-[11px] leading-5">{type === 'tv' ? 'SERIES' : 'FILM'}</span>
         </p>
-        {genres.length > 0 && <p className="mt-1.5 text-[13px] text-white/90 truncate">{genres.join(' • ')}</p>}
+        {genres.length > 0 && <p className="mt-2 text-sm text-white/90 truncate">{genres.join(' • ')}</p>}
       </div>
     </div>
   );

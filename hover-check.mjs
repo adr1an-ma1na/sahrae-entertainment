@@ -42,17 +42,18 @@ eq('then a teaser', pickTrailer(vids.filter((v) => v.type !== 'Trailer' || v.sit
 eq('a clip alone is not a trailer: the picture stays', pickTrailer([vids[0]]), null);
 eq('nothing listed', pickTrailer(undefined), null);
 const src = trailerSrc('abc_123');
-eq('muted, no controls, looping the same video', ['autoplay=1', 'mute=1', 'controls=0', 'loop=1', 'playlist=abc_123', 'enablejsapi=1', 'cc_load_policy=0', 'rel=0'].every((p) => src.includes(p)), true);
+eq('with sound (owner: "always on, not on mute"), no controls, looping the same video', ['autoplay=1', 'mute=0', 'controls=0', 'loop=1', 'playlist=abc_123', 'enablejsapi=1', 'cc_load_policy=0', 'rel=0'].every((p) => src.includes(p)), true);
+eq('muted only when asked', trailerSrc('k', false).includes('mute=1'), true);
 eq('from YouTube without its tracking cookies', src.startsWith('https://www.youtube-nocookie.com/embed/abc_123?'), true);
 
 console.log('where the card sits');
-eq('about twice the poster', cardWidth(160, 1440), 352);
-eq('never smaller than 300 or wider than 400', [cardWidth(100, 1440), cardWidth(400, 1440)], [300, 400]);
+eq('bigger: about three times the poster (owner: "can we make it bigger")', cardWidth(160, 1440), 512);
+eq('never smaller than 420 or wider than 600', [cardWidth(100, 1440), cardWidth(400, 1440)], [420, 600]);
 eq('never wider than the window', cardWidth(160, 320), 288);
 const mid = placeCard({ left: 600, top: 400, width: 160, height: 240 }, 1440, 900);
 eq('centred on the poster', mid.left + mid.width / 2, 680);
 eq('grows from the poster\'s centre', [mid.originX, mid.originY], [680 - mid.left, 520 - mid.top]);
-eq('height = 16:9 picture + the info', mid.height, Math.round((352 * 9) / 16) + INFO_H);
+eq('height = 16:9 picture + the info', mid.height, Math.round((512 * 9) / 16) + INFO_H);
 const leftEdge = placeCard({ left: 0, top: 400, width: 160, height: 240 }, 1440, 900);
 eq('at the start of a row it grows inward', leftEdge.left, 16);
 const rightEdge = placeCard({ left: 1380, top: 400, width: 160, height: 240 }, 1440, 900);
@@ -74,11 +75,22 @@ const card = read('src/components/PosterCard.tsx'), hp = read('src/components/Ho
 eq('mouse only, never on a TV', hp.includes("if (TV_HERE) return {};") && (hp.match(/if \(e\.pointerType === 'mouse'\)/g) || []).length === 2, true);
 eq('every title card gets it: posters, the Top 10, an actor\'s films (owner: not working on the Top 10)', [card, read('src/components/Top10Row.tsx'), read('src/components/TalentExplorer.tsx')].every((s) => s.includes('{...hoverHandlers(item, ')), true);
 eq('one card for the app, not on a TV', app.includes('{isTelevision() ? <TvFocusPreview /> : <HoverPreview />}'), true);
-eq('the video fades in only once playing', hp.includes("${playing ? 'opacity-100' : 'opacity-0'}") && hp.includes('if (isPlayingMessage(e.data)) setPlaying(true);'), true);
-eq('only messages from its own trailer count', hp.includes('if (e.source !== frame.current?.contentWindow) return;'), true);
+const tf = read('src/components/ui/TrailerFrame.tsx'), tvp = read('src/components/TvFocusPreview.tsx'), css = read('src/index.css');
+eq('the video fades in only once playing', hp.includes("${playing ? 'opacity-100' : 'opacity-0'}") && hp.includes('onPlaying={() => setPlaying(true)}') && tf.includes('!isPlayingMessage(e.data)) return;'), true);
+eq('only messages from its own trailer count', tf.includes('if (e.source !== frame.current?.contentWindow'), true);
+eq('sound on by default; muting holds for the visit', hp.includes('let soundOn = true;'), true);
+eq('if the browser refuses sound before a click, it starts muted rather than not at all', tf.includes("send('mute');\n      send('playVideo');") && hp.includes('onMutedFallback={() => setSound(false)}'), true);
+eq('the sound button never reloads the video', tf.includes('const [src] = useState(() => trailerSrc(videoKey, sound));'), true);
 eq('Play, My List and More info, as on Netflix', ['openPlayer({ mediaId: item.id, mediaType: type, startInInfo: false })', 'toggleMyList(', "aria-label=\"More info\""].every((s) => hp.includes(s)), true);
 eq('scrolling, a key, leaving the window or opening a title closes it', ["addEventListener('scroll', close", "addEventListener('keydown', close, true)", "addEventListener('blur', close)", 'if (playerOpen) closeHoverPreview();'].every((s) => hp.includes(s)), true);
-eq('sound from the trailer quiets the music', hp.includes("new CustomEvent('sahrae:audioclaim', { detail: 'video' })"), true);
+eq('sound from the trailer quiets the music', tf.includes("new CustomEvent('sahrae:audioclaim', { detail: 'video' })"), true);
+
+console.log('TV: the trailer plays in the large preview');
+eq('two seconds after the remote stops, with sound', tvp.includes('TRAILER_MS - (performance.now() - focusAt.current)') && tvp.includes('videoKey={trailer} sound '), true);
+eq('moving on stops it at once', tvp.includes('if (want.current !== p) { setTrailer(null); setPlaying(false);'), true);
+eq('opening a title, leaving the rows or the app going away stops it', tvp.includes('if (!shown || !visible || playerOpen) return;') && tvp.includes('{trailer && !playerOpen && (') && tvp.includes("if (document.visibilityState !== 'visible') { setTrailer(null);"), true);
+eq('not on Data Saver or with less motion; a 2 GB TV still gets it', tvp.includes('dataSaver: isDataSaver()') && tvp.includes('lowGfx: false'), true);
+eq('cropped to fill the picture, shown once playing', css.includes('.tv-preview-video iframe {') && tvp.includes('style={{ opacity: playing ? 1 : 0 }}'), true);
 
 console.log('TV server strip');
 const strip = read('src/components/ui/TvServerStrip.tsx');
