@@ -1,14 +1,20 @@
 import { useEffect, useRef } from 'react';
 import { useMusic, useMusicPosition } from '../hooks/useMusic';
 import { savePodcastProgress } from '../services/podcasts';
+import type { Track } from '../services/ytmusic';
+import { audioEpisodeFor } from '../services/episodeVideoFind';
 import { activeBook, bookIdFromSource, keepPlace } from '../services/audiobooks';
 
 /**
- * Invisible, always-mounted. While a PODCAST plays (queueSource === 'Podcasts'),
+ * Invisible, always-mounted. While a PODCAST episode plays (from any queue: the
+ * Podcasts page, Play all new, the video shelf, Downloads, History),
  * persist its position — throttled to once per 10s of playback, plus a guaranteed
  * flush on pause, tab-hide and before-unload. Reads context only (no playback
  * logic). useMusic positions are seconds → stored as ms.
  */
+// A podcast episode, not an audiobook chapter (those keep their place by book, below).
+const isEpisode = (t: Track) => !t.id.startsWith('ab:') && (!!t.isPodcast || t.id.startsWith('pod:') || !!t.feedUrl);
+
 export default function PodcastProgressTracker() {
   const { current, duration, queueSource, isPlaying } = useMusic();
   const position = useMusicPosition();
@@ -18,8 +24,11 @@ export default function PodcastProgressTracker() {
 
   const flush = () => {
     const c = live.current;
-    if (c.current && c.queueSource === 'Podcasts' && c.position > 2) {
-      savePodcastProgress(c.current, Math.round(c.position * 1000), Math.round(c.duration * 1000));
+    if (c.current && isEpisode(c.current) && c.position > 2) {
+      // A watched episode keeps its place under the episode's own id (episodeId), so
+      // Listen and Watch share one place and one row in Continue listening.
+      const ep = c.current.episodeId ? (audioEpisodeFor(c.current) || { ...c.current, id: c.current.episodeId }) : c.current;
+      savePodcastProgress(ep, Math.round(c.position * 1000), Math.round(c.duration * 1000));
     }
     // An audiobook: the book, the chapter and the second (services/audiobooks.ts).
     const bookId = bookIdFromSource(c.queueSource), a = activeBook();
@@ -30,7 +39,7 @@ export default function PodcastProgressTracker() {
 
   // Throttled tick (every ~10s of playback).
   useEffect(() => {
-    if (!current || (queueSource !== 'Podcasts' && !bookIdFromSource(queueSource)) || position <= 2) return;
+    if (!current || (!isEpisode(current) && !bookIdFromSource(queueSource)) || position <= 2) return;
     const now = Date.now();
     if (now - last.current >= 10_000) { last.current = now; flush(); }
     // eslint-disable-next-line react-hooks/exhaustive-deps

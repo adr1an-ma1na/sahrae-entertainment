@@ -59,7 +59,7 @@ eq('podcasts open their own player, music keeps its own', mp.includes('{expanded
 eq('no lyrics for an episode', [/Lyrics/.test(pp), mp.includes("if (isPodcast) { setLyricsState('none'); return; }")], [false, true]);
 eq('notes are never set as HTML', /dangerouslySetInnerHTML/.test(pp), false);
 eq('links leave safely', pp.includes('rel="noopener noreferrer nofollow"'), true);
-eq('Watch starts the video at the same second, Listen goes back to the file', pp.includes('pending.current = { id: t.id, pos: position, tries: 0, at: Date.now() };') && pp.includes('if (!isPlaying || buffering || !(duration > 0)) return;') && pp.includes('audioEpisodeFor(ep.id)'), true);
+eq('Watch starts the video at the same second, Listen goes back to the file', pp.includes('pending.current = { id: t.id, pos: position, tries: 0, at: Date.now() };') && pp.includes('if (!isPlaying || buffering || !(duration > 0)) return;') && pp.includes('audioEpisodeFor(ep)'), true);
 const finder = readFileSync('src/services/episodeVideoFind.ts', 'utf8');
 eq('the 100-unit official search is never spent finding a video', /ytmusic\.searchVideos\(|ytDataApi\.search\(/.test(finder), false);
 

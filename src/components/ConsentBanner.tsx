@@ -54,8 +54,8 @@ export default function ConsentBanner() {
           </div>
         </div>
         <div className="flex gap-2 mt-2.5 md:mt-3">
-          <button onClick={() => choose(false)} data-tv-focusable className="flex-1 px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold">Essential only</button>
-          <button onClick={() => choose(true)} data-tv-focusable data-tv-autofocus className="flex-1 px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold">Allow reports</button>
+          <button onClick={() => choose(false)} data-tv-focusable data-tv-autofocus className="flex-1 px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold">Essential only</button>
+          <button onClick={() => choose(true)} data-tv-focusable className="flex-1 px-3 py-2 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-bold">Allow reports</button>
         </div>
       </div>
     </div>

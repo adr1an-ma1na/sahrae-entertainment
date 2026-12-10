@@ -275,7 +275,7 @@ function TrackRow({ track, onPlay, onRemove, index, list = false }: { track: Tra
       {fmtDur(track.duration) && (
         <span className="text-xs text-zinc-500 tabular shrink-0 hidden sm:block">{fmtDur(track.duration)}</span>
       )}
-      <button onClick={(e) => { e.stopPropagation(); toggleLike(track); }} className={`p-2 rounded-full ${list ? 'hidden md:block' : ''} ${isLiked(track.id) ? 'text-sauti' : 'text-zinc-500 hover:text-white'}`} aria-label="Like"><Heart className={`w-4 h-4 ${isLiked(track.id) ? 'fill-current' : ''}`} /></button>
+      <button onClick={(e) => { e.stopPropagation(); toggleLike(track); }} className={`p-2 rounded-full ${list ? 'hidden md:block' : ''} ${isLiked(track) ? 'text-sauti' : 'text-zinc-500 hover:text-white'}`} aria-label="Like"><Heart className={`w-4 h-4 ${isLiked(track) ? 'fill-current' : ''}`} /></button>
       {onRemove ? (
         <button onClick={(e) => { e.stopPropagation(); onRemove(); }} className="p-2 rounded-full text-zinc-500 hover:text-red-400" aria-label="Remove"><X className="w-4 h-4" /></button>
       ) : list ? (
@@ -397,7 +397,7 @@ function CollectionHero({ kicker, title, tracks, image, icon, round = false, blu
 }) {
   const covers = [...new Set(tracks.map((t) => t.artworkLarge || t.artwork).filter(Boolean) as string[])].slice(0, 4);
   const lead = image || covers[0];
-  const meta = metaText ?? [tracks.length ? `${tracks.length} songs` : '', runtime(tracks)].filter(Boolean).join(' · ');
+  const meta = metaText ?? [tracks.length ? (tracks.length === 1 ? '1 song' : `${tracks.length} songs`) : '', runtime(tracks)].filter(Boolean).join(' · ');
   // The room's light (2026-12-08, "elevate the playlist background, make it feel expensive"):
   // not one blurred cover but the collection's covers as slow drifting pools of colour, an
   // aurora mixed from its own artwork, with a film grain over it so it reads as print, not
@@ -1684,7 +1684,7 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
                               onPlay={() => {
                                 setVideoPreviewId(null);
                                 playQueue(videos, i, source);
-                                setVideoMode(true);
+                                setVideoMode(true, false);
                                 setExpanded(true);
                               }}
                             />

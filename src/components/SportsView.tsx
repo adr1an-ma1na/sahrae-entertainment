@@ -1285,7 +1285,7 @@ export default function SportsView() {
     const rgb = accentOf(m.category);
     return (
       <section key={'spot-' + m.id} onClick={() => openEvent(m)} onKeyDown={(e) => { if (e.key === 'Enter') openEvent(m); }}
-        tabIndex={0} data-tv-focusable role="button" aria-label={`Watch ${matchTitle(m)}`}
+        tabIndex={0} data-tv-focusable data-tv-initial role="button" aria-label={`Watch ${matchTitle(m)}`}
         className="group relative mb-10 overflow-hidden rounded-[28px] border border-white/10 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 min-h-[300px] md:min-h-[380px] isolate">
         {m.poster && <img src={m.poster} alt="" decoding="async" className="absolute inset-0 -z-20 w-full h-full object-cover scale-105 opacity-45 group-hover:scale-110 transition-transform duration-[1200ms] ease-out" />}
         <div aria-hidden className="absolute inset-0 -z-10" style={{ background: `radial-gradient(70% 90% at 50% 120%, rgba(${rgb},0.38), transparent 60%), radial-gradient(40% 60% at 12% 10%, rgba(${rgb},0.22), transparent 70%), linear-gradient(180deg, rgba(9,9,11,0.35) 0%, rgba(9,9,11,0.78) 55%, rgb(9,9,11) 100%)` }} />
@@ -1583,7 +1583,9 @@ export default function SportsView() {
             <button onClick={toggleFullScreen} tabIndex={0} aria-label="Full screen" className="w-10 h-10 rounded-full bg-white/10 text-white flex items-center justify-center shrink-0"><Maximize className="w-5 h-5" /></button>
           </div>
           <div className="w-full max-w-5xl flex flex-col gap-3 px-3 md:px-0 pb-6">
-            <div ref={playerRef} className={isFull
+            {/* Full screen, the picture is a window of its own (QA, 2026-12-10): the remote stays
+                in it, instead of reaching the feed chips hidden underneath. */}
+            <div ref={playerRef} {...(isFull ? { role: 'dialog', 'aria-label': 'The match', 'data-tv-layer': true } : {})} className={isFull
               ? 'fixed inset-0 z-[400] bg-black overflow-hidden'
               : 'w-full aspect-video bg-black rounded-xl shadow-2xl overflow-hidden relative border border-white/10'}>
               <div ref={chromeBarRef} className={`absolute top-0 left-0 right-0 p-3 md:p-4 bg-gradient-to-b from-black/80 to-transparent z-10 justify-between items-center transition-opacity duration-300 ${isFull ? 'flex' : 'hidden md:flex'} ${chromeHidden ? 'opacity-0 pointer-events-none' : ''} ${strip.open ? 'invisible' : ''}`}>
@@ -1627,9 +1629,13 @@ export default function SportsView() {
               ) : activeUrl && isEmbedUrl ? (
                 // On a TV, OK here presses the stream site's own play button
                 // (services/nativeTap.ts): its player is in a frame a remote cannot enter.
+                // The picture always holds the remote's focus on a TV (QA, 2026-12-10): where OK
+                // could not press through, it was not focusable at all, focus went into the
+                // stream's frame, and Up and Back no longer reached the app. Pressing through
+                // is what depends on canTap(), not being able to stand here.
                 <div ref={sportFrameRef} className="absolute inset-0 w-full h-full" data-tv-noring
+                  tabIndex={0} data-tv-focusable data-tv-autofocus aria-label={canTap() ? 'Play the match' : 'The match'}
                   {...(canTap() ? {
-                    tabIndex: 0, 'data-tv-focusable': true, 'data-tv-autofocus': true, 'aria-label': 'Play the match',
                     // OK: play or pause through the player helper; a tap where there is none.
                     onClick: (e: React.MouseEvent<HTMLDivElement>) => { if (e.detail !== 0) return; if (!tellFrame(e.currentTarget.querySelector<HTMLIFrameElement>('iframe[data-on]'), 'toggle')) tapCenterOf(e.currentTarget, e.currentTarget); },
                   } : {})}>
@@ -1643,7 +1649,7 @@ export default function SportsView() {
                     src={s.url}
                     name={on ? undefined : 'sahrae-warm'}
                     data-on={on || undefined}
-                    tabIndex={on ? undefined : -1}
+                    tabIndex={on && !isTelevision() ? undefined : -1}
                     aria-hidden={on ? undefined : true}
                     // The website: full screen once the feed's page has loaded. (A
                     // listener added after rendering missed a page that loaded fast.)

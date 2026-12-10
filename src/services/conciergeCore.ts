@@ -75,7 +75,14 @@ export function consultQuery(c: Consult, now = new Date()): { type: 'movie' | 't
   if (c.company === 'family') {
     // G or PG exactly: 'certification.lte' lets in unrated (NR) titles, stand-up specials among them.
     if (film) { p.certification_country = 'US'; p.certification = 'G|PG'; p.without_genres = '27,53,80'; }
-    else p.without_genres = '80,9648';
+    else {
+      // Series have no G/PG in TMDB's search, so "safe for the children" means made for
+      // families or children (QA, 2026-12-10: Archer and Married... with Children came up).
+      // The mood's genre must be there too (AND), when it is one family shows have.
+      const mood = (p.with_genres || '').split(/[|,]/)[0];
+      p.with_genres = mood && mood !== '10751' && mood !== '10762' ? `${mood},10751` : '10751|10762';
+      p.without_genres = '80,9648,18,10768';
+    }
   }
   if (c.company === 'date') p.without_genres = film ? '16,10751' : '16,10751,10762';
   switch (c.appetite) {

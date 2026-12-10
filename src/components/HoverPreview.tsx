@@ -150,8 +150,6 @@ function Card({ t }: { t: Target }) {
   const info = () => { closeHoverPreview(); t.onInfo(); };
   const list = () => {
     toggleMyList({ ...item, media_type: type });
-    // Every other list on the page reads it again.
-    setTimeout(() => window.dispatchEvent(new Event('sahrae:mylist')), 0);
   };
 
   return (

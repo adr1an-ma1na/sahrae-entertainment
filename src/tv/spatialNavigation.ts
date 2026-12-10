@@ -198,6 +198,13 @@ export function setTvBackHandler(fn: (() => boolean) | null) { backHandler = fn;
  */
 let ambient: ((e?: KeyboardEvent) => boolean) | null = null;
 export function setTvAmbient(fn: ((e?: KeyboardEvent) => boolean) | null) { ambient = fn; }
+/**
+ * A screen whose first press only wakes it (a player whose buttons are hidden) says so
+ * here: it is asked before the remote moves anything (QA, 2026-12-10: its own listener came
+ * after this one, so the press had already moved focus behind hidden buttons). True: used.
+ */
+let keyGate: ((e: KeyboardEvent) => boolean) | null = null;
+export function setTvKeyGate(fn: ((e: KeyboardEvent) => boolean) | null) { keyGate = fn; }
 
 /**
  * Back, for what lies over the picture: the pointer, then whatever registered
@@ -223,6 +230,12 @@ function closeTopLayer(e?: KeyboardEvent): boolean {
     top.querySelector<HTMLElement>('button[aria-label*="lose" i], button[aria-label*="inimize" i], button[aria-label*="ack" i]');
   if (closer) { closer.click(); return true; }
   return false;
+}
+
+/** Inside a window drawn over the page (position: fixed), which the page's scrolling cannot move. */
+function inFixedLayer(el: HTMLElement): boolean {
+  const layer = el.closest<HTMLElement>('[data-tv-layer], [role="dialog"]');
+  return !!layer && getComputedStyle(layer).position === 'fixed';
 }
 
 function isTypingTarget(el: Element | null): boolean {
@@ -521,6 +534,10 @@ function glideTo(el: HTMLElement, vertical: boolean, end?: 'top' | 'bottom') {
   // The side menu stays where it is: walking it scrolled the page behind it, drawing a page
   // nobody was moving on every press, and losing the viewer's place in it.
   if (!sp && el.closest('.tv-full, .tv-rail, .tv-top')) dy = 0;
+  // Nor does a window drawn over the page (a player, a sheet): with nothing of its own to
+  // scroll, its moves scrolled the hidden page behind and the ring was drawn off its button
+  // (QA, 2026-12-10, the Live TV player).
+  if (!sp && dy && inFixedLayer(el)) dy = 0;
   // Showing the foot of the page must not push what the remote is on off the screen: in Flow
   // Channels, Down on the last row left the viewer with nothing selected in sight.
   if (end === 'bottom') dy = Math.min(dy, r.top - (view.top + padTop));
@@ -692,6 +709,9 @@ const KEY_TO_DIR: Record<string, Dir> = {
 let tvCached: boolean | null = null;
 const onTelevision = () => (tvCached ??= looksLikeTv());
 
+/** A mouse or trackpad that hovers: a computer (an air-mouse TV remote reports a TV first, above). */
+const mouseComputer = () => { try { return window.matchMedia('(hover: hover) and (pointer: fine)').matches; } catch { return false; } };
+
 /** Is this a television (the TV app, or a TV browser)? Same test the TV layout uses. */
 export function isTelevision(): boolean { return looksLikeTv(); }
 
@@ -720,7 +740,7 @@ export function initSpatialNavigation() {
       // nearest the corner.
       const page = getFocusables().filter((el) => !el.closest('.tv-full, .tv-top'));
       const first = document.querySelector<HTMLElement>('[data-tv-autofocus]')
-        || document.querySelector<HTMLElement>('[data-tv-initial]')
+        || page.find((el) => el.hasAttribute('data-tv-initial'))
         || nearestToViewportTopLeft(page.length ? page : getFocusables());
       if (first && first !== now) focusElement(first);
     };
@@ -760,11 +780,35 @@ export function initSpatialNavigation() {
       requestAnimationFrame(() => focusElement(target));
       return;
     }
+    // A window opened with nothing named to start on (QA, 2026-12-10: Account, Set up Sauti):
+    // focus stayed on the control behind it, and the first press moved behind the window.
+    // The remote starts on the window's first control instead, once per window.
+    const layer = topLayerRoot();
+    const now = document.activeElement as HTMLElement | null;
+    if (layer && !autoFocused.has(layer) && !(now && layer.contains(now))) {
+      autoFocused.add(layer);
+      requestAnimationFrame(() => {
+        if (topLayerRoot() !== layer || layer.contains(document.activeElement)) return;
+        const inside = getFocusables().filter((el) => layer.contains(el));
+        const first = layer.querySelector<HTMLElement>('[data-tv-initial]') || nearestToViewportTopLeft(inside);
+        if (first) focusElement(first);
+      });
+      return;
+    }
+    // The button in focus was greyed out (a step's Next until a choice is made): to the nearest
+    // control instead of nowhere.
+    if (now instanceof HTMLButtonElement && now.disabled) {
+      const near = getFocusables().filter((el) => el !== now && (!layer || layer.contains(el)));
+      const r = now.getBoundingClientRect();
+      const best = near.sort((x, y) => dist(x, r) - dist(y, r))[0];
+      if (best) { requestAnimationFrame(() => focusElement(best)); return; }
+    }
     if (!document.activeElement || document.activeElement === document.body) {
       restoreTries = 0;
       requestAnimationFrame(restorePlace);
     }
   });
+  function dist(el: HTMLElement, r: DOMRect) { const q = el.getBoundingClientRect(); return Math.hypot(q.left + q.width / 2 - (r.left + r.width / 2), q.top + q.height / 2 - (r.top + r.height / 2)); }
   observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['disabled'] });
   window.addEventListener('resize', () => { invalidateFocusCache(); queueRingSync(); });
   // Anything else that scrolls under the ring takes it along.
@@ -789,6 +833,7 @@ export function initSpatialNavigation() {
     (e: KeyboardEvent) => {
       // The resting screen while music plays: a press only puts it away.
       if (ambient && ambient(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+      if (keyGate && e.key !== 'Escape' && keyGate(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       if (pointerOut()) return;
       // The opening takes the arrows (it turns) and OK (it enters): SplashIntro.
       if (document.querySelector('.hz:not(.hz-out)')) return;
@@ -799,6 +844,11 @@ export function initSpatialNavigation() {
         if (closeTopLayer(e)) e.preventDefault();
         return;
       }
+
+      // A computer with a mouse is not a TV (QA, 2026-12-10): Enter on a focused poster, or
+      // an arrow to scroll the page, switched the whole laptop into the TV layout. There the
+      // keys keep their usual meaning (Tab, Enter, arrows scroll), as on any website.
+      if (!onTelevision() && mouseComputer()) return;
 
       // Enter / "OK" — activate the focused element.
       if (e.key === 'Enter') {

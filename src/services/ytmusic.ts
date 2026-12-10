@@ -33,6 +33,8 @@ export interface Track {
   chaptersUrl?: string; // <podcast:chapters> JSON url (fetched on demand)
   chapters?: { start: number; title: string }[]; // inline <psc:chapter> chapters
   isPodcast?: boolean;  // a podcast episode (audio file OR a YouTube video episode) — gets podcast transport
+  episodeId?: string;   // a watched episode: the episode's own (pod:) id, where its place is kept
+  episodeAudio?: { audioUrl?: string; audioUrlAlt?: string; id: string; duration: number }; // a watched episode: its file, for Listen
   dz?: { id: number; artistId: number }; // a catalogue song (Deezer); its id is `dz:<id>` until matched to YouTube (resolveYt.ts)
   via?: 'radio';      // added by a station (Up next / autoplay), not chosen: a quick skip may move it (stationCore.afterSkip)
 }

@@ -71,7 +71,7 @@ export function useWatchProgress() {
     const load = () => {
       const list = read(key);
       // An empty list on a one-profile account: the same account's list under an older profile id.
-      if (!list.length && onlyProfile && user?.uid && activeProfile?.id) {
+      if (onlyProfile && user?.uid && activeProfile?.id) {
         try { setProgress(shown(adoptOrphans(localStorage, WATCH_PROGRESS_PREFIX, user.uid, key) as WatchProgress[])); return; } catch { /* storage unavailable */ }
       }
       setProgress(shown(list));

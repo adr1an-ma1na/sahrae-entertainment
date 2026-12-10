@@ -352,6 +352,13 @@ export async function loginWithGoogle() {
   return { user };
 }
 
+/** A device-only account (builds without the cloud) removed from this device's sign-ins. */
+export function removeLocalAccount(uid: string): void {
+  const all = loadAccounts();
+  for (const [email, u] of Object.entries(all)) if (u.uid === uid) delete all[email];
+  try { saveAccounts(all); } catch { /* storage full or off */ }
+}
+
 export async function logout() {
   if (supabase) {
     try { await supabase.auth.signOut(); } catch { /* ignore */ }

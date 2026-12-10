@@ -138,7 +138,7 @@ export default function SautiOnboarding({ onComplete, onSkip }: { onComplete: (r
   const enough = picked.length >= 3;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Set up Sauti" className="fixed inset-0 z-[120] bg-[#09090b] overflow-y-auto">
+    <div role="dialog" aria-modal="true" aria-label="Set up Sauti" data-tv-layer className="fixed inset-0 z-[120] bg-[#09090b] overflow-y-auto">
       <div aria-hidden className="pointer-events-none fixed top-0 left-0 right-0 h-96 opacity-80"
         style={{ background: 'radial-gradient(55% 70% at 15% 0%, rgb(var(--acc-rgb) / 0.26), transparent 70%), radial-gradient(50% 60% at 85% 6%, rgb(var(--acc2-rgb) / 0.22), transparent 72%)', filter: 'blur(10px)' }} />
 
@@ -226,7 +226,7 @@ export default function SautiOnboarding({ onComplete, onSkip }: { onComplete: (r
             </div>
           )}
           <div className="flex items-center justify-between gap-3">
-            <button onClick={onSkip} disabled={busy} className="text-sm font-semibold text-zinc-400 hover:text-white px-3 py-2.5 disabled:opacity-40">Maybe later</button>
+            <button onClick={onSkip} disabled={busy} data-tv-focusable data-tv-close className="text-sm font-semibold text-zinc-400 hover:text-white px-3 py-2.5 disabled:opacity-40">Maybe later</button>
             <div className="flex items-center gap-3">
               <span className="text-xs text-zinc-400 tabular hidden sm:block">
                 {step === 'artists' ? `${picked.length} picked${!enough ? ` · ${3 - picked.length} more` : ''}` : `${genres.length} genres`}

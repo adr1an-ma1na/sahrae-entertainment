@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { SIGNATURES } from './eqCore.ts';
 
 /**
@@ -121,6 +122,9 @@ export function applyEq(s: EqSettings): void {
     `on=${s.on ? 1 : 0}` +
     `&b0=${b[0] | 0}&b1=${b[1] | 0}&b2=${b[2] | 0}&b3=${b[3] | 0}&b4=${b[4] | 0}` +
     `&bass=${s.bass | 0}&virt=${s.spatial | 0}&loud=${s.loud | 0}&treble=${s.treble | 0}&boost=${s.boost | 0}`;
+  // The app's own sound engine only: a website has none, and the request went to whatever
+  // answers on the visitor's own computer (QA, 2026-12-10).
+  if (!Capacitor.isNativePlatform()) return;
   fetch(`https://localhost/__eq?${q}`)
     .then((r) => (r.ok ? r.json() : null))
     .then((j: { fx?: boolean } | null) => { nativeFx = !!j?.fx; })

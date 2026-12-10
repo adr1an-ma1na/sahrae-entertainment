@@ -1,11 +1,19 @@
 import { useState } from 'react';
 import { X, Plus, Check, ListMusic, Music2, Play, ListPlus, Download, Loader2, Radio, Heart } from 'lucide-react';
 import { useMusic } from '../hooks/useMusic';
+import { sameTrack } from '../services/sameTrack';
 import { haptics } from '../services/haptics';
 import { downloads } from '../services/downloads';
 import Illustration from './ui/Illustration';
 
+// Each opening is a fresh sheet (QA, 2026-12-10): the sheet stayed mounted and kept its
+// "Saved" cover from the last save, which then sat over every later opening.
 export default function AddToPlaylistSheet() {
+  const { addSheetTrack } = useMusic();
+  return addSheetTrack ? <Sheet /> : null;
+}
+
+function Sheet() {
   const { addSheetTrack, closeAddSheet, playlists, createPlaylist, addToPlaylist, addToQueue, playNext, startRadio, toggleLike, isLiked } = useMusic();
   const [name, setName] = useState('');
   const [creating, setCreating] = useState(false);
@@ -48,8 +56,8 @@ export default function AddToPlaylistSheet() {
   };
 
   return (
-    <div role="dialog" data-tv-layer className="dark fixed inset-0 z-[130] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200" onClick={(e) => { if (e.target === e.currentTarget) closeAddSheet(); }}>
-      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
+    <div role="dialog" aria-modal="true" aria-label="Add to playlist" data-tv-layer className="dark fixed inset-0 z-[130] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+      <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={closeAddSheet} />
       <div className="relative w-full sm:max-w-md glass rounded-t-3xl sm:rounded-3xl border border-white/10 shadow-2xl max-h-[80vh] flex flex-col animate-in slide-in-from-bottom-4 duration-300">
         {saved && (
           <div className="absolute inset-0 z-20 rounded-t-3xl sm:rounded-3xl bg-black/70 backdrop-blur-md flex flex-col items-center justify-center gap-3 animate-in fade-in duration-200">
@@ -71,8 +79,8 @@ export default function AddToPlaylistSheet() {
         </div>
 
         {/* Saved or not, first: the song rows have one menu instead of a heart on every line. */}
-        <div className="px-4 pt-4"><button onClick={() => toggleLike(track)} aria-pressed={isLiked(track.id)} className="w-full btn-glass flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold">
-          <Heart className={`w-4 h-4 ${isLiked(track.id) ? 'fill-current text-sauti' : ''}`} /> {isLiked(track.id) ? 'In Liked Songs' : 'Add to Liked Songs'}
+        <div className="px-4 pt-4"><button onClick={() => toggleLike(track)} aria-pressed={isLiked(track)} className="w-full btn-glass flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-bold">
+          <Heart className={`w-4 h-4 ${isLiked(track) ? 'fill-current text-sauti' : ''}`} /> {isLiked(track) ? 'In Liked Songs' : 'Add to Liked Songs'}
         </button></div>
 
         {/* Queue actions */}
@@ -111,14 +119,14 @@ export default function AddToPlaylistSheet() {
             </div>
           ) : (
             playlists.map((p) => {
-              const has = p.tracks.some((t) => t.id === track.id);
+              const has = p.tracks.some((t) => sameTrack(t, track));
               return (
                 <button key={p.id} onClick={() => addToExisting(p.id, p.name, has)}
                   className="flex items-center gap-3 w-full p-2.5 rounded-xl hover:bg-white/5 text-left">
                   <span className="w-11 h-11 rounded-xl bg-zinc-800 flex items-center justify-center shrink-0"><ListMusic className="w-5 h-5 text-zinc-400" /></span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-semibold text-white truncate">{p.name}</span>
-                    <span className="block text-xs text-zinc-500 tabular">{p.tracks.length} songs</span>
+                    <span className="block text-xs text-zinc-500 tabular">{p.tracks.length === 1 ? '1 song' : `${p.tracks.length} songs`}</span>
                   </span>
                   {has && <Check className="w-5 h-5 text-sauti shrink-0" />}
                 </button>

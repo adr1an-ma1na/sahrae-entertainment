@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef, Fragment, memo } from 'react';
+import { useState, useEffect, useRef, useMemo, Fragment, memo } from 'react';
 import { Play, Pause, SkipForward, SkipBack, ChevronDown, Heart, Shuffle, Repeat, Repeat1, Music2, Plus, X, ListMusic, Mic2, SlidersHorizontal, RotateCcw, RotateCw, Gauge, Moon, Radio, ArrowUp, ArrowDown, Disc3, Clapperboard, PartyPopper } from 'lucide-react';
 import { startParty, useHostParty } from '../services/party';
 import { useMusic, useMusicPosition } from '../hooks/useMusic';
@@ -12,6 +12,7 @@ import EqualizerPanel from './EqualizerPanel';
 import QuickBoost from './ui/QuickBoost';
 import { DjStrip } from './SautiDj';
 import PodcastPlayer from './PodcastPlayer';
+import { rateFor, rateKind, RATES } from '../services/listenRate';
 import SongVideoStage from './SongVideoStage';
 
 const fmt = (s: number) => {
@@ -158,8 +159,10 @@ export default function MusicPlayer() {
     queue, index, queueSource, jumpTo, removeFromQueue, playQueue, startRadio,
     toggle, stop, next, prev, seek, setRate, toggleShuffle, cycleRepeat, toggleLike, isLiked, setExpanded, openAddSheet,
     autoplay, toggleAutoplay, reorderQueue, clearQueue, recentlyPlayed,
-    videoMode, setVideoMode,
+    videoMode, setVideoMode, sleepTimer, setSleepTimer,
   } = useMusic();
+  // Songs only: episodes and chapters have their own Continue listening (QA, 2026-12-10).
+  const recentSongs = useMemo(() => recentlyPlayed.filter((t) => rateKind(t) === 'song'), [recentlyPlayed]);
   const [showQueue, setShowQueue] = useState(false);
   const [qTab, setQTab] = useState<'next' | 'lyrics' | 'related'>('next');
   // The wide-screen side panel's tab.
@@ -179,19 +182,19 @@ export default function MusicPlayer() {
   // or a visualiser for a song that has none. Back returns to Song mode as it was.
   const songVideo = videoMode && !isPodcast;
   const party = useHostParty();
-  const SPEEDS = [1, 1.25, 1.5, 1.75, 2, 0.75];
-  const [speed, setSpeed] = useState(1);
-  const [sleepMin, setSleepMin] = useState(0);
-  const sleepRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cycleSpeed = () => { const n = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length]; setSpeed(n); setRate(n); };
+  // The speed kept for this kind (podcast or book; services/listenRate.ts). The player
+  // applies it to every episode or chapter as it starts; this only shows and changes it.
+  const rKind = rateKind(current, queueSource);
+  const [speedV, setSpeedV] = useState(0);
+  const speed = useMemo(() => rateFor(rKind), [rKind, speedV]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cycleSpeed = () => { setRate(RATES[(RATES.indexOf(speed) + 1) % RATES.length]); setSpeedV((v) => v + 1); };
+  // One sleep timer for everything (useMusic's: it pauses, and Settings shows the same one).
+  const sleepMin = sleepTimer > 0 ? Math.ceil(sleepTimer / 60) : 0;
   const cycleSleep = () => {
-    const opts = [0, 15, 30, 45, 60]; const n = opts[(opts.indexOf(sleepMin) + 1) % opts.length];
-    setSleepMin(n);
-    if (sleepRef.current) { clearTimeout(sleepRef.current); sleepRef.current = null; }
-    if (n > 0) sleepRef.current = setTimeout(() => { stop(); setSleepMin(0); }, n * 60_000);
+    const opts = [0, 15, 30, 45, 60];
+    const at = opts.findIndex((o) => o >= sleepMin);
+    setSleepTimer(opts[((at < 0 ? 0 : at) + 1) % opts.length] * 60);
   };
-  // Re-apply chosen speed when the episode changes (the embed resets to 1x).
-  useEffect(() => { if (isPodcast && speed !== 1) { const t = setTimeout(() => setRate(speed), 2500); return () => clearTimeout(t); } }, [current?.id, isPodcast, speed, setRate]);
 
   // Load "Related" when its tab is opened for the current track (cached per id).
   useEffect(() => {
@@ -417,7 +420,7 @@ export default function MusicPlayer() {
                 <p className="text-zinc-300 truncate font-medium">{current.artist}</p>
               </div>
               <button onClick={() => openAddSheet(current)} tabIndex={0} data-tv-focusable className="w-10 h-10 rounded-full flex items-center justify-center text-zinc-300 hover:text-white shrink-0" aria-label="Add to playlist"><Plus className="w-5 h-5" /></button>
-              <button onClick={() => toggleLike(current)} tabIndex={0} data-tv-focusable className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isLiked(current.id) ? 'text-sauti' : 'text-zinc-300 hover:text-white'}`} aria-label="Like"><Heart className={`w-6 h-6 ${isLiked(current.id) ? 'fill-current' : ''}`} /></button>
+              <button onClick={() => toggleLike(current)} tabIndex={0} data-tv-focusable className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isLiked(current) ? 'text-sauti' : 'text-zinc-300 hover:text-white'}`} aria-label="Like"><Heart className={`w-6 h-6 ${isLiked(current) ? 'fill-current' : ''}`} /></button>
             </div>
 
             {/* Control deck — scrubber + transport on frosted glass */}
@@ -641,11 +644,11 @@ export default function MusicPlayer() {
                   )}
 
                   {/* Recently Played Section inside Queue drawer */}
-                  {recentlyPlayed.length > 0 && (
+                  {recentSongs.length > 0 && (
                     <div className="mt-8">
                       <p className="overline mb-2 px-1">Recently played</p>
                       <div className="space-y-1">
-                        {recentlyPlayed.slice(0, 5).map((t, i) => (
+                        {recentSongs.slice(0, 5).map((t, i) => (
                           <Fragment key={`hist-${t.id}-${i}`}>
                             <QueueRow 
                               track={t} 
@@ -707,10 +710,10 @@ export default function MusicPlayer() {
                 onClick={() => toggleLike(current)} 
                 tabIndex={0} 
                 data-tv-focusable 
-                className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${isLiked(current.id) ? 'text-amber-500' : 'text-zinc-400 hover:text-white'}`} 
+                className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${isLiked(current) ? 'text-amber-500' : 'text-zinc-400 hover:text-white'}`} 
                 aria-label="Like"
               >
-                <Heart className={`w-5 h-5 ${isLiked(current.id) ? 'fill-current' : ''}`} />
+                <Heart className={`w-5 h-5 ${isLiked(current) ? 'fill-current' : ''}`} />
               </button>
 
               <button onClick={toggle} tabIndex={0} data-tv-focusable className="btn-sauti w-11 h-11 rounded-full flex items-center justify-center shrink-0" aria-label={isPlaying ? 'Pause' : 'Play'}>

@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useRef, useEffect, useSyncExternal
 import { notePlayed } from '../services/musicLibrary';
 import { loadTaste, saveTaste, recordListen } from '../services/taste';
 import { Track, ytmusic } from '../services/ytmusic';
+import { rateFor, rateKind, keepRate } from '../services/listenRate';
 import { songRadio, diverseSample } from '../services/recommend';
 import { haptics } from '../services/haptics';
 import { downloads } from '../services/downloads';
@@ -9,6 +10,7 @@ import { attachEq, applyWebEq, resumeEq } from '../services/eqWeb';
 import { loadEq, EQ_CHANGE } from '../services/eq';
 import { cleanTrackText } from '../services/trackText.ts';
 import { songKey } from '../services/tasteHome';
+import { sameTrack, uniqueTracks } from '../services/sameTrack';
 import { resolveYt, prefetchMatches, asTrack } from '../services/resolveYt';
 import { afterSkip, wasSkipped } from '../services/stationCore';
 import { isDataSaver } from '../services/dataSaver';
@@ -74,12 +76,13 @@ interface MusicCtx {
   toggleShuffle: () => void;
   cycleRepeat: () => void;
   toggleLike: (t: Track) => void;
-  isLiked: (id: string) => boolean;
+  isLiked: (t: Track | string) => boolean;
   likedTracks: Track[];
   setExpanded: (v: boolean) => void;
   /** Show the music video instead of the artwork (YouTube-backed tracks only). */
   videoMode: boolean;
-  setVideoMode: (v: boolean) => void;
+  /** remember=false: for this play only (a music video or video episode chosen to watch). */
+  setVideoMode: (v: boolean, remember?: boolean) => void;
   /** The current track has a video to show — false for podcast audio files. */
   canShowVideo: boolean;
   /** In Video mode: whether there is a moving picture (the music video) or only the cover, when the visualiser shows. */
@@ -251,6 +254,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const [duration, setDuration] = useState(0);
   const [shuffle, setShuffle] = useState(false);
   const [repeat, setRepeat] = useState<Repeat>('off');
+  const repeatRef = useRef<Repeat>('off'); repeatRef.current = repeat;
+  const wantRateRef = useRef(1);
+  const rateSetRef = useRef('');
+  const fadedRef = useRef(false);
   const [expanded, setExpanded] = useState(false);
 
   // ── Song / Video ──────────────────────────────────────────────────────────
@@ -267,10 +274,14 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     try { return localStorage.getItem('sahrae.music.videoMode.v1') === '1'; } catch { return false; }
   });
   videoModeRef.current = videoMode;
-  const setVideoMode = (v: boolean) => {
+  // Watching one music video or video episode is for that play (QA, 2026-12-10): it used
+  // to be saved as the listener's choice, so every later song opened as a video.
+  const videoOnceRef = useRef(false);
+  const setVideoMode = (v: boolean, remember = true) => {
     setVideoModeState(v);
     videoModeRef.current = v;
-    try { localStorage.setItem('sahrae.music.videoMode.v1', v ? '1' : '0'); } catch { /* storage unavailable */ }
+    videoOnceRef.current = v && !remember;
+    if (remember) { try { localStorage.setItem('sahrae.music.videoMode.v1', v ? '1' : '0'); } catch { /* storage unavailable */ } }
     // The video lives only in YouTube's player: a song playing through Sahrae's
     // own engine moves over to it (and back, for listening) at the same moment.
     if (hifiWanted()) reloadCurrentRef.current();
@@ -289,8 +300,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const [dj, setDj] = useState<{ title: string; line: string; kind: DjKind } | null>(null);
   const djRef = useRef<{ state: DjState; songs: Map<string, DjSong>; fresh: DjFresh[]; seg: Map<string, DjSegment>; said: Set<string> } | null>(null);
   const duckRef = useRef<(on: boolean) => void>(() => {});
+  // The song's own loudness, 0 to 1: crossfade lowers it over a song's last seconds.
+  const levelRef = useRef<(v: number) => void>(() => {});
   const [likedTracks, setLikedTracks] = useState<Track[]>(() => {
-    try { return cleanSaved(JSON.parse(localStorage.getItem(LIKED_KEY) || '[]')); } catch { return []; }
+    try { return uniqueTracks(cleanSaved(JSON.parse(localStorage.getItem(LIKED_KEY) || '[]'))); } catch { return []; }
   });
   const [playlists, setPlaylists] = useState<Playlist[]>(() =>
     loadLS<Playlist[]>(PL_KEY, []).map((pl) => ({ ...pl, tracks: cleanSaved(pl.tracks) })));
@@ -313,7 +326,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
   // Spotify Playback States
   const [crossfade, setCrossfadeState] = useState<number>(() => {
-    try { return Number(localStorage.getItem('sahrae.music.crossfade') || '4'); } catch { return 4; }
+    // Off unless chosen (QA, 2026-12-10), as on Spotify.
+    try { return Number(localStorage.getItem('sahrae.music.crossfade') || '0'); } catch { return 0; }
   });
   const [sleepTimer, setSleepTimer] = useState<number>(0);
 
@@ -343,6 +357,13 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   }, [sleepTimer]);
 
   const current = queue[index] || null;
+  const liveCurrentRef = useRef<Track | null>(null); liveCurrentRef.current = current;
+  const queueSourceRef = useRef(''); queueSourceRef.current = queueSource;
+  // The speed for what is up now (services/listenRate.ts): worked out once per track,
+  // used by the file player as it loads and by YouTube as the video starts.
+  const rateKeyRef = useRef('');
+  { const k = (current?.id || '') + '|' + queueSource;
+    if (rateKeyRef.current !== k) { rateKeyRef.current = k; wantRateRef.current = rateFor(rateKind(current, queueSource)); rateSetRef.current = ''; } }
 
   // Track recently played (most recent first, de-duped, capped).
   useEffect(() => {
@@ -411,7 +432,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const addToPlaylist = (id: string, track: Track) => {
     haptics.tap();
     setPlaylists((prev) => {
-      const n = prev.map((p) => (p.id === id && !p.tracks.some((t) => t.id === track.id) ? { ...p, tracks: [...p.tracks, track] } : p));
+      const n = prev.map((p) => (p.id === id && !p.tracks.some((t) => sameTrack(t, track)) ? { ...p, tracks: [...p.tracks, track] } : p));
       saveLS(PL_KEY, n);
       return n;
     });
@@ -549,6 +570,11 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       cmd('setVolume', [on ? 30 : 100]);
       for (const el of [eqElRef.current, plainElRef.current]) { try { if (el) el.volume = on ? 0.3 : 1; } catch { /* ignore */ } }
     };
+    levelRef.current = (v: number) => {
+      const l = Math.max(0, Math.min(1, v));
+      cmd('setVolume', [Math.round(l * 100)]);
+      for (const el of [eqElRef.current, plainElRef.current]) { try { if (el) el.volume = l; } catch { /* ignore */ } }
+    };
     playerRef.current = {
       loadVideoById: (id: string, start?: number) => {
         wantPlayRef.current = true;
@@ -674,6 +700,9 @@ export function MusicProvider({ children }: { children: ReactNode }) {
             window.setTimeout(() => { if (ytIdRef.current === want && ytStateRef.current === -1 && wantPlayRef.current) cmd('playVideo'); }, 300);
           }
           if (s === 1 && hushed) { hushed = false; cmd('unMute'); cmd('setVolume', [100]); }
+          // Each start: the speed for what this is (a song is always 1x; services/listenRate.ts).
+          // YouTube puts a newly loaded video back to 1x, so it is set when it starts.
+          if (s === 1 && rateSetRef.current !== ytIdRef.current) { rateSetRef.current = ytIdRef.current; cmd('setPlaybackRate', [wantRateRef.current]); }
           // A music video plays clean: YouTube can switch captions on by itself (the viewer's own
           // setting, or automatic lyrics); taken off each time a song starts (owner, 2026-12-08).
           if (s === 1 && captionsOffRef.current !== ytIdRef.current) {
@@ -832,7 +861,9 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       usingLocalRef.current = true; setEqReachable(!plain);
       try { playerRef.current?.pauseVideo?.(); } catch { /* ignore */ }
       a.muted = false;
+      a.defaultPlaybackRate = wantRateRef.current;
       a.src = local;
+      a.playbackRate = wantRateRef.current;
       if (startAt > 1) { try { a.currentTime = startAt; } catch { /* set once it loads */ } a.addEventListener('loadedmetadata', () => { try { if (a.currentTime < startAt - 2) a.currentTime = startAt; } catch { /* ignore */ } }, { once: true }); }
       // Only meaningful when the source we just set is the unwrapped one.
       altSrcRef.current = (local === c.audioUrl && c.audioUrlAlt) ? c.audioUrlAlt : null;
@@ -1000,17 +1031,25 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
   // ── poll position / duration from the player (offline audio drives its own
   //    position via timeupdate, so skip the IFrame poll when playing local) ──
+  // Crossfade (QA, 2026-12-10): it used to skip to the next song N seconds early with no
+  // fade, ignored Repeat One, and called a next() from the render that started the
+  // poll, so later songs were not cut at all. Now the song is faded out over its last N
+  // seconds and handed on through the same path as a song that ended (skipRef: always
+  // the current queue). Repeat One plays its song to the end and again, unfaded.
+  const fadeFor = (pos: number, d: number) => {
+    if (crossfade <= 0 || repeatRef.current === 'one' || !d || d < crossfade * 3) return;
+    const left = d - pos;
+    if (left <= crossfade) { fadedRef.current = true; levelRef.current(left / crossfade); }
+    if (left <= 0.6 && lastCrossfadeRef.current !== loadedIdRef.current) {
+      lastCrossfadeRef.current = loadedIdRef.current;
+      skipRef.current();
+    }
+  };
   useEffect(() => {
     const iv = setInterval(() => {
       if (usingLocalRef.current) {
         const a = audioElRef.current;
-        if (a && crossfade > 0 && a.duration && a.duration > crossfade) {
-          const timeLeft = a.duration - a.currentTime;
-          if (timeLeft <= crossfade && lastCrossfadeRef.current !== loadedIdRef.current && isPlaying) {
-            lastCrossfadeRef.current = loadedIdRef.current;
-            next();
-          }
-        }
+        if (a && a.duration && isPlaying) fadeFor(a.currentTime, a.duration);
         return;
       }
       const p = playerRef.current;
@@ -1021,13 +1060,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
           const d = p.getDuration?.() || 0;
           if (d) {
             setDuration(d);
-            if (crossfade > 0 && d > crossfade) {
-              const timeLeft = d - pos;
-              if (timeLeft <= crossfade && lastCrossfadeRef.current !== loadedIdRef.current && isPlaying) {
-                lastCrossfadeRef.current = loadedIdRef.current;
-                next();
-              }
-            }
+            if (isPlaying) fadeFor(pos, d);
           }
         } catch { /* player not ready */ }
       }
@@ -1035,6 +1068,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     return () => clearInterval(iv);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [crossfade, isPlaying]);
+  // The next song (or the same one again) starts at full loudness.
+  useEffect(() => {
+    if (fadedRef.current) { fadedRef.current = false; levelRef.current(1); }
+  }, [current?.id, index]);
 
   // ── cross-pause: another source (radio) claimed the speaker ──
   useEffect(() => {
@@ -1147,7 +1184,15 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     setQueue(deal ? dealQueue(tracks, first) : tracks);
     setIndex(deal ? 0 : first);
   };
-  const playQueue = (tracks: Track[], startIndex = 0, source = '') => startQueue(tracks, startIndex, source, shuffle);
+  const playQueue = (tracks: Track[], startIndex = 0, source = '') => {
+    // A new list ends a watch-only video: back to the listener's own Song or Video choice.
+    if (videoOnceRef.current) {
+      videoOnceRef.current = false;
+      let kept = false; try { kept = localStorage.getItem('sahrae.music.videoMode.v1') === '1'; } catch { /* storage unavailable */ }
+      setVideoModeState(kept); videoModeRef.current = kept;
+    }
+    return startQueue(tracks, startIndex, source, shuffle);
+  };
   const playShuffled = (tracks: Track[], source = '') => {
     setShuffle(true);
     startQueue(tracks, Math.floor(Math.random() * tracks.length), source, true);
@@ -1449,8 +1494,14 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   };
   const seekRef = useRef(seek);
   seekRef.current = seek;
-  // Playback speed (podcasts). Applies to whichever engine is active.
+  // Playback speed (podcasts and books). Applies to whichever engine is active, and is
+  // kept for the kind of thing playing (services/listenRate.ts), so a song after a fast
+  // podcast plays at 1x and the podcast is fast again next time.
   const setRate = (n: number) => {
+    const kind = rateKind(liveCurrentRef.current, queueSourceRef.current);
+    if (kind === 'song') n = 1;
+    keepRate(kind, n);
+    wantRateRef.current = n;
     try { playerRef.current?.setPlaybackRate?.(n); } catch { /* ignore */ }
     // defaultPlaybackRate too: loading the next chapter or episode resets the
     // rate to the default, which put an audiobook back to normal speed each chapter.
@@ -1483,16 +1534,19 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const toggleAutoplay = () => { haptics.tap(); setAutoplay((s) => !s); };
   const cycleRepeat = () => { haptics.tap(); setRepeat((r) => (r === 'off' ? 'all' : r === 'all' ? 'one' : 'off')); };
 
+  // One song is one song (QA, 2026-12-10): a catalogue song takes its YouTube id once it
+  // plays, so liking it in Now Playing and again from search kept two copies, and the
+  // hearts disagreed. Liked, and a playlist's "already in", match by sameTrack.
   const toggleLike = (t: Track) => {
     haptics.tap();
     setLikedTracks((prev) => {
-      const exists = prev.some((x) => x.id === t.id);
-      const nextList = exists ? prev.filter((x) => x.id !== t.id) : [t, ...prev];
+      const exists = prev.some((x) => sameTrack(x, t));
+      const nextList = exists ? prev.filter((x) => !sameTrack(x, t)) : [t, ...prev];
       try { localStorage.setItem(LIKED_KEY, JSON.stringify(nextList)); } catch { /* ignore */ }
       return nextList;
     });
   };
-  const isLiked = (id: string) => likedTracks.some((x) => x.id === id);
+  const isLiked = (t: Track | string) => likedTracks.some((x) => (typeof t === 'string' ? x.id === t : sameTrack(x, t)));
 
   // Keep the MediaSession handlers pointed at the latest control closures.
   ctrlRef.current = { next, prev, stop, seek };

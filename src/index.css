@@ -2945,3 +2945,8 @@ html.low-gfx .amb-glow { display: none; }
 @keyframes amb-drift { from { transform: scale(1.1) translate3d(-2%, -1%, 0); } to { transform: scale(1.22) translate3d(2%, 1.5%, 0); } }
 @keyframes amb-breathe { 0%, 100% { transform: scale(.92); opacity: .38; } 50% { transform: scale(1.08); opacity: .62; } }
 @media (prefers-reduced-motion: reduce) { .amb-bg, .amb-glow { animation: amb-fade 1.2s ease both; } .amb-stage { transition: opacity .9s ease; } }
+
+/* The privacy card sits over the welcome's Get started until a choice is made (QA, 2026-12-10):
+   the welcome keeps its button clear of it. */
+html.consent-open .onb-foot { padding-bottom: 11rem; }
+@media (min-width: 768px) { html.consent-open .onb-foot { padding-bottom: 9.5rem; } }

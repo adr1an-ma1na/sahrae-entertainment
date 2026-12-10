@@ -61,14 +61,21 @@ export function savePodcastProgress(track: Track, positionMs: number, durationMs
   if (!track) return;
   const m = allProgress();
   const prev = m[track.id];
-  const completed = (prev?.completed ?? false) || isComplete(positionMs, durationMs);
+  // Played stays played, unless it is being heard again from well before the end.
+  const again = !!prev?.completed && durationMs > 0 && positionMs < durationMs * 0.5;
+  const completed = (!!prev?.completed && !again) || isComplete(positionMs, durationMs);
   m[track.id] = {
     episodeId: track.id, track, positionMs, durationMs, completed,
     state: deriveState(positionMs, durationMs, completed),
     lastPlayedAt: Date.now(), updatedAt: Date.now(),
   };
   write(PROGRESS_KEY, m);
+  announce();
 }
+
+/** Every saved place is announced, so Continue listening is current without a reload. */
+export const PODCAST_PROGRESS_EVENT = 'sahrae:podcast-progress';
+function announce() { try { window.dispatchEvent(new Event(PODCAST_PROGRESS_EVENT)); } catch { /* not in a browser */ } }
 
 export function getProgress(id: string): EpisodeProgress | undefined { return allProgress()[id]; }
 /** Batched lookup for rendering a whole show's badges in one read. */
@@ -87,7 +94,8 @@ export function markPlayed(track: Track): void {
   const dur = m[track.id]?.durationMs || (track.duration ? track.duration * 1000 : 0);
   m[track.id] = { episodeId: track.id, track, positionMs: dur, durationMs: dur, completed: true, state: 'played', lastPlayedAt: Date.now(), updatedAt: Date.now() };
   write(PROGRESS_KEY, m);
+  announce();
 }
 export function markUnplayed(id: string): void {
-  const m = allProgress(); delete m[id]; write(PROGRESS_KEY, m);
+  const m = allProgress(); delete m[id]; write(PROGRESS_KEY, m); announce();
 }

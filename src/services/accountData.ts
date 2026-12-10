@@ -15,7 +15,8 @@
  */
 import { Capacitor } from '@capacitor/core';
 import { supabase } from '../supabase';
-import { auth, logout } from '../firebase';
+import { auth, logout, removeLocalAccount } from '../firebase';
+import { forgetAccount } from './deviceOwner';
 import { LEGAL_EMAIL } from '../legal/legalText';
 
 /** Access keys are left out of an export: they are passwords in all but name. */
@@ -56,13 +57,12 @@ export async function exportMyData(): Promise<string> {
   return `Downloaded as ${name}.`;
 }
 
-/** Every Sahrae key on this device, so nothing of the account is left behind. */
-function clearDevice() {
-  try {
-    const keys: string[] = [];
-    for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && /^sahrae[._]/.test(k)) keys.push(k); }
-    keys.forEach((k) => localStorage.removeItem(k));
-  } catch { /* storage unavailable */ }
+/**
+ * This account's things on this device, and only those (QA, 2026-12-10: deleting one
+ * account wiped every account on a shared phone, their sign-ins included).
+ */
+function clearDevice(uid: string) {
+  forgetAccount(uid);
 }
 
 export type DeleteResult = { ok: true } | { ok: false; partial: boolean; message: string };
@@ -72,20 +72,22 @@ export async function deleteAccount(): Promise<DeleteResult> {
   if (!user) return { ok: false, partial: false, message: 'Sign in first, then delete the account.' };
   if (!supabase) {
     // A build without the cloud backend keeps accounts on this device only.
-    clearDevice();
+    clearDevice(user.uid);
+    removeLocalAccount(user.uid);
     await logout();
     return { ok: true };
   }
   const { error } = await supabase.rpc('delete_my_account');
   if (!error) {
-    clearDevice();
+    clearDevice(user.uid);
     await logout().catch(() => {});
     return { ok: true };
   }
   // The function is not installed: delete what row-level security allows, then say what is left.
+  // Signed out only once the person has read what is left to do (ProfileModal): signing out
+  // here closed the window before the message could show (QA, 2026-12-10).
   const { error: rowError } = await supabase.from('user_state').delete().eq('user_id', user.uid);
-  clearDevice();
-  await logout().catch(() => {});
+  clearDevice(user.uid);
   return {
     ok: false,
     partial: !rowError,

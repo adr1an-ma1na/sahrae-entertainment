@@ -111,6 +111,9 @@ function mapEpisode(r: any, showTitle: string, showArt: string, feedUrl?: string
     date: released ? new Date(released).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '',
     uploaded: released || 0,
     description: String(r.description || ''),
+    // An episode, not a song, wherever it is played from (Play all, Downloads, History):
+    // the podcast player, saved progress, and kept out of music taste and the recap.
+    isPodcast: true,
   };
 }
 

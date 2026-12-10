@@ -47,6 +47,7 @@ export default function ProfileSelection() {
   const [isEditing, setIsEditing] = useState(false);
   const [editingProfile, setEditingProfile] = useState<Profile | null>(null);
   const [name, setName] = useState('');
+  const [nameError, setNameError] = useState('');
   const [selectedAvatar, setSelectedAvatar] = useState(AVATARS[0]);
   const [loading, setLoading] = useState(false);
 
@@ -71,7 +72,7 @@ export default function ProfileSelection() {
       setName('');
       setSelectedAvatar(AVATARS[0]);
     } catch (error) {
-      console.error(error);
+      setNameError(error instanceof Error ? error.message : 'Could not save the profile.');
     } finally {
       setLoading(false);
     }
@@ -113,11 +114,15 @@ export default function ProfileSelection() {
               <input 
                 type="text" 
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => { setName(e.target.value); setNameError(''); }}
+                maxLength={20}
+                aria-label="Profile name"
+                aria-invalid={!!nameError}
                 className="w-full bg-zinc-800 border border-zinc-700 text-white rounded-lg px-4 py-4 text-xl text-center focus:outline-none focus:border-amber-500 transition-colors"
                 placeholder="Name"
                 autoFocus
               />
+              {nameError && <p role="alert" className="mt-2 text-sm text-red-400 text-center">{nameError}</p>}
             </div>
 
             <div className="flex flex-col sm:flex-row gap-4 justify-center">

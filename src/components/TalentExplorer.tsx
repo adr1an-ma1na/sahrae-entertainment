@@ -86,7 +86,7 @@ export default function TalentExplorer({ onPlay }: TalentExplorerProps) {
 
           // Extract directors
           const directorsCrew = movieDetails.credits?.crew?.filter(
-            (c: any) => c.job === 'Director' || c.department === 'Directing'
+            (c: any) => c.job === 'Director'
           ) || [];
 
           directorsCrew.forEach((dir: any) => {

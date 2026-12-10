@@ -53,6 +53,7 @@ export default function SearchBox({ value, onSearch }: { value: string; onSearch
       <Search className="absolute z-10 left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-400 pointer-events-none" />
       <input
         ref={inputRef}
+        data-tv-initial
         type="search"
         enterKeyHint="search"
         autoComplete="off"

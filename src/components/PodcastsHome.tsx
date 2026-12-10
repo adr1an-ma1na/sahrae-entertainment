@@ -8,7 +8,7 @@ import { downloads, useDownloads } from '../services/downloads';
 import { useMusic } from '../hooks/useMusic';
 import { CoverArt } from './ui/CoverArt';
 import { Shelf, ShelfHeader, ArtCard, WideRow, QuickTile, greeting } from './ui/Shelf';
-import { getFollows, isFollowed, toggleFollow, listInProgress, getProgress, getMany, getSeen, markShowSeen, markPlayed, markUnplayed, EpisodeProgress } from '../services/podcasts';
+import { getFollows, isFollowed, toggleFollow, listInProgress, getProgress, getMany, getSeen, markShowSeen, markPlayed, markUnplayed, EpisodeProgress, PODCAST_PROGRESS_EVENT } from '../services/podcasts';
 import VideoCard from './ui/VideoCard';
 import AudioShowcase, { type ShowcaseSlide } from './ui/AudioShowcase';
 import EmptyState from './EmptyState';
@@ -98,7 +98,7 @@ export default function PodcastsHome() {
   const watchVideoEpisode = (i: number) => {
     setVideoPreviewId(null);
     playQueue(videoEps.map((e) => e.track), i, 'Podcasts · Video');
-    setVideoMode(true);
+    setVideoMode(true, false);
     setExpanded(true);
   };
   const [query, setQuery] = useState('');
@@ -260,6 +260,14 @@ export default function PodcastsHome() {
 
   // Refresh "continue" whenever we return to this screen / progress changes.
   useEffect(() => { setCont(listInProgress()); }, [progV]);
+  // Any place saved while listening, anywhere: Continue listening and the badges follow
+  // (this page stays mounted between visits, so it never re-read before).
+  useEffect(() => {
+    let t = 0;
+    const on = () => { window.clearTimeout(t); t = window.setTimeout(() => setProgV((v) => v + 1), 400); };
+    window.addEventListener(PODCAST_PROGRESS_EVENT, on);
+    return () => { window.removeEventListener(PODCAST_PROGRESS_EVENT, on); window.clearTimeout(t); };
+  }, []);
 
   // Curated category shelves.
   //

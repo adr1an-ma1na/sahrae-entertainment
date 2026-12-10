@@ -245,13 +245,39 @@ export const fetchSeasonDetails = async (tvId: number, seasonNumber: number): Pr
   return await res.json();
 };
 
+// The search box offers "Films, series, actors": a person found brings their work (QA,
+// 2026-12-10: "Cillian Murphy" found nothing, people were dropped from the results).
+// When the best match is a person, page 1 is their best-known films and series, then
+// any titles matching the words; other people add the three titles they are known for.
 export const searchMedia = async (query: string, page: number = 1): Promise<{results: MediaItem[], totalPages: number}> => {
   const res = await tmdbFetch(`${BASE_URL}/search/multi?api_key=${API_KEY}&query=${encodeURIComponent(query)}&language=en-US&include_adult=false&page=${page}`);
   const data = await res.json();
-  return {
-    results: data.results.filter((item: any) => item.media_type === 'movie' || item.media_type === 'tv'),
-    totalPages: data.total_pages
+  const all: any[] = Array.isArray(data.results) ? data.results : [];
+  const isTitle = (item: any) => item && (item.media_type === 'movie' || item.media_type === 'tv');
+  const out: any[] = [];
+  const seen = new Set<string>();
+  const add = (item: any, type?: string) => {
+    const t = { ...item, media_type: item.media_type || type };
+    if (!isTitle(t) || !t.poster_path) return;
+    const k = t.media_type + ':' + t.id;
+    if (!seen.has(k)) { seen.add(k); out.push(t); }
   };
+  const lead = all[0];
+  if (page === 1 && lead?.media_type === 'person') {
+    try {
+      const cr = await (await tmdbFetch(`${BASE_URL}/person/${lead.id}/combined_credits?api_key=${API_KEY}&language=en-US`)).json();
+      const directing = lead.known_for_department === 'Directing';
+      const work: any[] = directing ? (cr.crew || []).filter((c: any) => c.job === 'Director') : (cr.cast || []);
+      // Talk shows and award nights are not their work.
+      work.filter((w) => !(w.media_type === 'tv' && (w.genre_ids || []).some((g: number) => g === 10767 || g === 10763)))
+        .sort((a, b) => (b.vote_count || 0) - (a.vote_count || 0)).slice(0, 20).forEach((w) => add(w));
+    } catch { /* fall back to what the search itself knows */ }
+  }
+  for (const item of all) {
+    if (isTitle(item)) add(item);
+    else if (item.media_type === 'person') (item.known_for || []).forEach((k: any) => add(k));
+  }
+  return { results: out, totalPages: data.total_pages };
 };
 
 export const fetchGenres = async (type: 'movie' | 'tv' = 'movie'): Promise<Genre[]> => {
@@ -301,7 +327,13 @@ export const fetchDiscover = async (type: 'movie' | 'tv' = 'movie', page: number
   const voteFloorParam = sortBy.startsWith('vote_average')
     ? `&vote_count.gte=${MIN_VOTES_FOR_RATING_SORT}`
     : '';
-  const res = await tmdbFetch(`${BASE_URL}/discover/${type}?api_key=${API_KEY}&language=en-US&include_adult=false&page=${page}${genreParam}${sortParam}${yearParam}${voteFloorParam}`);
+  // Newest means out already (QA, 2026-12-10: "100 Years (2099)" and Avatar 5 led the list),
+  // and something people have watched, not a placeholder page.
+  const today = new Date().toISOString().slice(0, 10);
+  const newestParam = /release_date|air_date/.test(sortBy)
+    ? (type === 'movie' ? `&primary_release_date.lte=${today}` : `&first_air_date.lte=${today}`) + '&vote_count.gte=10'
+    : '';
+  const res = await tmdbFetch(`${BASE_URL}/discover/${type}?api_key=${API_KEY}&language=en-US&include_adult=false&page=${page}${genreParam}${sortParam}${yearParam}${voteFloorParam}${newestParam}`);
   if (!res.ok) throw new Error(`TMDB discover failed: ${res.status}`);
   const data = await res.json();
   return Array.isArray(data.results)

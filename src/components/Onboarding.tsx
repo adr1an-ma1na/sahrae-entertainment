@@ -33,7 +33,9 @@ export default function Onboarding({ onDone }: { onDone: (genres: TasteGenre[]) 
   const next = () => (step < 2 ? setStep((s) => s + 1) : finish());
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Welcome to Sahrae" className="fixed inset-0 z-[150] bg-[#0a0806] flex flex-col overflow-hidden">
+    <div role="dialog" aria-modal="true" aria-label="Welcome to Sahrae" data-tv-layer className="fixed inset-0 z-[150] bg-[#0a0806] flex flex-col overflow-hidden">
+      {/* Back: the step before, or past the welcome from its first step. */}
+      <button type="button" data-tv-close className="sr-only" tabIndex={-1} aria-label="Back" onClick={() => (step > 0 ? setStep((s) => s - 1) : finish())} />
       {/* Desert-dawn wash — ties to the app icon */}
       <div aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-[46%]"
         style={{ background: 'radial-gradient(90% 80% at 50% 8%, rgb(var(--acc-rgb)/0.30), transparent 62%), radial-gradient(60% 50% at 78% 0%, rgba(236,72,153,0.16), transparent 68%)' }} />
@@ -41,7 +43,7 @@ export default function Onboarding({ onDone }: { onDone: (genres: TasteGenre[]) 
 
       {/* Skip */}
       <div className="relative flex justify-end pt-[calc(env(safe-area-inset-top)+1rem)] px-5">
-        <button onClick={finish} className="text-sm font-semibold text-zinc-400 hover:text-white px-3 py-2">Skip</button>
+        <button onClick={finish} data-tv-focusable className="text-sm font-semibold text-zinc-400 hover:text-white px-3 py-2">Skip</button>
       </div>
 
       <div className="relative flex-1 overflow-y-auto px-6 flex flex-col">
@@ -95,13 +97,13 @@ export default function Onboarding({ onDone }: { onDone: (genres: TasteGenre[]) 
       </div>
 
       {/* Footer — progress + primary CTA */}
-      <div className="relative px-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-3 flex items-center justify-between gap-4 max-w-lg mx-auto w-full">
+      <div className="onb-foot relative px-6 pb-[calc(env(safe-area-inset-bottom)+1.5rem)] pt-3 flex items-center justify-between gap-4 max-w-lg mx-auto w-full">
         <div className="flex items-center gap-2">
           {[0, 1, 2].map((i) => (
             <span key={i} className={`h-1.5 rounded-full transition-all ${i === step ? 'w-6 bg-sauti' : 'w-1.5 bg-white/25'}`} />
           ))}
         </div>
-        <button onClick={next} disabled={step === 2 && !enough}
+        <button onClick={next} disabled={step === 2 && !enough} data-tv-focusable data-tv-initial key={step === 0 ? 'start' : 'go'} {...(step === 0 ? { 'data-tv-autofocus': true } : {})}
           className="btn-gold px-7 py-3 rounded-full font-bold flex items-center gap-2 disabled:opacity-40 disabled:cursor-not-allowed">
           {step === 0 ? <>Get started <ChevronRight className="w-4 h-4" /></>
             : step === 1 ? <>Continue <ChevronRight className="w-4 h-4" /></>

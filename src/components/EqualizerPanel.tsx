@@ -48,9 +48,8 @@ export default function EqualizerPanel({ open, onClose }: { open: boolean; onClo
   const inert = active && !eqReachable && !fx;
 
   return (
-    <div role="dialog" data-tv-layer className="lux-stage fixed inset-0 z-[135] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200"
-      onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="absolute inset-0 bg-black/65 backdrop-blur-md" />
+    <div role="dialog" aria-modal="true" aria-label="Sound" data-tv-layer className="lux-stage fixed inset-0 z-[135] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+      <div className="absolute inset-0 bg-black/65 backdrop-blur-md" onClick={onClose} />
       <div className="relative w-full sm:max-w-lg glass rounded-t-3xl sm:rounded-3xl max-h-[88vh] overflow-y-auto custom-scrollbar animate-in slide-in-from-bottom-4 duration-300">
         {/* Header */}
         <div className="sticky top-0 z-10 flex items-center justify-between gap-3 p-4 border-b border-white/10 glass">
@@ -225,7 +224,7 @@ export default function EqualizerPanel({ open, onClose }: { open: boolean; onClo
           </div>
 
           <p className="text-[11px] text-zinc-500 leading-relaxed">
-            Crossfade blends one song into the next. Sleep Timer pauses the music for you.
+            Crossfade fades each song out into the next. Sleep Timer pauses the music for you.
           </p>
         </div>
       </div>

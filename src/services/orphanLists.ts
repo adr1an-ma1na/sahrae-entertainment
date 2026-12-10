@@ -9,8 +9,14 @@ import { mergeScoped } from './syncKeys.ts';
  * An account with a single profile has nobody else's list to mix in, so an
  * empty list takes what this account has under any other profile id. With
  * several profiles each keeps its own, as before.
+ *
+ * Only a list that was never saved adopts (QA, 2026-12-10): a list emptied on purpose
+ * is saved as [] and stays empty. Adopting on "empty" brought a deleted profile's
+ * titles, or the titles just removed, back into the remaining profile's list.
  */
 export function adoptOrphans(store: Storage, prefix: string, uid: string, current: string): unknown[] {
+  const own = store.getItem(current);
+  if (own !== null) { try { const l = JSON.parse(own); return Array.isArray(l) ? l : []; } catch { return []; } }
   const mine = [prefix + uid, `${prefix}${uid}_`];
   let merged: unknown = [];
   let found = false;

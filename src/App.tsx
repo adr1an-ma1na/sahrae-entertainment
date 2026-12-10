@@ -60,6 +60,7 @@ import ContinueRow from './components/ContinueRow';
 import { RefreshCw, Heart, Search, Film, Users } from 'lucide-react';
 import { fetchTrending, fetchDiscover, searchMedia, fetchGenres, fetchRecommendations, MediaItem, Genre } from './services/tmdb';
 import { useMyList } from './hooks/useMyList';
+import { claimDevice } from './services/deviceOwner';
 import TvFocusPreview from './components/TvFocusPreview';
 import HoverPreview from './components/HoverPreview';
 import { runNotifications, askForMatch, FOLLOWS_CHANGED, type RunInput } from './services/notify';
@@ -131,6 +132,9 @@ export default function App() {
   useEffect(() => {
     if (authLoading) return;
     if (!user) { setSynced(true); return; }
+    // Another account's library is on this device: put it aside and show this account's
+    // own (services/deviceOwner.ts). The reload starts every screen from the right one.
+    if (claimDevice(user.uid)) { window.location.reload(); return; }
     const t = window.setTimeout(() => setSynced(true), SYNC_WAIT_MS);
     // A second newer copy straight after a reload is not chased again (no reload loop).
     const stop = startSync(
@@ -180,7 +184,7 @@ export default function App() {
   const [heroItem, setHeroItem] = useState<MediaItem | null>(null);
   const [movieGenres, setMovieGenres] = useState<Genre[]>([]);
   const [tvGenres, setTvGenres] = useState<Genre[]>([]);
-  const [recommendations, setRecommendations] = useState<{ items: MediaItem[], basedOn: string } | null>(null);
+  const [recommendations, setRecommendationsState] = useState<{ items: MediaItem[], basedOn: string } | null>(null);
   const [loading, setLoading] = useState(true);
   // The search's own "looking": the catalogue's `loading` swaps a page for a
   // skeleton, and on Search that unmounted the box being typed in, so every
@@ -384,8 +388,13 @@ export default function App() {
     };
   }, []);
 
+  // "Because you watched" follows what is in Continue Watching or My List now: emptied,
+  // it goes; a late answer for an earlier title is dropped (QA, 2026-12-10).
   useEffect(() => {
+    let live = true;
+    const setRecommendations = (r: Parameters<typeof setRecommendationsState>[0]) => { if (live) setRecommendationsState(r); };
     const loadRecommendations = async () => {
+      if (!progress.length && !myList.length) { setRecommendations(null); return; }
       if (progress.length > 0) {
         const lastWatched = progress[0];
         try {
@@ -416,6 +425,7 @@ export default function App() {
     };
     
     loadRecommendations();
+    return () => { live = false; };
   }, [progress.length > 0 ? progress[0].mediaId : null, myList.length > 0 ? myList[0].id : null]);
 
   const fetchSearchResults = async (query: string, type: 'all' | 'movie' | 'tv', genre: number | null, year: string, sortBy: string, page: number) => {
@@ -437,6 +447,7 @@ export default function App() {
     }
   };
 
+  const genreWordRef = useRef(false);
   const handleSearch = async (query: string) => {
     let actualQuery = query;
     let actualGenre = searchGenre;
@@ -453,6 +464,13 @@ export default function App() {
       actualType = matchedMovieGenre ? 'movie' : 'tv';
       setSearchGenre(actualGenre);
       setSearchType(actualType);
+      genreWordRef.current = true;
+    } else if (genreWordRef.current) {
+      // A genre typed as a word set the filters for that search only (QA, 2026-12-10:
+      // "Drama", then a series by name, found nothing behind hidden Movies/Drama filters).
+      genreWordRef.current = false;
+      actualGenre = null; actualType = 'all';
+      setSearchGenre(null); setSearchType('all');
     }
 
     const seq = ++searchSeq.current;
@@ -663,7 +681,7 @@ export default function App() {
       case 'mylist':
         return myList.length === 0 ? (
           <EmptyState icon={Heart} illustration="list" title="Your list is empty"
-            message="Tap the ♥ on any movie or show to save it here and watch it later."
+            message="Press + on any movie or show to save it here and watch it later."
             actionLabel="Browse movies" onAction={() => navigate('movies')} />
         ) : (
           <MediaGrid title="My List" items={myList} onPlay={handlePlay} onRemove={toggleMyList} />
@@ -694,7 +712,7 @@ export default function App() {
                   <div className="flex flex-wrap items-center gap-2">
                     <select 
                       value={searchType} 
-                      onChange={(e) => setSearchType(e.target.value as any)}
+                      onChange={(e) => { genreWordRef.current = false; setSearchType(e.target.value as any); }}
                       className="lux-field text-sm font-semibold pl-4 py-2.5"
                     >
                       <option value="all">All Types</option>
@@ -704,7 +722,7 @@ export default function App() {
 
                     <select 
                       value={searchGenre || ''} 
-                      onChange={(e) => setSearchGenre(e.target.value ? Number(e.target.value) : null)}
+                      onChange={(e) => { genreWordRef.current = false; setSearchGenre(e.target.value ? Number(e.target.value) : null); }}
                       className="lux-field text-sm font-semibold pl-4 py-2.5"
                     >
                       <option value="">All Genres</option>
@@ -737,7 +755,7 @@ export default function App() {
                   </div>
                 </div>
                 
-                {searchLoading && filteredSearchResults.length === 0 ? <GridSkeleton /> : <MediaGrid title="" items={filteredSearchResults} onPlay={handlePlay} />}
+                {searchLoading && filteredSearchResults.length === 0 ? <GridSkeleton /> : filteredSearchResults.length > 0 && <MediaGrid title="" items={filteredSearchResults} onPlay={handlePlay} />}
                 {!searchLoading && filteredSearchResults.length === 0 && (
                   <div className="py-16 text-center">
                     <p className="text-white font-semibold">{searchQuery ? `Nothing found for "${searchQuery}"` : 'Search for a film, series or actor'}</p>

@@ -89,8 +89,8 @@ export default function PodcastPlayer({ speed, cycleSpeed, sleepMin, cycleSleep,
     seek(Math.min(p.pos, duration - 2));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ep.id, isPlaying, buffering, duration, position]);
-  const watch = () => { if (canShowVideo) setVideoMode(true); else if (video) swapTo(asVideoEpisode(ep, video), true); };
-  const listen = () => { const file = audioEpisodeFor(ep.id); if (file) swapTo(file, false); else setVideoMode(false); };
+  const watch = () => { if (canShowVideo) setVideoMode(true, false); else if (video) swapTo(asVideoEpisode(ep, video), true); };
+  const listen = () => { const file = audioEpisodeFor(ep); if (file) swapTo(file, false); else setVideoMode(false); };
 
   // ── Chapters and notes ──
   const [chapters, setChapters] = useState<{ start: number; title: string }[]>([]);
@@ -242,8 +242,8 @@ export default function PodcastPlayer({ speed, cycleSpeed, sleepMin, cycleSleep,
                 <p className="pod-show">{isBook ? bookTitle : decodeEntities(ep.artist)}</p>
               </div>
               {!isBook && (
-                <button onClick={() => toggleLike(ep)} tabIndex={0} data-tv-focusable className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 ${isLiked(ep.id) ? 'text-sauti' : 'text-zinc-300 hover:text-white'}`} aria-label="Save episode">
-                  <Heart className={`w-6 h-6 ${isLiked(ep.id) ? 'fill-current' : ''}`} />
+                <button onClick={() => toggleLike(ep)} tabIndex={0} data-tv-focusable className={`w-11 h-11 rounded-full flex items-center justify-center shrink-0 ${isLiked(ep) ? 'text-sauti' : 'text-zinc-300 hover:text-white'}`} aria-label="Save episode">
+                  <Heart className={`w-6 h-6 ${isLiked(ep) ? 'fill-current' : ''}`} />
                 </button>
               )}
             </div>

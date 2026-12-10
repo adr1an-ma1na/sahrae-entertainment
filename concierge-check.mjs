@@ -18,6 +18,8 @@ eq('nonsense remembered is made sense of', settle({ company: 'aliens', time: 7, 
 
 console.log('\nevery answer changes the search');
 const fam = consultQuery({ company: 'family', time: 95, mood: 'light', appetite: 'crowd' }, NOW);
+const famTv = consultQuery({ company: 'family', time: 30, mood: 'light', appetite: 'crowd' }, NOW);
+eq('the family, half an hour: series made for families (not Archer)', famTv.type === 'tv' && /10751/.test(famTv.params.with_genres) && /80/.test(famTv.params.without_genres), true);
 eq('the family: films certified G or PG in the US system (never unrated: NR counts as under PG)', [fam.type, fam.params.certification_country, fam.params.certification, fam.params['certification.lte']], ['movie', 'US', 'G|PG', undefined]);
 eq('and no horror, thrillers or crime', fam.params.without_genres, '27,53,80');
 const date = consultQuery({ company: 'date', time: 130, mood: 'romantic', appetite: 'crowd' }, NOW);

@@ -38,6 +38,18 @@ const AuthContext = createContext<AuthContextType>({
 
 export const useAuth = () => useContext(AuthContext);
 
+/**
+ * A profile's name as saved (QA, 2026-12-10: three spaces saved as a blank name, and
+ * names of any length). Trimmed, 1 to 20 characters, not another profile's name.
+ * Throws with a message the forms show.
+ */
+export function profileName(raw: string, others: { name: string }[]): string {
+  const name = (raw || '').replace(/\s+/g, ' ').trim().slice(0, 20);
+  if (!name) throw new Error('Give the profile a name.');
+  if (others.some((o) => o.name.trim().toLowerCase() === name.toLowerCase())) throw new Error(`There is already a profile called ${name}.`);
+  return name;
+}
+
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
@@ -111,17 +123,19 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return unsubscribe;
   }, []);
 
-  const addProfile = async (name: string, avatar: string) => {
+  const addProfile = async (raw: string, avatar: string) => {
     if (!user) return;
     if (profiles.length >= 5) throw new Error('Maximum 5 profiles allowed');
+    const name = profileName(raw, profiles);
     const id = `profile_${Date.now()}`;
     const next = [...profiles, { id, name, avatar }];
     await saveProfiles(next);
     setProfiles(next);
   };
 
-  const updateProfileData = async (id: string, name: string, avatar: string) => {
+  const updateProfileData = async (id: string, raw: string, avatar: string) => {
     if (!user) return;
+    const name = profileName(raw, profiles.filter((p) => p.id !== id));
     const next = profiles.map((p) => (p.id === id ? { id, name, avatar } : p));
     await saveProfiles(next);
     setProfiles(next);
@@ -133,6 +147,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     const next = profiles.filter((p) => p.id !== id);
     await saveProfiles(next);
     setProfiles(next);
+    // The profile's own lists go with it (QA, 2026-12-10: a deleted profile's My List
+    // appeared in the remaining profile's).
+    for (const prefix of ['sahrae_my_list_', 'sahrae_watch_progress_']) {
+      try { localStorage.removeItem(`${prefix}${user.uid}_${id}`); } catch { /* storage unavailable */ }
+    }
     if (activeProfile?.id === id) setActiveProfile(null);
   };
 

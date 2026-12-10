@@ -100,8 +100,18 @@ export function asVideoEpisode(ep: Track, video: Track): Track {
     duration: video.duration || ep.duration,
     audioUrl: undefined, audioUrlAlt: undefined, scStream: undefined,
     isPodcast: true,
+    // Carried on the track itself (QA, 2026-12-10), so it survives a reload: the place is
+    // kept under the episode's id and Listen finds the file again.
+    episodeId: ep.episodeId || ep.id,
+    episodeAudio: ep.audioUrl ? { id: ep.id, audioUrl: ep.audioUrl, audioUrlAlt: ep.audioUrlAlt, duration: ep.duration } : undefined,
   };
 }
 
 /** The file a video episode was swapped from, if it was. */
-export const audioEpisodeFor = (videoId: string): Track | undefined => audioOf.get(videoId);
+export const audioEpisodeFor = (video: Track): Track | undefined => {
+  const kept = audioOf.get(video.id);
+  if (kept) return kept;
+  const a = video.episodeAudio;
+  if (!a?.audioUrl) return undefined;
+  return { ...video, id: a.id, audioUrl: a.audioUrl, audioUrlAlt: a.audioUrlAlt, duration: a.duration || video.duration, episodeId: undefined, episodeAudio: undefined };
+};

@@ -1,4 +1,4 @@
-import { useState, useEffect, FormEvent } from 'react';
+import { useState, useEffect, useRef, FormEvent } from 'react';
 import { X, ChevronLeft, User, LogOut, Key, Check, Database, Trash2, ShieldAlert, Languages, Sun, Moon, Palette, Tv, ShieldCheck, Download, Scale, Volume2, VolumeX, Music } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { loadConsent, saveConsent, openLegal, CONSENT_CHANGE } from '../services/consent';
@@ -11,7 +11,7 @@ import { THEMES } from '../hooks/useTheme';
 
 const THEME_NAMES = Object.fromEntries(THEMES.map((t) => [t.id, t.name])) as Record<string, string>;
 import { useAuth } from '../hooks/useAuth';
-import { updateProfile, updatePassword } from '../firebase';
+import { updateProfile, updatePassword, logout } from '../firebase';
 import { getCacheStats, clearMediaCache, CacheStats } from '../services/cacheManager';
 
 const AVATARS = [
@@ -30,7 +30,11 @@ interface ProfileModalProps {
   onClose: () => void;
 }
 
-export default function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
+export default function ProfileModal({ isOpen, onClose: closeModal }: ProfileModalProps) {
+  // After a deletion that could not finish, the person reads what is left to do, and is
+  // signed out as this closes (services/accountData.ts).
+  const signOutOnClose = useRef(false);
+  const onClose = () => { if (signOutOnClose.current) { signOutOnClose.current = false; void logout(); } closeModal(); };
   const { user, logout, reloadUser, activeProfile, updateProfileData, setActiveProfile } = useAuth();
   const { theme, pick } = useTheme();
   const [themeOpen, setThemeOpen] = useState(false);
@@ -66,7 +70,8 @@ export default function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
     const was = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     return () => { window.removeEventListener('keydown', onKey); document.body.style.overflow = was; };
-  }, [isOpen, onClose]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, closeModal]);
 
   if (!isOpen || !user) return null;
 
@@ -288,6 +293,7 @@ export default function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
                 <input 
                   type="text" 
                   value={name}
+                  maxLength={20}
                   onChange={(e) => setName(e.target.value)}
                   className="w-full bg-zinc-800 border border-zinc-700 text-white rounded-lg px-4 py-3 focus:outline-none focus:border-amber-500 transition-colors"
                   placeholder="Your Name"
@@ -340,13 +346,15 @@ export default function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
                 <div className="flex gap-2 mt-3">
                   <input value={confirmDelete} onChange={(e) => setConfirmDelete(e.target.value)} placeholder="DELETE" aria-label="Type DELETE to confirm"
                     className="flex-1 min-w-0 bg-zinc-950 border border-white/10 rounded-lg px-3 py-2 text-white text-sm focus:outline-none focus:border-red-500/60" />
-                  <button type="button" data-tv-focusable disabled={confirmDelete.trim() !== 'DELETE' || loading}
+                  <button type="button" data-tv-focusable disabled={confirmDelete.trim().toUpperCase() !== 'DELETE' || loading}
                     onClick={async () => {
                       setLoading(true); setError(''); setMessage('');
                       const r = await deleteAccount().catch(() => ({ ok: false as const, partial: false, message: 'Something went wrong. Please try again.' }));
                       setLoading(false);
                       if (r.ok) { onClose(); return; }
                       setError('message' in r ? r.message : '');
+                      // What is left to do is on screen; signed out when the person closes this.
+                      signOutOnClose.current = true;
                     }}
                     className="px-4 py-2 rounded-lg bg-red-600 hover:bg-red-500 text-white text-sm font-bold disabled:opacity-40">
                     Delete
@@ -415,7 +423,7 @@ export default function ProfileModal({ isOpen, onClose }: ProfileModalProps) {
                     <li>Movie, TV and Live TV watch progress</li>
                     <li>Bookmarks, Watchlist and Favorite Channels</li>
                     <li>Followed podcasts & Episode listening states</li>
-                    <li>Acount profile, avatars and theme choices</li>
+                    <li>Account profile, avatars and theme choices</li>
                   </ul>
                 </div>
 

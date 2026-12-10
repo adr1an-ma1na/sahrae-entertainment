@@ -128,6 +128,10 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   }, [playingTrailer]); // eslint-disable-line react-hooks/exhaustive-deps
   const [selectedServer, setSelectedServer] = useState(0);
   const [selectedSeason, setSelectedSeason] = useState(initialSeason || 1);
+  // The season whose episodes are listed, apart from the one playing (QA, 2026-12-10:
+  // looking at Season 2 switched the playing episode to S2 and saved it as watched).
+  const [browseSeason, setBrowseSeason] = useState(initialSeason || 1);
+  useEffect(() => { setBrowseSeason(selectedSeason); }, [selectedSeason]);
   const [selectedEpisode, setSelectedEpisode] = useState(initialEpisode || 1);
   const [refreshKey, setRefreshKey] = useState(0);
   const [currentMediaId, setCurrentMediaId] = useState<number | null>(mediaId);
@@ -221,6 +225,10 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   const [boost, setBoostState] = useState<number>(() => { try { const n = Number(localStorage.getItem('sahrae.player.boost.v1')); return n >= 1 && n <= 3 ? n : 1; } catch { return 1; } });
   const [boostOk, setBoostOk] = useState<boolean | null>(null);
   const [showBoost, setShowBoost] = useState(false);
+  // A panel on the player bar closed by Back: the remote goes back to the button that opened it.
+  const backToBar = (bar: string) => requestAnimationFrame(() => {
+    document.querySelector<HTMLElement>(`[data-bar="${bar}"]`)?.focus();
+  });
   // Picture sharpening, TV only (services/sharpen). Sharp by default on a TV; one step
   // down, remembered, when this box drops frames with it.
   const [sharp, setSharpState] = useState<SharpLevel>(() => readSharp(isTelevision()));
@@ -304,27 +312,13 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
     };
   }, [isOpen, isPlaying]);
 
-  // Detect clicks/interaction on the third-party iframe (blur of parent window)
+  // The notice says only what really happened (QA, 2026-12-10): it used to show on every
+  // click into the player, because clicking the provider's own Play button blurs the page.
+  // Now it shows only when a popup was actually stopped (below), and hides on its own.
+  const adNoticeTimer = useRef(0);
   useEffect(() => {
-    if (!isOpen || !isPlaying) {
-      setShowAdNotice(false);
-      return;
-    }
-
-    const handleBlur = () => {
-      setTimeout(() => {
-        if (document.activeElement instanceof HTMLIFrameElement) {
-          setShowAdNotice(true);
-          // Auto-hide after 8 seconds
-          setTimeout(() => setShowAdNotice(false), 8000);
-        }
-      }, 100);
-    };
-
-    window.addEventListener('blur', handleBlur);
-    return () => {
-      window.removeEventListener('blur', handleBlur);
-    };
+    if (!isOpen || !isPlaying) setShowAdNotice(false);
+    return () => window.clearTimeout(adNoticeTimer.current);
   }, [isOpen, isPlaying]);
 
   // Catch popups opened by OUR OWN page while the player is up.
@@ -343,7 +337,8 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
     return suppressPopups((args) => {
       console.warn('[Sahrae] Blocked a popup from the app document:', args);
       setShowAdNotice(true);
-      setTimeout(() => setShowAdNotice(false), 6000);
+      window.clearTimeout(adNoticeTimer.current);
+      adNoticeTimer.current = window.setTimeout(() => setShowAdNotice(false), 6000);
     });
   }, [isOpen, isPlaying]);
 
@@ -901,17 +896,24 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
       setPlayingTrailer(null);
       // Reopen on the server it was playing on, if it is still offered; else the usual pick.
       const ids = SERVERS.map((sv) => sv.id);
-      const back = resumePoint(currentMediaId ? getProgress(currentMediaId) : undefined, initialSeason || 1, initialEpisode || 1);
+      // A series opened from a poster (no episode asked for) starts where the viewer stopped
+      // (QA, 2026-12-10: it offered S1 E1, and playing it wrote over S2 E3 in Continue Watching).
+      const saved = currentMediaId ? getProgress(currentMediaId) : undefined;
+      const fromSaved = currentMediaType === 'tv' && !initialSeason && !initialEpisode && !!saved?.season;
+      const startS = fromSaved ? saved!.season! : initialSeason || 1;
+      const startE = fromSaved ? saved!.episode || 1 : initialEpisode || 1;
+      const back = resumePoint(saved, startS, startE);
       const savedIdx = back.server ? ids.indexOf(back.server) : -1;
       resumeServerRef.current = savedIdx >= 0;
       // Known here to have this title in 4K: start there (owner, 2026-11-20), unless on Data Saver.
       const uhdKnown = currentMediaId && currentMediaType && savedIdx < 0 && !dataSaverRef.current
-        ? localUhd(uhdKeys(currentMediaType as 'movie' | 'tv', currentMediaId, titleKey(currentMediaType, currentMediaId, initialSeason || 1, initialEpisode || 1)), ids) : null;
+        ? localUhd(uhdKeys(currentMediaType as 'movie' | 'tv', currentMediaId, titleKey(currentMediaType, currentMediaId, startS, startE)), ids) : null;
       setSelectedServer(savedIdx >= 0 ? savedIdx : uhdKnown ? ids.indexOf(uhdKnown) : startServer(ids));
-      setResumeAt({ s: initialSeason || 1, e: initialEpisode || 1, at: back.at });
+      setResumeAt({ s: startS, e: startE, at: back.at });
       lastPosRef.current = null;
-      setSelectedSeason(initialSeason || 1);
-      setSelectedEpisode(initialEpisode || 1);
+      setSelectedSeason(startS);
+      setBrowseSeason(startS);
+      setSelectedEpisode(startE);
       setRating(null);
       if (currentMediaId && currentMediaType) {
         fetchMediaDetails(currentMediaId, currentMediaType).then(data => {
@@ -1034,9 +1036,9 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   useEffect(() => {
     if (!isOpen || currentMediaType !== 'tv' || !currentMediaId) { setSeasonPlayable(new Set()); return; }
     let live = true;
-    fetchSeasonPlayable(currentMediaId, selectedSeason).then((p) => { if (live) setSeasonPlayable(p); });
+    fetchSeasonPlayable(currentMediaId, browseSeason).then((p) => { if (live) setSeasonPlayable(p); });
     return () => { live = false; };
-  }, [isOpen, currentMediaType, currentMediaId, selectedSeason]);
+  }, [isOpen, currentMediaType, currentMediaId, browseSeason]);
 
   // Open the connection to the likely fallback early, so a switch answers fast.
   useEffect(() => {
@@ -1051,8 +1053,10 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   useEffect(() => {
     if (isOpen && currentMediaType === 'tv' && currentMediaId) {
       setSeasonDetails(null);
-      fetchSeasonDetails(currentMediaId, selectedSeason)
+      let live = true;
+      fetchSeasonDetails(currentMediaId, browseSeason)
         .then(data => {
+          if (!live) return;
           if (data && data.episodes) {
             setSeasonDetails(data);
           } else {
@@ -1060,8 +1064,21 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
           }
         })
         .catch(console.error);
+      return () => { live = false; };
     }
-  }, [isOpen, currentMediaType, currentMediaId, selectedSeason]);
+  }, [isOpen, currentMediaType, currentMediaId, browseSeason]);
+  // The playing season's own episodes (names for "Next" and the title line), kept apart
+  // from the list being browsed.
+  const [playingSeasonDetails, setPlayingSeasonDetails] = useState<SeasonDetails | null>(null);
+  useEffect(() => {
+    if (!isOpen || currentMediaType !== 'tv' || !currentMediaId) return;
+    if (browseSeason === selectedSeason && seasonDetails) { setPlayingSeasonDetails(seasonDetails); return; }
+    if (playingSeasonDetails?.season_number === selectedSeason) return;
+    let live = true;
+    fetchSeasonDetails(currentMediaId, selectedSeason).then((d) => { if (live && d) setPlayingSeasonDetails(d); }).catch(() => {});
+    return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, currentMediaType, currentMediaId, selectedSeason, browseSeason, seasonDetails]);
 
   const handleSkipEpisode = (direction: 'next' | 'prev') => {
     if (currentMediaType === 'tv' && details?.seasons) {
@@ -1655,7 +1672,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                       const nextInSeason = !!sameSeason && selectedEpisode < sameSeason.episode_count;
                       const nS = nextInSeason ? selectedSeason : selectedSeason + 1;
                       const nE = nextInSeason ? selectedEpisode + 1 : 1;
-                      const nextName = nextInSeason ? seasonDetails?.episodes?.find((x) => x.episode_number === nE)?.name : undefined;
+                      const nextName = nextInSeason ? playingSeasonDetails?.episodes?.find((x) => x.episode_number === nE)?.name : undefined;
                       return (
                         <div role="alert" className="absolute bottom-6 right-6 z-40 w-[min(20rem,calc(100%-3rem))] bg-zinc-950/95 border border-white/15 text-white rounded-xl p-4 shadow-2xl backdrop-blur-md animate-in fade-in slide-in-from-bottom-4 duration-300">
                           <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Next episode in {upNext}</p>
@@ -1860,13 +1877,13 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                       </button>
                     )}
                     {webSubs && (
-                      <button onClick={() => { setShowWebSubs((v) => !v); setShowBoost(false); }} aria-expanded={showWebSubs} title="Subtitles" aria-label="Subtitles" data-tv-focusable
+                      <button onClick={() => { setShowWebSubs((v) => !v); setShowBoost(false); }} aria-expanded={showWebSubs} title="Subtitles" aria-label="Subtitles" data-tv-focusable data-bar="subs"
                         className={`h-10 px-3 shrink-0 rounded-full text-sm font-semibold flex items-center gap-1.5 transition-colors active:scale-95 ${subParam && webSubNow ? 'bg-white text-black' : 'bg-white/10 hover:bg-white/20 text-white'}`}>
                         <Subtitles className="w-4 h-4" /> <span className="hidden sm:inline">Subtitles</span>
                       </button>
                     )}
                     {trackReach && (
-                      <button onClick={() => { setShowBoost((v) => !v); setShowLangs(false); setShowChoices(false); setShowWebSubs(false); }} aria-expanded={showBoost} title="Volume boost" aria-label="Volume boost" data-tv-focusable
+                      <button onClick={() => { setShowBoost((v) => !v); setShowLangs(false); setShowChoices(false); setShowWebSubs(false); }} aria-expanded={showBoost} title="Volume boost" aria-label="Volume boost" data-tv-focusable data-bar="boost"
                         className={`h-10 px-3 shrink-0 rounded-full text-sm font-semibold flex items-center gap-1.5 transition-colors active:scale-95 ${boost > 1 && boostOk !== false ? 'bg-amber-500 text-amber-950' : 'bg-white/10 hover:bg-white/20 text-white'}`}>
                         <Volume2 className="w-4 h-4" /> {boost > 1 ? `${Math.round(boost * 100)}%` : <span className="hidden sm:inline">Boost</span>}
                       </button>
@@ -1886,8 +1903,9 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                 {pointerOn && <TvPointer area={serverFrameRef.current} onExit={() => setPointerOn(false)} />}
                 <button onClick={() => { if (playingTrailer) { setPlayingTrailer(null); return; } onClose(); }} data-tv-focusable data-tv-close title="Close" aria-label="Close" className="w-10 h-10 shrink-0 grid place-items-center rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors active:scale-95 disabled:opacity-30 disabled:cursor-not-allowed"><X className="w-4 h-4" /></button>
                 {!playingTrailer && trackReach && showBoost && (
-                  <div role="dialog" aria-label="Volume boost"
+                  <div role="dialog" data-tv-layer aria-label="Volume boost"
                     className={`absolute ${fsActive ? 'top-full mt-1' : 'bottom-full mb-2'} right-2 z-50 w-64 bg-zinc-950/95 rounded-xl border border-white/15 shadow-2xl p-2 animate-in fade-in duration-150`}>
+                    <button type="button" data-tv-close className="sr-only" tabIndex={-1} aria-label="Close" onClick={() => { setShowBoost(false); backToBar('boost'); }} />
                     <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400 px-2 pt-1 pb-2 flex items-center gap-1.5"><Volume2 className="w-3.5 h-3.5" /> Volume boost</p>
                     {[1, 1.5, 2, 3].map((g) => (
                       <button key={g} onClick={() => { setBoost(g); setShowBoost(false); }} data-tv-focusable
@@ -1901,8 +1919,9 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                   </div>
                 )}
                 {!playingTrailer && webSubs && showWebSubs && (
-                  <div role="dialog" aria-label="Subtitles"
+                  <div role="dialog" data-tv-layer aria-label="Subtitles"
                     className={`absolute ${fsActive ? 'top-full mt-1' : 'bottom-full mb-2'} right-2 z-50 w-[min(22rem,calc(100vw-1rem))] max-h-[70vh] overflow-y-auto bg-zinc-950/95 rounded-xl border border-white/15 shadow-2xl p-4 animate-in fade-in duration-150`}>
+                    <button type="button" data-tv-close className="sr-only" tabIndex={-1} aria-label="Close" onClick={() => { setShowWebSubs(false); backToBar('subs'); }} />
                     <p className="text-base font-bold text-white mb-2">Subtitles</p>
                     {subParam ? (
                       <>
@@ -1933,8 +1952,9 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                   </div>
                 )}
                 {!playingTrailer && showLangs && hasLanguages(choices) && (
-                  <div role="dialog" aria-label="Audio and subtitles"
+                  <div role="dialog" data-tv-layer aria-label="Audio and subtitles"
                     className={`absolute ${fsActive ? 'top-full mt-1' : 'bottom-full mb-2'} right-2 z-50 w-[min(34rem,calc(100vw-1rem))] max-h-[70vh] overflow-y-auto bg-zinc-950/95 backdrop-blur rounded-xl border border-white/15 shadow-2xl p-4 animate-in fade-in duration-150`}>
+                    <button type="button" data-tv-close className="sr-only" tabIndex={-1} aria-label="Close" onClick={() => { setShowLangs(false); backToBar('langs'); }} />
                     <div className={`grid gap-5 ${choices.audio.length > 1 ? 'sm:grid-cols-2' : ''}`}>
                       {choices.audio.length > 1 && (
                         <div>
@@ -1976,8 +1996,9 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                   </div>
                 )}
                 {!playingTrailer && ((trackReach && showLangs && !hasLanguages(choices)) || (appControls && showChoices && !(choices && choices.quality.length > 1))) && (
-                  <div role="dialog" aria-label={showLangs ? 'Audio and subtitles' : 'Quality'}
+                  <div role="dialog" data-tv-layer aria-label={showLangs ? 'Audio and subtitles' : 'Quality'}
                     className={`absolute ${fsActive ? 'top-full mt-1' : 'bottom-full mb-2'} right-2 z-50 w-[min(22rem,calc(100vw-1rem))] bg-zinc-950/95 rounded-xl border border-white/15 shadow-2xl p-4`}>
+                    <button type="button" data-tv-close className="sr-only" tabIndex={-1} aria-label="Close" onClick={() => { setShowLangs(false); setShowChoices(false); backToBar('quality'); }} />
                     <p className="text-sm font-bold text-white mb-1">{showLangs ? 'No subtitles offered' : 'No other sizes offered'}</p>
                     <p className="text-xs text-zinc-400 leading-snug mb-3">{showLangs
                       ? (videoLoaded ? 'This server offers no subtitles or other languages for this title. Another server may.' : 'The choices appear once the film starts.')
@@ -2125,7 +2146,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                   <div className="mt-4 p-4 rounded-2xl bg-white/[0.04] border border-white/[0.08]">
                     <div className="mb-4">
                   {(() => {
-                    const ep = currentMediaType === 'tv' ? seasonDetails?.episodes?.find((x) => x.episode_number === selectedEpisode) : null;
+                    const ep = currentMediaType === 'tv' ? playingSeasonDetails?.episodes?.find((x) => x.episode_number === selectedEpisode) : null;
                     const minutes = (currentMediaType === 'tv' ? (ep?.runtime || details.episode_run_time?.[0]) : details.runtime) || 0;
                     const est = estimateText(minutes, dataSaver, canCapVideo(), picture);
                     if (!est) return null;
@@ -2273,7 +2294,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                   {(details.seasons?.filter((s) => s.season_number > 0).length || 0) > 1 && (
                     <div className="flex gap-2 overflow-x-auto scrollbar-hide -mt-2 mb-5 pb-1" role="group" aria-label="Season">
                       {details.seasons!.filter((s) => s.season_number > 0).map((s) => (
-                        <button key={s.id} onClick={() => setSelectedSeason(s.season_number)} aria-pressed={selectedSeason === s.season_number} data-tv-focusable className="lux-chip shrink-0">Season {s.season_number}</button>
+                        <button key={s.id} onClick={() => setBrowseSeason(s.season_number)} aria-pressed={browseSeason === s.season_number} data-tv-focusable className="lux-chip shrink-0">Season {s.season_number}</button>
                       ))}
                     </div>
                   )}
@@ -2294,7 +2315,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                   ) : seasonDetails?.episodes && seasonDetails.episodes.length > 0 ? (
                     <div className="flex flex-col gap-0 border-t border-zinc-800">
                       {seasonDetails.episodes.map(episode => (
-                        <div key={episode.id} role="button" tabIndex={0} data-tv-focusable onClick={() => { setSelectedEpisode(episode.episode_number); setIsPlaying(true); toPictureTop(); }} className={`flex flex-col md:flex-row items-center gap-4 py-4 md:py-6 border-b border-zinc-800 cursor-pointer hover:bg-zinc-800/50 transition-colors group ${selectedEpisode === episode.episode_number && isPlaying ? 'bg-zinc-800/30' : ''}`}>
+                        <div key={episode.id} role="button" tabIndex={0} data-tv-focusable onClick={() => { setSelectedSeason(browseSeason); setSelectedEpisode(episode.episode_number); setIsPlaying(true); toPictureTop(); }} onKeyDown={(e) => { if (e.key === ' ') { e.preventDefault(); e.currentTarget.click(); } }} className={`flex flex-col md:flex-row items-center gap-4 py-4 md:py-6 border-b border-zinc-800 cursor-pointer hover:bg-zinc-800/50 transition-colors group ${browseSeason === selectedSeason && selectedEpisode === episode.episode_number && isPlaying ? 'bg-zinc-800/30' : ''}`}>
                           <div className="text-4xl font-light text-zinc-500 w-12 text-center shrink-0 hidden md:block opacity-60">
                             {episode.episode_number}
                           </div>
@@ -2305,7 +2326,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                           <div className="flex-1 min-w-0 md:pr-4">
                             <div className="flex justify-between items-start mb-1">
                               <h4 className="text-base font-bold text-white line-clamp-1">
-                                {resumeAt.at > 0 && resumeAt.s === selectedSeason && resumeAt.e === episode.episode_number && <span className="mr-2 align-middle text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-400 text-amber-950">Continue</span>}
+                                {resumeAt.at > 0 && resumeAt.s === browseSeason && resumeAt.e === episode.episode_number && <span className="mr-2 align-middle text-[10px] font-bold uppercase tracking-wide px-1.5 py-0.5 rounded bg-amber-400 text-amber-950">Continue</span>}
                                 <span className="md:hidden">{episode.episode_number}. </span>{episode.name}
                               </h4>
                               <span className="text-sm font-bold text-white shrink-0 ml-4 flex items-center gap-2">

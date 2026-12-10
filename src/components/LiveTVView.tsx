@@ -5,7 +5,7 @@ import type HlsT from 'hls.js';
 import { useHls } from '../services/hlsLoader';
 import { X, Maximize, Search, Heart, Loader2, WifiOff, Play, Captions } from 'lucide-react';
 import { lockLandscape, unlockOrientation } from '../services/fullscreen';
-import { isTelevision } from '../tv/spatialNavigation';
+import { isTelevision, setTvKeyGate } from '../tv/spatialNavigation';
 import { Capacitor } from '@capacitor/core';
 import Coachmark from './Coachmark';
 import Illustration from './ui/Illustration';
@@ -549,13 +549,16 @@ export default function LiveTVView() {
     // While the buttons are hidden the first press of the remote only shows
     // them (it does not move focus or press a button nobody can see); Back
     // still closes the player.
-    const onKey = (e: KeyboardEvent) => {
+    // Asked by the remote's navigation before it moves (spatialNavigation.setTvKeyGate).
+    setTvKeyGate((e) => {
       const hidden = !chromeUp.current;
       wake();
-      if (hidden && e.key !== 'Escape' && !e.isComposing) { e.preventDefault(); e.stopImmediatePropagation(); }
-    };
+      return hidden && !e.isComposing;
+    });
+    // Keys the navigation leaves alone (a keyboard, the web) wake it too.
+    const onKey = () => wake();
     window.addEventListener('keydown', onKey, true);
-    return () => { window.removeEventListener('keydown', onKey, true); clearTimeout(chromeTimer.current); };
+    return () => { setTvKeyGate(null); window.removeEventListener('keydown', onKey, true); clearTimeout(chromeTimer.current); };
   }, [active]); // eslint-disable-line react-hooks/exhaustive-deps
   const showChrome = chrome || offline;
 

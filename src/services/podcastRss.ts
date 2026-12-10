@@ -1,3 +1,4 @@
+import { Capacitor } from '@capacitor/core';
 import { tryFetch } from './http.ts';
 import { Track } from './ytmusic';
 import { unwrapTrackingUrl } from './itunesPodcasts';
@@ -14,8 +15,9 @@ import { unwrapTrackingUrl } from './itunesPodcasts';
 export interface PodShow { id: string; title: string; author: string; artwork: string; feedUrl: string }
 
 async function fetchText(url: string): Promise<string | null> {
-  // Try the native passthrough first (no CORS, works in the APK), then direct.
-  try {
+  // In the app, the native passthrough first (no CORS), then direct. On the web there is
+  // no passthrough: asking for it failed once per feed and filled the console (QA, 2026-12-10).
+  if (Capacitor.isNativePlatform()) try {
     const r = await tryFetch(`https://localhost/__ddfetch?u=${encodeURIComponent(url)}`, { cache: 'no-store' });
     if (r.ok) { const t = await r.text(); if (t) return t; }
   } catch { /* not native / not reachable */ }
@@ -128,6 +130,7 @@ export async function getPodcastEpisodes(feedUrl: string, fallback?: Partial<Pod
       description,
       chapters: chapters.length ? chapters : undefined,
       chaptersUrl,
+      isPodcast: true,
     });
   }
   return eps;
