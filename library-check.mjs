@@ -4,7 +4,7 @@
  *
  * Run: node --experimental-strip-types library-check.mjs
  */
-import { syncedKey, mergeScoped, isScopedKey, mergeBundles, unionById } from './src/services/syncKeys.ts';
+import { syncedKey, mergeScoped, isScopedKey, mergeBundles, unionById, noteChange, mergeLedgers, ITEM_LEDGER } from './src/services/syncKeys.ts';
 import { readFileSync } from 'node:fs';
 import { resumePoint, timeLeft, withStartAt } from './src/services/resume.ts';
 
@@ -77,8 +77,28 @@ eq('the later change of a key wins, either way round', [
   mergeBundles({ data: { [THEME]: 'old' }, stamps: { [THEME]: 10 } }, { data: { [THEME]: 'new' }, stamps: { [THEME]: 20 } }).data[THEME],
 ], ['new', 'new']);
 const fewer = [{ id: 'pl_1', name: 'Imported from Spotify', createdAt: 1, tracks: [{ id: 'a' }] }];
-eq('a deliberate removal (known time, later) is kept, not undone', mergeBundles({ data: { [PL]: fewer }, stamps: { [PL]: 30 } }, { data: { [PL]: spotify }, stamps: { [PL]: 20 } }).data[PL], fewer);
-eq('from before key times, two copies of a list are put together', mergeBundles({ data: { [LIKED]: [{ id: 'a' }] }, stamps: {} }, { data: { [LIKED]: [{ id: 'b' }] }, stamps: { [LIKED]: 5 } }).data[LIKED], [{ id: 'a' }, { id: 'b' }]);
+const removedB = noteChange({}, PL, spotify, fewer, 30);
+eq('a deliberate removal (noted) is kept, not undone', mergeBundles({ data: { [PL]: fewer, [ITEM_LEDGER]: removedB }, stamps: { [PL]: 30, [ITEM_LEDGER]: 30 } }, { data: { [PL]: spotify }, stamps: { [PL]: 20 } }, 1000).data[PL], fewer);
+eq('from before key times, two copies of a list are put together (the newer gives the order)', mergeBundles({ data: { [LIKED]: [{ id: 'a' }] }, stamps: {} }, { data: { [LIKED]: [{ id: 'b' }] }, stamps: { [LIKED]: 5 } }).data[LIKED], [{ id: 'b' }, { id: 'a' }]);
+
+console.log('\nitem by item (owner, 2026-12-10: playlists imported on the laptop, missing in the APK, same account)');
+const phonePl = [{ id: 'pl_phone', name: 'Gym', createdAt: 2, tracks: [{ id: 'g' }] }];
+// The phone changed its own playlists AFTER the laptop imported: under the old rule its whole list won.
+const later = mergeBundles({ data: { [PL]: phonePl }, stamps: { [PL]: 500 } }, { data: { [PL]: spotify }, stamps: { [PL]: 100 } });
+eq('a device that changed its playlists later keeps the other device\'s imported ones too', later.data[PL].map((x) => x.id), ['pl_phone', 'pl_1']);
+eq('and takes them, and sends the whole set to the account', [later.toLocal.includes(PL), later.toRemote], [true, true]);
+const earlier = mergeBundles({ data: { [PL]: spotify }, stamps: { [PL]: 100 } }, { data: { [PL]: phonePl }, stamps: { [PL]: 500 } });
+eq('the laptop, merging the phone\'s later copy, keeps its imports as well', earlier.data[PL].map((x) => x.id).sort(), ['pl_1', 'pl_phone']);
+eq('a playlist only the account has reaches a device that has none', mergeBundles({ data: {}, stamps: {} }, { data: { [PL]: spotify }, stamps: { [PL]: 100 } }).data[PL], spotify);
+const delLedger = noteChange({}, PL, [...spotify, ...phonePl], phonePl, 600);
+eq('a playlist deleted on one device goes from the others', mergeBundles({ data: { [PL]: phonePl, [ITEM_LEDGER]: delLedger }, stamps: { [PL]: 600 } }, { data: { [PL]: [...spotify, ...phonePl] }, stamps: { [PL]: 100 } }, 1000).data[PL].map((x) => x.id), ['pl_phone']);
+eq('a deleted playlist is noted once, not once per song', Object.keys(delLedger[PL + '#tracks'] || {}).length, 0);
+const back = noteChange(delLedger, PL, phonePl, [...spotify, ...phonePl], 700);
+eq('added back after a removal, it stays', mergeBundles({ data: { [PL]: [...spotify, ...phonePl], [ITEM_LEDGER]: back }, stamps: { [PL]: 700 } }, { data: { [PL]: phonePl, [ITEM_LEDGER]: delLedger }, stamps: { [PL]: 600 } }, 1000).data[PL].map((x) => x.id), ['pl_1', 'pl_phone']);
+eq('two ledgers keep the latest removal and re-add', mergeLedgers({ [PL]: { x: { d: 5 } } }, { [PL]: { x: { d: 9, a: 7 } } }, 10), { [PL]: { x: { a: 7, d: 9 } } });
+eq('removals older than a year are dropped', mergeLedgers({ [PL]: { x: { d: 1 } } }, {}, 400 * 86_400_000), { [PL]: {} });
+eq('a song unliked on one device stays unliked', mergeBundles({ data: { [LIKED]: [{ id: 'a' }], [ITEM_LEDGER]: noteChange({}, LIKED, [{ id: 'a' }, { id: 'b' }], [{ id: 'a' }], 50) }, stamps: { [LIKED]: 50 } }, { data: { [LIKED]: [{ id: 'a' }, { id: 'b' }] }, stamps: { [LIKED]: 40 } }, 1000).data[LIKED], [{ id: 'a' }]);
+eq('the ledger itself travels with the library', mergeBundles({ data: { [ITEM_LEDGER]: delLedger }, stamps: {} }, { data: {}, stamps: {} }).toRemote, true);
 eq('the same playlist on two devices: songs from both, once each', unionById([{ id: 'p', tracks: [{ id: 'a' }] }], [{ id: 'p', tracks: [{ id: 'a' }, { id: 'c' }] }]), [{ id: 'p', tracks: [{ id: 'a' }, { id: 'c' }] }]);
 eq('nothing to send when the account already has it all', mergeBundles({ data: { [THEME]: 'x' }, stamps: { [THEME]: 7 } }, { data: { [THEME]: 'x' }, stamps: { [THEME]: 7 } }).toRemote, false);
 const leg = mergeBundles({ data: { [PL]: spotify }, stamps: {} }, { data: {}, stamps: {} }, 777);
@@ -87,6 +107,10 @@ const cs = readFileSync('./src/services/cloudSync.ts', 'utf8');
 eq('sending always merges with the account first, and sends nothing when it cannot', /let r: .*= null;\s*try \{ r = await reconcile\(uid\);/.test(cs) && /if \(!r\) return false;/.test(cs), true);
 eq('every synced change is stamped with its time', /stampKey\(k\);/.test(cs), true);
 eq('an open app checks again on return and every few minutes', /else void pull\(\)/.test(cs) && /setInterval\(\(\) => \{ if \(!document\.hidden\) void pull\(\); \}, RECHECK_MS\)/.test(cs), true);
+eq('a change to a playlist or liked songs notes what it removed', /if \(listed\) noteRemovals\(k, before, v, nativeSetItem\);/.test(cs), true);
+eq('a failed exchange with the account is shown, not silent', /failed\(error\);/.test(cs) && /export async function syncNow/.test(cs), true);
+const sv = readFileSync('./src/components/SettingsView.tsx', 'utf8');
+eq('Settings shows the sync state and a Sync now button', /<LibrarySync \/>/.test(sv) && /syncNow\(\)/.test(sv), true);
 const um = readFileSync('./src/hooks/useMusic.tsx', 'utf8');
 eq('Sauti reads playlists and likes again when a sync changes them', /addEventListener\(LIBRARY_SYNCED/.test(um) && /keys\.includes\(PL_KEY\)/.test(um), true);
 

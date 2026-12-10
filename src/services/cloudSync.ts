@@ -37,7 +37,7 @@ import { supabase } from '../supabase';
 const TABLE = 'user_state';
 
 export { SYNCED_KEYS, SCOPED_PREFIXES } from './syncKeys';
-import { SYNCED_KEYS, syncedKey, mergeBundles, type Bundle, type Stamps } from './syncKeys';
+import { SYNCED_KEYS, syncedKey, mergeBundles, noteChange, UNION_KEYS, ITEM_LEDGER, type Bundle, type Stamps, type Ledger } from './syncKeys';
 
 /** The uid of the last signed-in account, for the setItem hook (which cannot wait for a lookup). */
 let knownUid: string | null = null;
@@ -50,6 +50,23 @@ const KEY_STAMPS = 'sahrae.sync.keys.v1';
 export const LIBRARY_SYNCED = 'sahrae:library-sync';
 /** How often an open app checks the account for changes made elsewhere. */
 export const RECHECK_MS = 4 * 60_000;
+
+/**
+ * How the last exchange with the account went, for Settings: when this device last
+ * reached the account, and the last error if the latest attempt failed. Until
+ * 2026-12-10 a failed send was silent, so a library that never left a device looked
+ * exactly like one that had.
+ */
+export const SYNC_STATUS = 'sahrae:sync-status';
+export interface SyncStatus { okAt: number; error: string | null }
+let status: SyncStatus = { okAt: 0, error: null };
+export const syncStatus = (): SyncStatus => status;
+function setStatus(next: Partial<SyncStatus>): void {
+  status = { ...status, ...next };
+  try { window.dispatchEvent(new Event(SYNC_STATUS)); } catch { /* no window */ }
+}
+const ok = () => setStatus({ okAt: Date.now(), error: null });
+const failed = (e: unknown) => setStatus({ error: (e as { message?: string })?.message || String(e) || 'unknown error' });
 
 /** True once we learn the table is missing, so we stop retrying every save. */
 let tableMissing = false;
@@ -102,6 +119,19 @@ function stampKey(k: string): void {
   saveStamps(st);
 }
 
+/** Note in the ledger what a change to a playlist or liked-songs list removed or added back. */
+function noteRemovals(k: string, before: string | null, after: string, write: (k: string, v: string) => void): void {
+  try {
+    const was = before ? JSON.parse(before) : [], is = JSON.parse(after);
+    const old = JSON.parse(localStorage.getItem(ITEM_LEDGER) || '{}') as Ledger;
+    const next = noteChange(old, k, was, is);
+    const text = JSON.stringify(next);
+    if (text === JSON.stringify(old)) return;
+    write(ITEM_LEDGER, text);
+    stampKey(ITEM_LEDGER);
+  } catch { /* a list that is not JSON: nothing to note */ }
+}
+
 /** Tell the screens which library keys a sync changed, so they read them again. */
 function announce(keys: string[]): void {
   if (!keys.length) return;
@@ -119,6 +149,7 @@ async function fetchRemote(uid: string): Promise<{ data: Bundle; stamps: Stamps 
   if (error) {
     // 42P01 is Postgres for "relation does not exist": the table has not been made yet.
     if (error.code === '42P01' || /does not exist/i.test(error.message)) tableMissing = true;
+    failed(error);
     return null;
   }
   if (!data?.state) return 'none';
@@ -169,11 +200,13 @@ export async function pull(): Promise<boolean> {
   try {
     const r = await reconcile(uid);
     if (!r) return false;
+    ok();
     // This device had something the account did not (or newer): send it.
     if (r.send) schedulePush(1500);
     announce(r.took);
     return r.took.length > 0;
-  } catch {
+  } catch (e) {
+    failed(e);
     return false;
   }
 }
@@ -208,10 +241,10 @@ export async function push(): Promise<boolean> {
   // sending never drops what they added. Unreachable: nothing is sent, as sending
   // this device's copy alone is exactly what wiped other devices' playlists.
   let r: Awaited<ReturnType<typeof reconcile>> = null;
-  try { r = await reconcile(uid); } catch { r = null; }
+  try { r = await reconcile(uid); } catch (e) { failed(e); r = null; }
   if (!r) return false;
   announce(r.took);
-  if (!r.send) return true; // the account already has all of this
+  if (!r.send) { ok(); return true; } // the account already has all of this
 
   const now = Date.now();
   const envelope: Envelope = { data: r.send, updatedAt: now, stamps: r.stamps };
@@ -223,12 +256,27 @@ export async function push(): Promise<boolean> {
         { onConflict: 'user_id' });
     if (error) {
       if (error.code === '42P01' || /does not exist/i.test(error.message)) tableMissing = true;
+      failed(error);
       return false;
     }
+    ok();
     return true;
-  } catch {
+  } catch (e) {
+    failed(e);
     return false;
   }
+}
+
+/** Settings' "Sync now": take the account's changes, then send this device's. */
+export async function syncNow(): Promise<boolean> {
+  if (!supabase) { failed('not signed in to an account'); return false; }
+  if (tableMissing) { failed('the library table is missing on the server'); return false; }
+  const uid = await currentUid();
+  if (!uid) { failed('not signed in'); return false; }
+  const changed = await pull();
+  const sent = await push();
+  if (changed) announce([...SYNCED_KEYS]);
+  return sent;
 }
 
 /**
@@ -254,8 +302,14 @@ export function startSync(onPulled?: () => void, onSettled?: () => void): () => 
   const nativeSetItem = localStorage.setItem.bind(localStorage);
   rawSetItem = nativeSetItem;
   const patched = (k: string, v: string) => {
+    // Playlists and liked songs: what this change removed, so other devices remove it too
+    // (everything else in these lists is put together across devices, syncKeys.mergeItems).
+    const listed = !applying && UNION_KEYS.has(k);
+    let before: string | null = null;
+    if (listed) { try { before = localStorage.getItem(k); } catch { /* unreadable: nothing noted */ } }
     nativeSetItem(k, v);
     if (applying || !syncedKey(k, knownUid)) return;
+    if (listed) noteRemovals(k, before, v, nativeSetItem);
     // When this key changed here, so a merge knows which copy is the later one.
     stampKey(k);
     // Watch progress ticks every 30 s while a film plays: send it once things settle.

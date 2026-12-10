@@ -29,6 +29,9 @@ export const SYNCED_KEYS = [
   // Audiobooks: the saved books and where each was left (audiobooks.ts).
   'sahrae.audiobooks.saved.v1',
   'sahrae.audiobooks.places.v1',
+  // When playlists, songs and liked songs were removed (or added back), so a removal on one
+  // device carries to the others while everything else is put together (ITEM_LEDGER below).
+  'sahrae.sync.items.v1',
 ] as const;
 
 /**
@@ -107,15 +110,102 @@ export type Bundle = Record<string, unknown>;
 export type Stamps = Record<string, number>;
 
 /**
- * Lists whose items have ids. When either side does not know when its copy last
- * changed (saved before stamps existed), the two are put together rather than one
- * replacing the other: losing a playlist is worse than seeing an old one again.
+ * Lists whose items have ids: playlists (and the songs in each), liked songs,
+ * taste seeds. These are always put together item by item, never one device's
+ * list replacing the other's (owner, 2026-12-10: "every time I sign in I don't get
+ * the playlists I imported ... same account"). Until then, the later copy of the
+ * whole list won: a phone or TV that saved anything to its own playlists, or whose
+ * clock ran ahead, replaced the laptop's imported playlists on the account.
+ * What was removed is told apart from what one device never had by the ledger.
  */
 export const UNION_KEYS: ReadonlySet<string> = new Set([
   'sahrae.music.playlists.v1',
   'sahrae.music.liked.v1',
   'sahrae.music.tasteSeeds.v1',
 ]);
+export const PLAYLISTS_KEY = 'sahrae.music.playlists.v1';
+
+// ── The ledger of removals ─────────────────────────────────────────────────
+//
+// For each list, the ids removed and when ({ d }), and the time one was added back
+// after a removal ({ a }). The songs of a playlist are listed as "<playlist>/<song>".
+// An item stays unless it was removed after it was last added. Only removals (and
+// re-adds after them) are kept, so the ledger stays small; old ones are dropped.
+
+export const ITEM_LEDGER = 'sahrae.sync.items.v1';
+export type LedgerEntry = { a?: number; d?: number };
+export type Ledger = Record<string, Record<string, LedgerEntry>>;
+const TRACKS = '#tracks';
+export const LEDGER_DAYS = 365;
+
+const idsOf = (v: unknown): string[] => (Array.isArray(v) ? v.map((x) => (x as Item)?.id).filter((id) => id !== undefined && id !== null).map(String) : []);
+/** "<playlist>/<song>" for the songs of the playlists in `only` (both copies have them: a deleted
+ *  playlist is noted once as a playlist, not once per song). */
+const trackIdsOf = (v: unknown, only: Set<string>): string[] => (Array.isArray(v) ? v.flatMap((pl) => {
+  const p = pl as Item;
+  if (p?.id === undefined || p?.id === null || !Array.isArray(p.tracks) || !only.has(String(p.id))) return [];
+  return idsOf(p.tracks).map((t) => `${String(p.id)}/${t}`);
+}) : []);
+
+function note(book: Record<string, LedgerEntry>, before: string[], after: string[], now: number): void {
+  const was = new Set(before), is = new Set(after);
+  for (const id of before) if (!is.has(id)) book[id] = { ...book[id], d: now };
+  // An add is noted only when it undoes a removal: everything else is kept anyway.
+  for (const id of after) if (!was.has(id) && book[id]?.d) book[id] = { ...book[id], a: now };
+}
+
+/** A list changed on this device from `before` to `after`: note what was removed or added back. */
+export function noteChange(ledger: Ledger, key: string, before: unknown, after: unknown, now = Date.now()): Ledger {
+  if (!UNION_KEYS.has(key)) return ledger;
+  const out: Ledger = { ...ledger, [key]: { ...(ledger[key] || {}) } };
+  note(out[key], idsOf(before), idsOf(after), now);
+  if (key === PLAYLISTS_KEY) {
+    const kept = new Set(idsOf(before).filter((id) => idsOf(after).includes(id)));
+    out[key + TRACKS] = { ...(ledger[key + TRACKS] || {}) };
+    note(out[key + TRACKS], trackIdsOf(before, kept), trackIdsOf(after, kept), now);
+  }
+  return out;
+}
+
+/** Two devices' ledgers together: the latest removal and the latest re-add of each item. */
+export function mergeLedgers(a: unknown, b: unknown, now = Date.now()): Ledger {
+  const out: Ledger = {};
+  const cutoff = now - LEDGER_DAYS * 86_400_000;
+  for (const l of [a, b]) {
+    if (!l || typeof l !== 'object') continue;
+    for (const [list, book] of Object.entries(l as Ledger)) {
+      if (!book || typeof book !== 'object') continue;
+      const into = (out[list] ||= {});
+      for (const [id, e] of Object.entries(book)) {
+        const cur = into[id] || {};
+        const d = Math.max(Number(cur.d) || 0, Number(e?.d) || 0), add = Math.max(Number(cur.a) || 0, Number(e?.a) || 0);
+        if (Math.max(d, add) < cutoff) continue;
+        into[id] = add ? { a: add, d } : { d };
+      }
+    }
+  }
+  return out;
+}
+
+const gone = (book: Record<string, LedgerEntry> | undefined, id: string) => {
+  const e = book?.[id];
+  return !!e && (Number(e.d) || 0) > (Number(e.a) || 0);
+};
+
+/**
+ * Two copies of a list put together item by item (`first` gives the order and, for
+ * the same playlist on both, its name), less whatever the ledger says was removed.
+ */
+export function mergeItems(key: string, first: unknown, second: unknown, ledger: Ledger): unknown {
+  const both = unionById(first, second);
+  if (!Array.isArray(both)) return both;
+  const book = ledger[key], songs = ledger[key + TRACKS];
+  return (both as Item[]).filter((x) => !gone(book, String(x.id))).map((x) => {
+    if (key !== PLAYLISTS_KEY || !Array.isArray(x.tracks) || !songs) return x;
+    const kept = x.tracks.filter((t) => !gone(songs, `${String(x.id)}/${String((t as Item)?.id)}`));
+    return kept.length === x.tracks.length ? x : { ...x, tracks: kept };
+  });
+}
 
 type Item = { id?: unknown; tracks?: unknown[] };
 /** Both lists, each item once (by id): this device's order, then what only the other had. */
@@ -146,10 +236,11 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 
 /**
  * This device's copy and the account's, merged key by key.
+ * - Playlists, liked songs, taste seeds: always put together item by item, less what
+ *   the ledger says was removed; the later copy gives the order and names.
  * - Only one side has a key: it is kept (a device that never had playlists never removes them).
  * - Both have it with known times: the later change wins.
- * - Either time unknown (copies from before stamps): lists with ids are put together;
- *   anything else takes the account's copy when this device's time is unknown.
+ * - Either time unknown (copies from before stamps): the account's copy when this device's time is unknown.
  * - Continue watching and My List: merged item by item, as before (mergeScoped).
  * Keys with no time on either side are stamped now, once.
  * `toLocal`: keys whose value this device must take; `toRemote`: the account copy needs sending.
@@ -159,15 +250,18 @@ export function mergeBundles(local: SyncSide, remote: SyncSide, now = Date.now()
   const toLocal: string[] = [];
   let toRemote = false;
   const keys = new Set([...Object.keys(local.data), ...Object.keys(remote.data)]);
+  // The removals both devices know of, first: they decide what the lists keep.
+  const ledger = mergeLedgers(local.data[ITEM_LEDGER], remote.data[ITEM_LEDGER], now);
   for (const k of keys) {
     const hasL = k in local.data, hasR = k in remote.data;
     const l = local.data[k], r = remote.data[k];
     const ls = local.stamps[k] || 0, rs = remote.stamps[k] || 0;
     let v: unknown;
-    if (!hasR) v = l;
+    if (k === ITEM_LEDGER) v = ledger;
+    else if (UNION_KEYS.has(k)) v = rs > ls ? mergeItems(k, r, hasL ? l : [], ledger) : mergeItems(k, hasL ? l : [], hasR ? r : [], ledger);
+    else if (!hasR) v = l;
     else if (!hasL) v = r;
     else if (isScopedKey(k)) v = mergeScoped(k, l, r);
-    else if ((!ls || !rs) && UNION_KEYS.has(k)) v = unionById(l, r);
     else if (ls && rs) v = rs > ls ? r : l;
     else v = ls ? l : r;
     data[k] = v;

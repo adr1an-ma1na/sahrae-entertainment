@@ -1,4 +1,4 @@
-import { Bell, BellRing, MonitorSmartphone, Settings, User, Users, X } from 'lucide-react';
+import { Bell, BellRing, MonitorSmartphone, RefreshCw, Settings, User, Users, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { OPEN_EVENT, deviceCanNotify, deviceNotifyOn, turnDeviceNotifyOff, turnDeviceNotifyOn } from '../services/deviceNotify';
 import { FOLLOWS_CHANGED, follows, muteFollow } from '../services/notify';
@@ -13,6 +13,37 @@ import { OPEN_REMOTE } from './RemotePanel';
 import ThemePicker from './ui/ThemePicker';
 import { LuxHeader } from './ui/Lux';
 import { introSoundOn, setIntroSound } from '../services/introSound';
+import { SYNC_STATUS, syncNow, syncStatus } from '../services/cloudSync';
+import { hasSupabase } from '../supabase';
+
+/**
+ * Whether this device's library (playlists, liked songs, lists) reaches the account,
+ * and a button to send and fetch it now (owner, 2026-12-10: playlists imported on the
+ * laptop missing from the phone on the same account).
+ */
+function LibrarySync() {
+  const [st, setSt] = useState(syncStatus);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const on = () => setSt(syncStatus());
+    window.addEventListener(SYNC_STATUS, on);
+    return () => window.removeEventListener(SYNC_STATUS, on);
+  }, []);
+  const when = st.okAt ? new Date(st.okAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+  const run = async () => { setBusy(true); try { await syncNow(); } finally { setBusy(false); } };
+  return (
+    <div className="mt-4 pt-4 border-t border-white/10 flex items-center gap-3 flex-wrap">
+      <p className="text-sm flex-1 min-w-[12rem]">
+        {st.error
+          ? <span className="text-rose-300">Your playlists and lists could not reach your account: {st.error}</span>
+          : <span className="text-zinc-400">{when ? `Playlists and lists in step with your account (${when}).` : 'Playlists and lists are kept with your account.'}</span>}
+      </p>
+      <button onClick={run} disabled={busy} data-tv-focusable className="lux-chip inline-flex items-center gap-2">
+        <RefreshCw className={`w-4 h-4 ${busy ? 'animate-spin' : ''}`} /> {busy ? 'Syncing' : 'Sync now'}
+      </button>
+    </div>
+  );
+}
 
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -73,6 +104,7 @@ export default function SettingsView({ onPlay }: { onPlay: (id: number, type: 'm
               <button onClick={() => setActiveProfile(null)} data-tv-focusable className={button}><Users className="w-4 h-4" /> Switch profile</button>
             </div>
           </div>
+          {hasSupabase && user && <LibrarySync />}
         </Section>
 
         <Section title="Language">
