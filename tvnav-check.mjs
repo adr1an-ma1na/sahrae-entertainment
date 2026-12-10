@@ -223,6 +223,26 @@ same('one late frame does not decide it', glideFor(averageFrame(17, 100), false)
   same('Right at the end of a row: it is the end, not another row', go('p8', 'right'), null);
 }
 
+// The TV's menu along the top (TvTopNav, owner 2026-12-10: "like Netflix ... no sidebar").
+{
+  console.log('\nthe menu along the top');
+  const menu = ['search', 'home', 'movies', 'series', 'tv'].map((id, i) => box(id, 300 + i * 140, 30, 120, 48));
+  const hero = [box('play', 60, 640, 160, 60), box('trailer', 240, 640, 160, 60)];
+  const row = Array.from({ length: 9 }, (_, i) => box('p' + i, 60 + i * 210, 980, 190, 285));
+  const groups = [{ menu: true, top: true, items: menu, box: () => ({ left: -Infinity, right: Infinity, top: 20, bottom: 90 }) }, { items: hero, box: () => null }, { items: row, box: () => ({ left: -Infinity, right: Infinity, top: 975, bottom: 1270 }) }];
+  const at = (id) => [...menu, ...hero, ...row].find((e) => e.id === id);
+  const ways = { back: () => at('p3'), section: () => at('home') };
+  const go = (id, dir, w = ways) => pickOnPage(at(id), dir, groups, rectOf, w)?.id ?? null;
+  same('Up from Play: the menu, on the section you are in', go('play', 'up'), 'home');
+  same('Up from the row: Play first, not the menu', go('p0', 'up'), 'play');
+  same('sideways along the menu', [go('home', 'right'), go('home', 'left')].join(), 'movies,search');
+  same('Down from the menu: back to where you were', go('movies', 'down'), 'p3');
+  same('nowhere to go back to: the nearest below on the page', go('movies', 'down', { back: () => null, section: () => null }), 'trailer');
+  same('Up from the menu: nothing', go('home', 'up'), null);
+  same('Left from the first of a row stays on the page', go('p0', 'left'), null);
+  same('the end of the menu is its end', go('tv', 'right'), null);
+}
+
 // Work that can wait, waits for the remote to rest (src/tv/restful.ts).
 {
   const { restLeft, REST_MS, LONGEST_MS } = await import('./src/tv/restful.ts');
@@ -253,7 +273,7 @@ same('one late frame does not decide it', glideFor(averageFrame(17, 100), false)
   same('rows away from the screen are not drawn', css.includes('html.tv-mode .tv-row { content-visibility: auto;') && css.includes('html.tv-mode .tv-grid > * { content-visibility: auto;'), true);
   same('a hundred "Live" dots do not pulse', css.includes('html.tv-mode main .animate-pulse { animation: none !important; }'), true);
   same('a kept section is skipped, by nothing its contents inherit', /\.tab-kept \{[^}]*content-visibility: hidden; \}/.test(css) && !/\.tab-kept \{[^}]*(visibility: hidden;[^}]*pointer|pointer-events|opacity)/.test(css), true);
-  same('walking the side menu never scrolls the page', nav.includes("if (!sp && el.closest('.tv-full, .tv-rail')) dy = 0;"), true);
+  same('walking the side menu never scrolls the page', nav.includes("if (!sp && el.closest('.tv-full, .tv-rail, .tv-top')) dy = 0;"), true);
   same('back in a kept section, the remote knows what is on it', nav.includes('section !== cachedSection'), true);
   same('a remote can leave a search box', nav.includes('!(onTelevision() && leavesField(active, dir))'), true);
   same('never onto a greyed-out button', nav.includes("if (el.matches(':disabled')) return false;"), true);

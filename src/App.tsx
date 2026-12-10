@@ -46,6 +46,8 @@ import { onRecovery } from './firebase';
 const DiscoveryView = lazyView(() => import('./components/DiscoveryView'));
 const TalentExplorer = lazyView(() => import('./components/TalentExplorer'));
 import Sidebar from './components/Sidebar';
+import TvTopNav from './components/TvTopNav';
+import AmbientMusic from './components/AmbientMusic';
 import BottomTabBar from './components/BottomTabBar';
 import PodcastProgressTracker from './components/PodcastProgressTracker';
 const MusicView = lazyView(() => import('./components/MusicView'));
@@ -888,7 +890,10 @@ export default function App() {
             but behind all content (root is `isolate` so -z stays contained). */}
         <div className="aurora-glow pointer-events-none fixed inset-0 -z-10" aria-hidden="true" />
         {/* ── Spotify-style shell: left sidebar (desktop) + bottom tabs (mobile) ── */}
-        <Sidebar activeTab={menuTab} setActiveTab={navigate} collapsed={navCollapsed} onToggle={() => setNavCollapsed((v) => !v)} />
+        {/* The TV has its menu along the top, like Netflix (owner, 2026-12-10); the laptop keeps the sidebar. */}
+        {isTelevision()
+          ? <TvTopNav activeTab={menuTab} setActiveTab={navigate} />
+          : <Sidebar activeTab={menuTab} setActiveTab={navigate} collapsed={navCollapsed} onToggle={() => setNavCollapsed((v) => !v)} />}
         <BottomTabBar activeTab={menuTab} setActiveTab={navigate} />
 
         {/* Main column shifts right of the sidebar on desktop; pads for the
@@ -907,7 +912,7 @@ export default function App() {
                 backwards), so fixed overlays inside it (the Sports player) are
                 anchored to the screen once it has arrived. */}
             {screens().map(([tab, made]) => (
-              <div key={tab} className={tab === activeTab ? 'tab-in' : 'tab-kept'} aria-hidden={tab === activeTab ? undefined : true}>
+              <div key={tab} data-tab={tab} className={tab === activeTab ? 'tab-in' : 'tab-kept'} aria-hidden={tab === activeTab ? undefined : true}>
                 <Suspense fallback={<div className="min-h-screen" aria-hidden />}>{made}</Suspense>
               </div>
             ))}
@@ -917,6 +922,7 @@ export default function App() {
         <PlayerHost />
         
         {isTelevision() ? <TvFocusPreview /> : <HoverPreview />}
+        {isTelevision() && <AmbientMusic />}
         <GlobalAudioPlayer />
         <MusicPlayer />
         <PodcastProgressTracker />

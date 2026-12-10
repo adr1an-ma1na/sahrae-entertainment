@@ -128,18 +128,20 @@ const rectOf = (el: HTMLElement): Rect => el.getBoundingClientRect();
 function groupUp(list: HTMLElement[]): Group<HTMLElement>[] {
   const by = new Map<Element | null, HTMLElement[]>();
   for (const el of list) {
-    const key = el.closest('.tv-full') || el.closest(RAIL) || el.closest('.grid');
+    const key = el.closest('.tv-full') || el.closest('.tv-top') || el.closest(RAIL) || el.closest('.grid');
     const g = by.get(key); if (g) g.push(el); else by.set(key, [el]);
   }
   return [...by].map(([box, items]) => ({
     items,
-    menu: !!box?.closest('.tv-full'),
+    menu: !!box?.closest('.tv-full, .tv-top'),
+    top: !!box?.matches('.tv-top'),
     box: () => {
       if (!box) return null;
       const r = box.getBoundingClientRect();
       // A shelf runs on sideways and the side menu up and down, past what is on show.
       if (box.matches(RAIL)) return { left: -Infinity, right: Infinity, top: r.top, bottom: r.bottom };
       if (box.matches('.tv-full')) return { left: r.left, right: r.right, top: -Infinity, bottom: Infinity };
+      if (box.matches('.tv-top')) return { left: -Infinity, right: Infinity, top: r.top, bottom: r.bottom };
       return r;
     },
   }));
@@ -190,6 +192,14 @@ let backHandler: (() => boolean) | null = null;
 export function setTvBackHandler(fn: (() => boolean) | null) { backHandler = fn; }
 
 /**
+ * The TV's resting screen while music plays (AmbientMusic.tsx) sees every press first:
+ * it notes the press, and while it is up, a press only puts it away (returns true).
+ * Called with no event for the Android Back button.
+ */
+let ambient: ((e?: KeyboardEvent) => boolean) | null = null;
+export function setTvAmbient(fn: ((e?: KeyboardEvent) => boolean) | null) { ambient = fn; }
+
+/**
  * Back, for what lies over the picture: the pointer, then whatever registered
  * a back handler (the TV controls, the server strip). The Android shell asks
  * the player to leave full screen before anything else, so the player asks
@@ -201,12 +211,13 @@ export function tvBackFirst(): boolean {
   return !!(backHandler && backHandler());
 }
 
-function closeTopLayer(): boolean {
+function closeTopLayer(e?: KeyboardEvent): boolean {
+  if (!e && ambient && ambient()) return true;
   if (pointerOut()) { window.dispatchEvent(new Event('sahrae:pointer-exit')); return true; }
   if (backHandler && backHandler()) return true;
   const layers = Array.from(document.querySelectorAll<HTMLElement>('[data-tv-layer]')).filter(isElementVisible);
   const top = layers[layers.length - 1];
-  if (!top) return false;
+  if (!top) return backToMenu();
   const closer =
     top.querySelector<HTMLElement>('[data-tv-close]') ||
     top.querySelector<HTMLElement>('button[aria-label*="lose" i], button[aria-label*="inimize" i], button[aria-label*="ack" i]');
@@ -305,6 +316,8 @@ function hideRing() {
 function ringBelongsOn(el: HTMLElement, r: DOMRect): boolean {
   if (cacheDirty) covers = Array.from(document.querySelectorAll<HTMLElement>('iframe, video'));
   if (el.closest('[data-tv-noring]') || el.matches('iframe, video') || covers.some((v) => el.contains(v))) return false;
+  // The top menu draws its own (a white pill, TvTopNav): a gold box around words on the picture looked boxed in.
+  if (el.closest('.tv-top')) return false;
   if (r.width * r.height >= window.innerWidth * window.innerHeight * 0.6) return false;
   const st = getComputedStyle(el);
   if (st.pointerEvents === 'none' || st.visibility === 'hidden') return false;
@@ -357,6 +370,25 @@ function queueRingSync() {
 /** The last control used in each section (by its own box on the page, which stays while the
  *  section is kept), for Right from the side menu. */
 const lastIn = new WeakMap<Element, HTMLElement>();
+/**
+ * Back with nothing open, on a TV with the menu along the top: from the page it goes up
+ * to the menu (on the section you are in); from the menu, to Home; from Home's menu
+ * item it is the app's own Back (Android leaves the app).
+ */
+function backToMenu(): boolean {
+  const bar = document.querySelector<HTMLElement>('.tv-top');
+  if (!bar || !tvMode || !isElementVisible(bar)) return false;
+  const now = document.activeElement;
+  if (!(now instanceof HTMLElement && bar.contains(now))) {
+    getFocusables();
+    const at = menuWays.section() || bar.querySelector<HTMLElement>('[data-nav="home"]');
+    if (at) { focusElement(at); return true; }
+    return false;
+  }
+  const home = bar.querySelector<HTMLElement>('[data-nav="home"]');
+  if (home && home.getAttribute('aria-current') !== 'page') { home.click(); focusElement(home); return true; }
+  return false;
+}
 const onScreen = (el: HTMLElement) => { const r = el.getBoundingClientRect(); return r.width > 1 && r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth; };
 const menuWays = {
   back: () => {
@@ -366,7 +398,7 @@ const menuWays = {
     // A section just opened: what it wants first (the showcase's Play).
     return cachedFocusables.find((el) => el.hasAttribute('data-tv-initial') && onScreen(el)) || null;
   },
-  section: () => cachedFocusables.find((el) => el.matches('.tv-full .nav-on, .tv-full [aria-current="page"]')) || null,
+  section: () => cachedFocusables.find((el) => el.matches('.tv-full .nav-on, .tv-full [aria-current="page"], .tv-top [aria-current="page"]')) || null,
 };
 
 /** The one control marked as focused (kept, so no press searches the page for it). */
@@ -488,7 +520,7 @@ function glideTo(el: HTMLElement, vertical: boolean, end?: 'top' | 'bottom') {
   else if (r.bottom > view.bottom - padBottom) dy = r.bottom - (view.bottom - padBottom);
   // The side menu stays where it is: walking it scrolled the page behind it, drawing a page
   // nobody was moving on every press, and losing the viewer's place in it.
-  if (!sp && el.closest('.tv-full, .tv-rail')) dy = 0;
+  if (!sp && el.closest('.tv-full, .tv-rail, .tv-top')) dy = 0;
   // Showing the foot of the page must not push what the remote is on off the screen: in Flow
   // Channels, Down on the last row left the viewer with nothing selected in sight.
   if (end === 'bottom') dy = Math.min(dy, r.top - (view.top + padTop));
@@ -507,7 +539,7 @@ function glideTo(el: HTMLElement, vertical: boolean, end?: 'top' | 'bottom') {
   const fromTop = scroller.scrollTop;
   const reduce = typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   // The sidebar moves at once, as it always did (owner, 2026-11-08).
-  let ms = reduce || el.closest('.tv-full, .tv-rail') ? 0 : glideFor(frameMs, heldKey);
+  let ms = reduce || el.closest('.tv-full, .tv-rail, .tv-top') ? 0 : glideFor(frameMs, heldKey);
   if (!ms && frameMs > 42 && ++jumps >= 12) { jumps = 0; frameMs = 34; }
   const start = performance.now();
   let lastFrame = 0;
@@ -681,12 +713,12 @@ export function initSpatialNavigation() {
     window.addEventListener('keydown', () => { pressed = true; }, { capture: true, once: true });
     const claim = () => {
       const now = document.activeElement;
-      const inRail = !!(now instanceof HTMLElement && now.closest('.tv-full'));
+      const inRail = !!(now instanceof HTMLElement && now.closest('.tv-full, .tv-top'));
       if (now && now !== document.body && !(inRail && !pressed)) return;
       // A page may name where a remote should start ([data-tv-initial]: the
       // showcase Play), so the TV opens on it instead of whatever sits
       // nearest the corner.
-      const page = getFocusables().filter((el) => !el.closest('.tv-full'));
+      const page = getFocusables().filter((el) => !el.closest('.tv-full, .tv-top'));
       const first = document.querySelector<HTMLElement>('[data-tv-autofocus]')
         || document.querySelector<HTMLElement>('[data-tv-initial]')
         || nearestToViewportTopLeft(page.length ? page : getFocusables());
@@ -755,6 +787,8 @@ export function initSpatialNavigation() {
   window.addEventListener(
     'keydown',
     (e: KeyboardEvent) => {
+      // The resting screen while music plays: a press only puts it away.
+      if (ambient && ambient(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       if (pointerOut()) return;
       // The opening takes the arrows (it turns) and OK (it enters): SplashIntro.
       if (document.querySelector('.hz:not(.hz-out)')) return;
@@ -762,7 +796,7 @@ export function initSpatialNavigation() {
 
       // Escape / Back — close the top-most open layer (player, sheet, modal).
       if (e.key === 'Escape') {
-        if (closeTopLayer()) e.preventDefault();
+        if (closeTopLayer(e)) e.preventDefault();
         return;
       }
 
@@ -846,7 +880,7 @@ export function initSpatialNavigation() {
       if (next) {
         e.preventDefault();
         // Up onto the first row: show the top of the page too (the banner, the title).
-        focusElement(next, vertical, dir === 'up' && !anyInDirection(next, 'up', cachedGroups.filter((g) => !!g.menu === !!next.closest('.tv-full')), rectOf) ? 'top' : undefined);
+        focusElement(next, vertical, dir === 'up' && !anyInDirection(next, 'up', cachedGroups.filter((g) => !!g.menu === !!next.closest('.tv-full, .tv-top')), rectOf) ? 'top' : undefined);
       } else {
         // Nothing further that way: show the rest of the page in that direction
         // (its top, or what sits below the last row), keeping the focus put.

@@ -23,6 +23,14 @@ const SW: Record<string, string> = {
   'Live TV': 'TV Mubashara',
   'Live Sports': 'Michezo Mubashara',
   'Sports': 'Michezo',
+  // The TV's menu along the top uses short names (TvTopNav).
+  'Books': 'Vitabu',
+  'Continue': 'Endelea',
+  'Sections': 'Sehemu',
+  // The TV's resting screen while music plays (AmbientMusic).
+  'Paused': 'Imesimama',
+  'Up next': 'Kinachofuata',
+  'Press any button to go back': 'Bonyeza kitufe chochote kurudi',
   'Films, series, actors, genres': 'Filamu, tamthilia, waigizaji, aina',
   'Clear search': 'Futa utafutaji',
   'Flow Channels': 'Chaneli za Flow',

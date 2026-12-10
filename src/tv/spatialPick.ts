@@ -16,7 +16,14 @@
 export type Dir = 'up' | 'down' | 'left' | 'right';
 export interface Rect { left: number; top: number; right: number; bottom: number }
 /** Controls that share a box. A side the box does not limit is infinite (a shelf runs on sideways). */
-export interface Group<T> { items: readonly T[]; box: () => Rect | null; /** The side menu, which only Left reaches. */ menu?: boolean }
+export interface Group<T> {
+  items: readonly T[];
+  box: () => Rect | null;
+  /** The menu: at the side, only Left reaches it; along the top (`top`), only Up. */
+  menu?: boolean;
+  /** The menu runs along the top of the screen (the TV's TvTopNav). */
+  top?: boolean;
+}
 
 interface Best<T> { aligned: T | null; alignedDist: number; alignedOverlap: number; loose: T | null; looseScore: number; looseReach: number }
 
@@ -109,6 +116,18 @@ export function pickOnPage<T>(current: T, dir: Dir, groups: readonly Group<T>[],
   const inMenu = groups.some((g) => g.menu && g.items.includes(current));
   const menu = groups.filter((g) => g.menu), page = groups.filter((g) => !g.menu);
   if (!menu.length) return pickGrouped(current, dir, groups, rect);
+  // A menu along the top (2026-12-10), the way Netflix has it on a TV: sideways along it,
+  // Down back to where you were; on the page, Up from the top of it reaches the menu, on
+  // the section you are in, and sideways never leaves the page for it.
+  if (menu.some((g) => g.top)) {
+    if (inMenu) {
+      if (dir === 'left' || dir === 'right') return pickGrouped(current, dir, menu, rect);
+      return dir === 'down' ? ways.back() || pickGrouped(current, dir, page, rect) : null;
+    }
+    const next = pickGrouped(current, dir, page, rect);
+    if (next || dir !== 'up') return next;
+    return ways.section() || pickGrouped(current, dir, menu, rect);
+  }
   if (dir === 'up' || dir === 'down') return pickGrouped(current, dir, inMenu ? menu : page, rect);
   if (inMenu) {
     const within = pickGrouped(current, dir, menu, rect);
