@@ -12,7 +12,7 @@ import MediaRow from './components/MediaRow';
 import Top10Row from './components/Top10Row';
 import MediaGrid from './components/MediaGrid';
 const PlayerModal = lazyView(() => import('./components/PlayerModal'));
-import { openPlayer, closePlayer, usePlayerConfig, usePlayerOpen } from './services/playerStore';
+import { openPlayer, closePlayer, usePlayerConfig, usePlayerOpen, isPlayerOpen, onPlayerOpenChange } from './services/playerStore';
 import { keepAfter, keepLimit } from './services/keepScreens';
 import RemotePanel from './components/RemotePanel';
 import QuickPick from './components/QuickPick';
@@ -60,6 +60,7 @@ import { RefreshCw, Heart, Search, Film, Users } from 'lucide-react';
 import { fetchTrending, fetchDiscover, searchMedia, fetchGenres, fetchRecommendations, MediaItem, Genre } from './services/tmdb';
 import { useMyList } from './hooks/useMyList';
 import { claimDevice } from './services/deviceOwner';
+import { tabFromHash, hashFor, pushesHistory, isOurs, setShownSection, type HistoryState } from './services/webHistory';
 import TvFocusPreview from './components/TvFocusPreview';
 import HoverPreview from './components/HoverPreview';
 import { runNotifications, askForMatch, FOLLOWS_CHANGED, type RunInput } from './services/notify';
@@ -142,10 +143,48 @@ export default function App() {
     );
     return () => { clearTimeout(t); stop(); };
   }, [user, authLoading]);
-  const [activeTab, setActiveTab] = useState('home');
+  // The section in the address opens on reload or from a link (services/webHistory.ts).
+  const [activeTab, setActiveTab] = useState(() => tabFromHash(window.location.hash) || 'home');
   // The menu answers at once; the section itself is built in small slices (startTransition),
   // so the remote and the finger are never locked out while it is.
-  const [menuTab, setMenuTab] = useState('home');
+  const [menuTab, setMenuTab] = useState(() => tabFromHash(window.location.hash) || 'home');
+  // The browser's Back and Forward (services/webHistory.ts): each section an entry, an open
+  // film one more, so Back closes the film, then goes to the section before.
+  const activeRef = useRef(activeTab); activeRef.current = activeTab;
+  const popped = useRef(false);
+  const closedByBack = useRef(false);
+  useEffect(() => {
+    setShownSection(activeTab);
+    const url = window.location.pathname + window.location.search + hashFor(activeTab);
+    const st: HistoryState = { sahrae: true, tab: activeTab };
+    try {
+      if (!pushesHistory() || !isOurs(window.history.state)) { window.history.replaceState(st, '', url); return; }
+      if (popped.current) { popped.current = false; return; }
+      if (window.history.state.tab === activeTab) return;
+      window.history.pushState(st, '', url);
+    } catch { /* a sandboxed frame without history */ }
+  }, [activeTab]);
+  useEffect(() => {
+    if (!pushesHistory()) return;
+    const onPop = () => {
+      if (isPlayerOpen()) { closedByBack.current = true; closePlayer(); }
+      const tab = tabFromHash(window.location.hash);
+      if (!tab || tab === activeRef.current) return; // a legal page's address, or the film's own entry
+      popped.current = true;
+      setMenuTab(tab);
+      startTransition(() => { setActiveTab(tab); if (tab !== 'search') setSearchQuery(''); });
+    };
+    const offPlayer = onPlayerOpenChange((open) => {
+      try {
+        if (open) { window.history.pushState({ sahrae: true, tab: activeRef.current, layer: 'player' } satisfies HistoryState, '', window.location.href); return; }
+        if (closedByBack.current) { closedByBack.current = false; return; }
+        // Closed on screen: its entry goes too, so Back does not reopen nothing.
+        if (isOurs(window.history.state) && window.history.state.layer === 'player') window.history.back();
+      } catch { /* no history */ }
+    });
+    window.addEventListener('popstate', onPop);
+    return () => { window.removeEventListener('popstate', onPop); offPlayer(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   // Sections kept built but not drawn (services/keepScreens.ts), each as it was last drawn.
   const keptScreens = useRef<{ order: string[]; made: Map<string, ReactNode>; scroll: Map<string, number>; last: string }>({ order: [], made: new Map(), scroll: new Map(), last: 'home' });
   useLayoutEffect(() => {

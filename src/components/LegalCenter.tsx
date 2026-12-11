@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { shownSectionHash } from '../services/webHistory';
 import { X, Scale, ShieldCheck, Cookie, Copyright } from 'lucide-react';
 import { LEGAL_DOCS, LEGAL_UPDATED, LEGAL_EMAIL, legalDoc, type LegalId } from '../legal/legalText';
 import { OPEN_LEGAL } from '../services/consent';
@@ -38,7 +39,8 @@ export default function LegalCenter() {
 
   const close = () => {
     setPage(null);
-    if (/^#legal-/.test(window.location.hash)) history.replaceState(null, '', window.location.pathname + window.location.search);
+    // Back to the section's own address, keeping its place in the browser's history.
+    if (/^#legal-/.test(window.location.hash)) history.replaceState(history.state, '', window.location.pathname + window.location.search + shownSectionHash());
   };
 
   if (!page) return null;

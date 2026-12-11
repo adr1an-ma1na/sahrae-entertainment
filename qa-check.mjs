@@ -83,5 +83,12 @@ eq('the match picture always holds the remote', /tabIndex=\{0\} data-tv-focusabl
 eq('the privacy card starts on Essential only', /choose\(false\)\} data-tv-focusable data-tv-autofocus/.test(src('./src/components/ConsentBanner.tsx')), true);
 eq('no Android-only requests from the website', /if \(!Capacitor\.isNativePlatform\(\)\) return;/.test(src('./src/services/eq.ts')), true);
 
+console.log('\nthe address follows the section');
+const { tabFromHash, hashFor } = await import('./src/services/webHistory.ts');
+eq('sections from the address', [tabFromHash('#/movies'), tabFromHash('#/'), tabFromHash(''), tabFromHash('#/nowhere'), tabFromHash('#legal-privacy')], ['movies', 'home', null, null, null]);
+eq('and back', [hashFor('home'), hashFor('music')], ['#/', '#/music']);
+const app = src('./src/App.tsx');
+eq('the website pushes a section and an open film; Back closes the film first', /window\.history\.pushState\(st, '', url\)/.test(app) && /layer: 'player'/.test(app) && /if \(isPlayerOpen\(\)\) \{ closedByBack\.current = true; closePlayer\(\); \}/.test(app), true);
+
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

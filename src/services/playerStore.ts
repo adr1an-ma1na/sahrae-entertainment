@@ -27,6 +27,13 @@ const subscribe = (l: () => void) => { listeners.add(l); return () => { listener
 
 export function openPlayer(c: Omit<PlayerConfig, 'isOpen'>): void { set({ ...c, isOpen: true }); }
 export function closePlayer(): void { if (config.isOpen) set(CLOSED); }
+export const isPlayerOpen = (): boolean => config.isOpen;
+
+/** Told when the player opens or closes (not when it switches title), without a re-render. */
+export function onPlayerOpenChange(cb: (open: boolean) => void): () => void {
+  let was = config.isOpen;
+  return subscribe(() => { if (config.isOpen !== was) { was = config.isOpen; cb(was); } });
+}
 
 
 /** The whole configuration (the player). */
