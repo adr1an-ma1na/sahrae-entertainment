@@ -54,11 +54,11 @@ const events = [
 const notes = sportNotes(events, follows, NOW);
 eq('only the followed, each once, soonest first', notes.map((n) => n.title), ['Arsenal v Fulham is live', 'Arsenal v Everton', 'Formula 1: Qatar Grand Prix']);
 eq('one already on is said at once', notes[0].at, undefined);
-eq('...as live now, with why', notes[0].message, 'Live now. Because you watch Arsenal FC.');
+eq('...as live now, with why', notes[0].message, 'Live now. You follow Arsenal FC.');
 eq('one to come: a quarter of an hour before', notes[1].at, NOW + 3 * H - LEAD_MS);
 eq('...named by its day, so the note is still true tomorrow', notes[1].message.startsWith(new Date(NOW + 3 * H).toLocaleDateString([], { weekday: 'long' }) + ' at '), true);
 eq('...listed in the bell from now (it starts within twelve hours)', notes[1].listAt, NOW);
-eq('...and the league', notes[1].message.includes('· Premier League. Because you watch Arsenal FC.'), true);
+eq('...and the league', notes[1].message.includes('· Premier League. You follow Arsenal FC.'), true);
 eq('one a day away is listed twelve hours before', notes[2].listAt, NOW + 26 * H - LIST_AHEAD_MS);
 eq('the note opens that match', notes[1].eventId, 'Arsenal-Everton');
 eq('the same match from two sources has one id', new Set(notes.map((n) => n.id)).size, notes.length);
@@ -83,7 +83,7 @@ eq('one released long ago: nothing', filmNotes([{ id: 9, title: 'Dune', releaseD
 const cands = [{ id: 1, title: 'A', genreIds: [35], mediaType: 'movie' }, { id: 2, title: 'B', genreIds: [53], mediaType: 'movie' }, { id: 3, title: 'C', genreIds: [53], mediaType: 'movie' }];
 const top = [{ id: 53, name: 'Thriller' }];
 eq('a pick in the genre watched most', pickNote(cands, top, new Set(), 0, NOW)?.title, 'New for you: B');
-eq('...says why', pickNote(cands, top, new Set(), 0, NOW)?.message, 'Trending this week. Because you watch thriller.');
+eq('...says why', pickNote(cands, top, new Set(), 0, NOW)?.message, 'Trending this week, in thriller, a genre you like.');
 eq('never one already watched or saved', pickNote(cands, top, new Set(['movie-2']), 0, NOW)?.title, 'New for you: C');
 eq('not again within three days', pickNote(cands, top, new Set(), NOW - DAY, NOW), null);
 eq('nothing watched yet: no pick', pickNote(cands, [], new Set(), 0, NOW), null);

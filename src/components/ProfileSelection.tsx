@@ -99,13 +99,14 @@ export default function ProfileSelection() {
               <label className="block text-sm font-medium text-zinc-400 mb-4 text-center">Choose Avatar</label>
               <div className="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 gap-4 justify-center max-h-[40vh] overflow-y-auto p-2 custom-scrollbar">
                 {AVATARS.map((avatar, i) => (
-                  <div 
+                  <button type="button"
                     key={i}
                     onClick={() => setSelectedAvatar(avatar)}
+                    aria-label={`Avatar ${i + 1}`} aria-pressed={selectedAvatar === avatar} data-tv-focusable
                     className={`cursor-pointer rounded-full p-1 transition-all ${selectedAvatar === avatar ? 'bg-amber-500 scale-110' : 'hover:bg-white/10'}`}
                   >
-                    <img loading="lazy" decoding="async" src={avatar} alt={`Avatar ${i}`} className="w-full h-full rounded-full bg-zinc-800" />
-                  </div>
+                    <img loading="lazy" decoding="async" src={avatar} alt="" className="w-full h-full rounded-full bg-zinc-800" />
+                  </button>
                 ))}
               </div>
             </div>

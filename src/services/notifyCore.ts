@@ -165,7 +165,7 @@ export function sportNotes(events: EventLike[], follows: Follow[], now: number):
     const started = e.date <= now;
     // The day by name: a note read tomorrow must not still say "tomorrow".
     const when = started ? 'Live now' : `${dayName(e.date)} at ${clock(e.date)}`;
-    const why = `Because you watch ${f.name}.`;
+    const why = `You follow ${f.name}.`;
     out.push({
       id, kind: 'sport', eventId: e.id,
       title: started ? `${eventName(e)} is live` : eventName(e),
@@ -253,7 +253,7 @@ export function pickNote(candidates: Candidate[], topGenres: { id: number; name:
     if (c) {
       return {
         id: `pick_${c.mediaType}_${c.id}`, kind: 'pick', mediaId: c.id, mediaType: c.mediaType, posterPath: c.posterPath ?? null,
-        title: `New for you: ${c.title}`, message: `Trending this week. Because you watch ${g.name.toLowerCase()}.`,
+        title: `New for you: ${c.title}`, message: `Trending this week, in ${g.name.toLowerCase()}, a genre you like.`,
       };
     }
   }

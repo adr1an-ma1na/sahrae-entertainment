@@ -34,6 +34,9 @@ const FOCUSABLE_SELECTOR = [
 ].join(',');
 
 const FOCUS_CLASS = 'tv-focused';
+/** OK held on a [data-tv-hold] card. */
+let holdTimer = 0;
+let holdFired = false;
 
 let tvMode = false;
 /** Elements we've already auto-focused once (so dialogs don't trap focus). */
@@ -467,6 +470,17 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 /** Where the top of a previewed poster rests, as a share of the screen's height (the panel takes the top half). */
 const PREVIEW_ROW_AT = 0.58;
 /** Is this a poster on the page itself while the TV's large preview is in use (tv/focusPreview.ts)? */
+/** The heading over a row of posters (the nearest heading before the row in its section). */
+function rowHeading(el: HTMLElement): HTMLElement | null {
+  const rail = railParent(el);
+  let box: HTMLElement | null = rail || el;
+  for (let up = 0; box && up < 4; up++, box = box.parentElement) {
+    const h = box.querySelector<HTMLElement>('h2, h3, [data-row-title]');
+    if (h && (!rail || !rail.contains(h)) && h.getBoundingClientRect().bottom <= (rail || el).getBoundingClientRect().top + 4) return h;
+  }
+  return null;
+}
+
 function underPreview(el: HTMLElement, dialog: HTMLElement | null): boolean {
   return !dialog && el.hasAttribute('data-tv-preview') && document.documentElement.classList.contains('tv-preview');
 }
@@ -527,7 +541,18 @@ function glideTo(el: HTMLElement, vertical: boolean, end?: 'top' | 'bottom') {
   else if (end === 'bottom') dy = scroller.scrollHeight;
   // A poster with a preview (TvFocusPreview): its row sits under the large
   // picture, not in the middle of the screen behind it.
-  else if (underPreview(el, sp) && (vertical || r.top < window.innerHeight * PREVIEW_ROW_AT - 4)) dy = r.top - window.innerHeight * PREVIEW_ROW_AT;
+  else if (underPreview(el, sp) && (vertical || r.top < window.innerHeight * PREVIEW_ROW_AT - 4)) {
+    dy = r.top - window.innerHeight * PREVIEW_ROW_AT;
+    // The row's own heading shows too: just under the panel's lower edge, not behind it
+    // (QA: "African stories" sat under the picture).
+    const head = rowHeading(el);
+    const panel = document.querySelector('.tv-preview-panel.is-on')?.getBoundingClientRect();
+    if (head && panel) {
+      const headTop = head.getBoundingClientRect().top - dy;
+      const clear = panel.bottom + 0.5 * rem;
+      if (headTop < clear) dy -= clear - headTop;
+    }
+  }
   else if (vertical) dy = (r.top + r.height / 2) - (view.top + view.bottom) / 2;
   else if (r.top < view.top + padTop) dy = r.top - (view.top + padTop);
   else if (r.bottom > view.bottom - padBottom) dy = r.bottom - (view.bottom - padBottom);
@@ -665,6 +690,13 @@ function restorePlace() {
   } else restoreTries = 0;
 }
 
+/**
+ * A new screen (another section, or the page after sign-in and the welcome): the spot the
+ * remote was on belongs to the screen before, and must not pull focus to whatever now
+ * stands there (QA: after the welcome, focus landed on a Top 10 poster).
+ */
+export function forgetPagePlace(): void { lastPlace.delete(document); }
+
 /** Give a control the remote's focus from the page (the Sports player's title bar and picture). */
 export function tvFocus(el: HTMLElement) { focusElement(el); }
 
@@ -748,6 +780,8 @@ export function initSpatialNavigation() {
     // its first screen, and a claim before then finds nothing to select. Each
     // one does nothing once something has focus.
     for (const ms of [600, 1800, 4000, 8000, 15000]) setTimeout(claim, ms);
+    // And when the opening has finished, however long it took (QA: nothing selected 32 s in).
+    window.addEventListener('sahrae:screen-ready', () => { for (const ms of [80, 600]) setTimeout(claim, ms); });
   }
 
   // Remove the highlight ring as soon as a pointer is used, so mouse/touch
@@ -857,6 +891,26 @@ export function initSpatialNavigation() {
         // for anyone who searched.
         if (isTypingTarget(active)) return;
         enableTvMode();
+        // A card with a second action (a Live TV channel's favourite): a short OK opens it,
+        // holding OK does the second action (QA: the heart inside the card was unreachable).
+        const holdBox = active?.closest<HTMLElement>('[data-tv-hold]');
+        if (holdBox && onTelevision()) {
+          e.preventDefault(); e.stopImmediatePropagation();
+          if (e.repeat || holdTimer) return;
+          holdFired = false;
+          holdTimer = window.setTimeout(() => {
+            holdFired = true; holdTimer = 0;
+            holdBox.querySelector<HTMLElement>('[data-tv-hold-action]')?.click();
+          }, 650);
+          const up = (ev: KeyboardEvent) => {
+            if (ev.key !== 'Enter') return;
+            window.removeEventListener('keyup', up, true);
+            if (holdTimer) { window.clearTimeout(holdTimer); holdTimer = 0; }
+            if (!holdFired) holdBox.click();
+          };
+          window.addEventListener('keyup', up, true);
+          return;
+        }
         if (priorityAction && okGoesToPriority(active)) {
           e.preventDefault();
           e.stopImmediatePropagation();
@@ -902,10 +956,13 @@ export function initSpatialNavigation() {
       const focusables = getFocusables();
       if (focusables.length === 0) return;
 
+      // With nothing selected, the first press goes where the page starts (the showcase Play),
+      // not into the menu (QA).
+      const onPage = focusables.filter((el) => !el.closest('.tv-full, .tv-top'));
       const current =
         active && active !== document.body && cachedSet.has(active)
           ? active
-          : nearestToViewportTopLeft(focusables);
+          : onPage.find((el) => el.hasAttribute('data-tv-initial')) || nearestToViewportTopLeft(onPage.length ? onPage : focusables);
 
       if (!current) return;
 

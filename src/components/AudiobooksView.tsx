@@ -146,8 +146,7 @@ function BookPage({ book, onClose, onOpen }: { book: Book; onClose: () => void; 
     haptics.press();
     const at = chapter === undefined ? resumePoint(place, d.chapters) : { chapter, position: 0 };
     setActiveBook(d);
-    playQueue(chapterTracks(d, art), at.chapter, sourceFor(d.id));
-    window.setTimeout(() => { try { if (at.position > 3) seek(at.position); } catch { /* not yet */ } }, 1200);
+    playQueue(chapterTracks(d, art), at.chapter, sourceFor(d.id), at.position > 3 ? at.position : 0);
   };
 
   const pct = d ? Math.round(progressOf(place || { id: book.id, chapter: 0, position: 0, updated: 0, book }, d.chapters) * 100) : 0;

@@ -312,10 +312,20 @@ export async function updateProfile(
   }
 }
 
-export async function updatePassword(user: User, newPassword: string) {
+/**
+ * A new password, only with the current one (QA 2026-12-10: anyone holding an unlocked
+ * device could change it, and a typo locked the owner out; the form now also confirms it).
+ */
+export async function updatePassword(user: User, newPassword: string, currentPassword: string) {
   if (!newPassword || newPassword.length < 6) throw new Error('Password must be at least 6 characters.');
+  if (!currentPassword) throw new Error('Enter your current password.');
+  const wrong = 'Your current password is not right.';
 
   if (supabase) {
+    const email = (user.email || '').trim().toLowerCase();
+    if (!email) throw new Error('Sign in again to change your password.');
+    const check = await supabase.auth.signInWithPassword({ email, password: currentPassword });
+    if (check.error) throw new Error(wrong);
     const { error } = await supabase.auth.updateUser({ password: newPassword });
     if (error) throw new Error(error.message);
     return;
@@ -324,6 +334,8 @@ export async function updatePassword(user: User, newPassword: string) {
   const found = findByUid(user.uid);
   if (!found) throw new Error('Account not found. Please sign in again.');
   const accounts = loadAccounts();
+  const had = accounts[found.key];
+  if (!had.passwordSalt || !safeEqual(await derivePasswordHash(currentPassword, had.passwordSalt), had.passwordHash)) throw new Error(wrong);
   const salt = newSalt();
   accounts[found.key].passwordSalt = salt;
   accounts[found.key].passwordHash = await derivePasswordHash(newPassword, salt);
@@ -397,4 +409,15 @@ export async function saveProfiles(profiles: StoredProfile[]): Promise<void> {
   }
   const uid = auth.currentUser?.uid;
   if (uid) { try { localStorage.setItem(profilesKey(uid), JSON.stringify(profiles)); } catch { /* ignore */ } }
+}
+
+/**
+ * The new password after an emailed reset link: the link itself proved the person owns
+ * the address, so no current password is asked for. Only the reset sheet calls this.
+ */
+export async function setRecoveredPassword(newPassword: string) {
+  if (!newPassword || newPassword.length < 6) throw new Error('Password must be at least 6 characters.');
+  if (!supabase) throw new Error('Password reset needs an online account.');
+  const { error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) throw new Error(error.message);
 }

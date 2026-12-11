@@ -1,7 +1,7 @@
 import TitleLogo from './ui/TitleLogo';
 import { useEffect, useRef, useState } from 'react';
 import { Play, Info, Star, Film, Plus, Check } from 'lucide-react';
-import { MediaItem, getImageUrl, fetchCleanPoster, knownCleanPoster } from '../services/tmdb';
+import { MediaItem, getImageUrl, fetchCleanPoster, knownCleanPoster, comingOn } from '../services/tmdb';
 import { haptics } from '../services/haptics';
 import { useDevice } from '../hooks/useDevice';
 
@@ -140,8 +140,8 @@ export default function Hero({ items, onPlay, genreName, inList, onToggleList, r
                 ))}
               </p>
               <div className="mt-3.5 grid grid-cols-2 gap-2.5 w-full">
-                <button onClick={() => { haptics.press(); onPlay(item.id, type, false); }} className="h-11 rounded-xl bg-white text-zinc-950 font-bold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform">
-                  <Play className="w-5 h-5 fill-current" /> {'Play'}
+                <button onClick={() => { haptics.press(); onPlay(item.id, type, !!comingOn(item)); }} className="h-11 rounded-xl bg-white text-zinc-950 font-bold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform">
+                  {comingOn(item) ? <>Coming {comingOn(item)}</> : <><Play className="w-5 h-5 fill-current" /> {'Play'}</>}
                 </button>
                 {onToggleList ? (
                   <button onClick={() => { haptics.tap(); onToggleList(item); }} aria-pressed={saved}
@@ -241,9 +241,8 @@ export default function Hero({ items, onPlay, genreName, inList, onToggleList, r
 
             {/* On a phone, Trailer opens the details too, so the info button steps aside. */}
             <div className="flex flex-wrap items-center gap-3 md:gap-4">
-              <button onClick={() => { haptics.press(); onPlay(item.id, type, false); }} data-tv-initial className="lux-btn px-6 md:px-9 py-3 text-base md:text-lg">
-                <Play className="w-6 h-6 fill-current" />
-                {'Play'}
+              <button onClick={() => { haptics.press(); onPlay(item.id, type, !!comingOn(item)); }} data-tv-initial className="lux-btn px-6 md:px-9 py-3 text-base md:text-lg">
+                {comingOn(item) ? <>Coming {comingOn(item)}</> : <><Play className="w-6 h-6 fill-current" />{'Play'}</>}
               </button>
               <button
                 onClick={() => onPlay(item.id, type, true, true)}

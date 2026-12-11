@@ -43,6 +43,11 @@ function safeName(id: string): string { return id.replace(/[^a-zA-Z0-9._-]/g, '_
 // Open a response — direct first, then the native passthrough (CORS/IP). We do
 // NOT require a streamable body here: some intercepted/proxy responses are `ok`
 // but expose no ReadableStream, and the caller falls back to arrayBuffer.
+/** Downloads asked to stop; each one checks between chunks. */
+const cancelled = new Set<string>();
+const CANCELLED = 'cancelled';
+const stopIfCancelled = (id: string) => { if (cancelled.has(id)) throw new Error(CANCELLED); };
+
 async function openStream(url: string): Promise<Response | null> {
   // Bounded, because the whole point here is the fallback on the next line: a
   // bare fetch that HANGS never throws, so the proxy attempt never happened and
@@ -78,8 +83,12 @@ export const downloads = {
     try { return Capacitor.convertFileSrc(e.uri); } catch { return e.uri; }
   },
 
+  /** Stop a download in progress; what was saved of it is thrown away. */
+  cancel(id: string): void { if (states.get(id)?.status === 'downloading') cancelled.add(id); },
+
   async download(track: Track): Promise<boolean> {
     if (read().some((e) => e.track.id === track.id)) return true;
+    cancelled.delete(track.id);
     states.set(track.id, { status: 'downloading', progress: 0 }); emit();
     try {
       // Direct-file tracks (Audius / podcasts) carry audioUrl; YouTube tracks
@@ -104,7 +113,23 @@ export const downloads = {
         if (room !== null && total > 0 && total > room) {
           throw new Error(`Not enough space in the browser for this one (needs ${Math.round(total / 1e6)} MB, ${Math.round(room / 1e6)} MB free). Remove a download and try again.`);
         }
-        const blob = await resp.blob();
+        // Read in chunks: the progress moves, and Cancel stops it (QA: 0% throughout, no cancel).
+        let blob: Blob;
+        if (resp.body && typeof resp.body.getReader === 'function') {
+          const reader = resp.body.getReader();
+          const parts: BlobPart[] = [];
+          let got = 0;
+          for (;;) {
+            if (cancelled.has(track.id)) { try { await reader.cancel(); } catch { /* already closed */ } stopIfCancelled(track.id); }
+            const { done, value } = await reader.read();
+            if (done) break;
+            if (!value || !value.length) continue;
+            parts.push(value); got += value.length;
+            states.set(track.id, { status: 'downloading', progress: total ? Math.min(0.99, got / total) : 0 }); emit();
+          }
+          blob = new Blob(parts, { type: resp.headers.get('content-type') || mime });
+        } else blob = await resp.blob();
+        stopIfCancelled(track.id);
         if (blob.size < 10000) throw new Error('The file came back empty.');
         await blobStore.put(track.id, blob);
         write([{ track, uri: `idb:${track.id}`, mime: blob.type || mime, ts: Date.now(), size: blob.size }, ...read().filter((e) => e.track.id !== track.id)]);
@@ -123,6 +148,7 @@ export const downloads = {
         const reader = resp.body.getReader();
         let carry = new Uint8Array(0);
         for (;;) {
+          if (cancelled.has(track.id)) { try { await reader.cancel(); } catch { /* already closed */ } stopIfCancelled(track.id); }
           const { done, value } = await reader.read();
           if (done) break;
           if (!value || !value.length) continue;
@@ -160,6 +186,7 @@ export const downloads = {
       const message = err instanceof Error ? err.message : 'Download failed.';
       try { await blobStore.del(track.id); } catch { /* nothing stored */ }
       try { await Filesystem.deleteFile({ path: `downloads/${safeName(track.id)}.dat`, directory: Directory.Data }); } catch { /* ignore partial cleanup */ }
+      if (message === CANCELLED) { cancelled.delete(track.id); states.delete(track.id); emit(); return false; }
       states.set(track.id, { status: 'error', progress: 0, error: message }); emit();
       setTimeout(() => { states.delete(track.id); emit(); }, 8000);
       return false;

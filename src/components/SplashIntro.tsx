@@ -240,6 +240,9 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
   // Once the app is showing, the sun's worker and its graphics memory are let go.
   useEffect(() => { if (phase === 'done') { sunRef.current?.stop(); sunRef.current = null; } }, [phase]);
 
+  // The page is now in front: a TV gives the remote its start (spatialNavigation listens).
+  // eslint-disable-next-line react-hooks/rules-of-hooks
+  useEffect(() => { if (phase === 'done') window.dispatchEvent(new Event('sahrae:screen-ready')); }, [phase]);
   if (phase === 'done') return null;
 
   const cls = ['hz fixed inset-0 z-[200] overflow-hidden', go ? 'hz-go' : '', sun !== 'off' ? 'hz-sun3d' : '', plain ? 'hz-plain' : '', flat ? 'hz-flat' : '', phase === 'out' ? 'hz-out' : '', reduce ? 'hz-still' : ''].filter(Boolean).join(' ');

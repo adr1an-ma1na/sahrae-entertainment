@@ -1356,6 +1356,10 @@ html.tv-mode .quiet-focus :focus-visible { outline: none !important; box-shadow:
 html.tv-mode .quiet-focus input:focus { border-color: rgb(255 255 255 / 0.85) !important; background-color: rgb(39 39 42 / 0.95) !important; }
 html.tv-mode .quiet-focus button:focus,
 html.tv-mode .quiet-focus a:focus { transform: scale(1.05); filter: brightness(1.2); transition: transform 0.12s ease, filter 0.12s ease; }
+/* A clear mark on the selected button where the ring is off (sign-in, the privacy card):
+   a bright outline, so the chosen button never looks quieter than the other (QA). */
+html.tv-mode .quiet-focus button:focus,
+html.tv-mode [data-tv-noring] button:focus { box-shadow: 0 0 0 3px rgb(255 255 255 / 0.92), 0 0 22px rgb(var(--acc-rgb) / 0.55) !important; background-color: rgb(255 255 255 / 0.22); }
 /* Room under the sign-in form for the privacy card while it is up (phones). */
 @media (max-width: 767px) { html.consent-open .signin-page { padding-bottom: 9rem; } }
 
@@ -2010,6 +2014,12 @@ html:not([data-mode="light"]) .hz-sun3d .hz-vignette { background: radial-gradie
   input[type="range"].scrub:active::-webkit-slider-thumb {
     transform: scale(1.25);
     box-shadow: 0 0 0 7px rgb(var(--acc-rgb) / .26), 0 3px 12px rgba(0,0,0,.6);
+  }
+
+  /* On a touch screen the 6 px bar is a 28 px target: the same thin line drawn in the
+     middle of a taller, invisible hit area (QA: hard to grab at 390 px wide). */
+  @media (pointer: coarse) {
+    input[type="range"].scrub { height: 28px; padding: 11px 0; background-clip: content-box; }
   }
 
   /* Marquee for long titles that would otherwise truncate. */
@@ -2950,3 +2960,19 @@ html.low-gfx .amb-glow { display: none; }
    the welcome keeps its button clear of it. */
 html.consent-open .onb-foot { padding-bottom: 11rem; }
 @media (min-width: 768px) { html.consent-open .onb-foot { padding-bottom: 9.5rem; } }
+
+/* TV: the show-password eye sits just outside the field, so the remote can reach it with
+   Right (inside the field's box it was never chosen; QA 2026-12-10). */
+html.tv-mode .pw-eye { right: -3.25rem; background: rgb(255 255 255 / 0.08); }
+
+/* TV: nothing smaller than about 18 px on the 1920 canvas, read from a sofa (QA 2026-12-10:
+   cast names, ratings and hints came out at 11-14 px). The root is 118% on TV, so 0.95rem
+   is about 18 px. Tight badges keep their shape through padding, not size. */
+html.tv-mode .text-xs,
+html.tv-mode .text-\[9px\],
+html.tv-mode .text-\[10px\],
+html.tv-mode .text-\[11px\],
+html.tv-mode .text-\[12px\],
+html.tv-mode .text-\[13px\] { font-size: 0.95rem; line-height: 1.35; }
+html.tv-mode .poster-card-rating,
+html.tv-mode .side-np-kicker { font-size: 0.95rem; }

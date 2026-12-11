@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, FormEvent } from 'react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { X, ChevronLeft, User, LogOut, Key, Check, Database, Trash2, ShieldAlert, Sun, Moon, Palette, Tv, ShieldCheck, Download, Scale, Volume2, VolumeX, Music } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { loadConsent, saveConsent, openLegal, CONSENT_CHANGE } from '../services/consent';
@@ -56,6 +57,8 @@ export default function ProfileModal({ isOpen, onClose: closeModal }: ProfileMod
   const [name, setName] = useState(activeProfile?.name || user?.displayName || '');
   const [selectedAvatar, setSelectedAvatar] = useState(activeProfile?.avatar || user?.photoURL || AVATARS[0]);
   const [newPassword, setNewPassword] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -72,6 +75,7 @@ export default function ProfileModal({ isOpen, onClose: closeModal }: ProfileMod
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, closeModal]);
 
+  const trapRef = useFocusTrap<HTMLDivElement>(isOpen && !!user);
   if (!isOpen || !user) return null;
 
   const handleUpdateProfile = async (e: FormEvent) => {
@@ -96,17 +100,19 @@ export default function ProfileModal({ isOpen, onClose: closeModal }: ProfileMod
 
   const handleUpdatePassword = async (e: FormEvent) => {
     e.preventDefault();
+    if (!currentPassword) { setError('Enter your current password'); return; }
     if (!newPassword || newPassword.length < 6) {
       setError('Password must be at least 6 characters');
       return;
     }
+    if (newPassword !== confirmPassword) { setError('The two new passwords do not match'); return; }
     setLoading(true);
     setMessage('');
     setError('');
     try {
-      await updatePassword(user, newPassword);
+      await updatePassword(user, newPassword, currentPassword);
       setMessage('Password updated successfully!');
-      setNewPassword('');
+      setNewPassword(''); setConfirmPassword(''); setCurrentPassword('');
     } catch (err: any) {
       setError(err.message || 'Failed to update password. You may need to sign in again.');
     } finally {
@@ -142,7 +148,7 @@ export default function ProfileModal({ isOpen, onClose: closeModal }: ProfileMod
     // 2026-11-19: "no return keys, then it freezes the scrolling"). Now the layer
     // scrolls, the card starts at the top on a phone, a bar with Back stays in view,
     // and a tap outside, Escape or Android's back closes it.
-    <div role="dialog" aria-modal="true" aria-label="Settings" data-tv-layer
+    <div ref={trapRef} role="dialog" aria-modal="true" aria-label="Settings" data-tv-layer
       className="fixed inset-0 z-[100] bg-black/80 backdrop-blur-sm overflow-y-auto overscroll-contain"
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
       <div className="min-h-full flex items-start md:items-center justify-center p-0 sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
@@ -217,7 +223,7 @@ export default function ProfileModal({ isOpen, onClose: closeModal }: ProfileMod
           {isTvBuild() && (
             <div className="px-4 py-3">
               <p className="flex items-center gap-3 font-medium text-zinc-400"><Tv className="w-5 h-5" /> Screen size</p>
-              <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Screen size">
+              <div className="mt-2 grid grid-cols-2 gap-2" role="group" aria-label="Screen size">
                 {TV_ZOOMS.map((z) => (
                   <button key={z} type="button" data-tv-focusable aria-pressed={zoom === z} className="lux-chip"
                     onClick={() => { setZoom(z); setTvZoom(z); }}>
@@ -268,20 +274,21 @@ export default function ProfileModal({ isOpen, onClose: closeModal }: ProfileMod
                 <label className="block text-sm font-medium text-zinc-400 mb-4">Choose Avatar</label>
                 <div className="grid grid-cols-4 gap-4">
                   {AVATARS.map((avatar, i) => (
-                    <div 
+                    <button type="button"
                       key={i}
                       onClick={() => setSelectedAvatar(avatar)}
+                      aria-label={`Avatar ${i + 1}`} aria-pressed={selectedAvatar === avatar} data-tv-focusable
                       className={`cursor-pointer rounded-full p-1 transition-all ${selectedAvatar === avatar ? 'bg-amber-500 scale-110' : 'hover:bg-white/10'}`}
                     >
-                      <img loading="lazy" decoding="async" src={avatar} alt={`Avatar ${i}`} className="w-full h-full rounded-full bg-zinc-800" />
-                    </div>
+                      <img loading="lazy" decoding="async" src={avatar} alt="" className="w-full h-full rounded-full bg-zinc-800" />
+                    </button>
                   ))}
                 </div>
               </div>
 
               <div className="mb-6">
-                <label className="block text-sm font-medium text-zinc-400 mb-2">Display Name</label>
-                <input 
+                <label htmlFor="pm-display-name" className="block text-sm font-medium text-zinc-400 mb-2">Display Name</label>
+                <input id="pm-display-name"
                   type="text" 
                   value={name}
                   maxLength={20}
@@ -310,7 +317,7 @@ export default function ProfileModal({ isOpen, onClose: closeModal }: ProfileMod
                     <p className="font-semibold text-white">Share anonymous server reports</p>
                     <p className="text-xs text-zinc-400 mt-1 leading-relaxed">Which server played a film or episode, without your name or account, so other viewers start on one that works.</p>
                   </div>
-                  <button type="button" role="switch" aria-checked={reports} data-tv-focusable
+                  <button type="button" role="switch" aria-checked={reports} aria-label="Share anonymous server reports" data-tv-focusable
                     onClick={() => { const next = !reports; setReports(next); saveConsent(next); setMessage(next ? 'Server reports are on.' : 'Server reports are off.'); setError(''); }}
                     className={`relative w-12 h-7 shrink-0 rounded-full transition-colors ${reports ? 'bg-amber-500' : 'bg-zinc-700'}`}>
                     <span className={`absolute top-1 w-5 h-5 rounded-full bg-white transition-all ${reports ? 'left-6' : 'left-1'}`} />
@@ -357,17 +364,26 @@ export default function ProfileModal({ isOpen, onClose: closeModal }: ProfileMod
             <form onSubmit={handleUpdatePassword}>
               <h3 className="text-2xl font-bold text-white mb-6">Security</h3>
               
-              <div className="mb-6">
-                <label className="block text-sm font-medium text-zinc-400 mb-2">New Password</label>
-                <input 
-                  type="password" 
+              <div className="mb-4">
+                <label htmlFor="pm-pw-current" className="block text-sm font-medium text-zinc-400 mb-2">Current password</label>
+                <input id="pm-pw-current" type="password" autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} data-tv-focusable
+                  className="w-full bg-zinc-800 border border-zinc-700 text-white rounded-lg px-4 py-3 focus:outline-none focus:border-amber-500 transition-colors" />
+              </div>
+              <div className="mb-4">
+                <label htmlFor="pm-pw-new" className="block text-sm font-medium text-zinc-400 mb-2">New password</label>
+                <input id="pm-pw-new"
+                  type="password" autoComplete="new-password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
                   className="w-full bg-zinc-800 border border-zinc-700 text-white rounded-lg px-4 py-3 focus:outline-none focus:border-amber-500 transition-colors"
-                  placeholder="Enter new password"
-                  minLength={6}
+                  minLength={6} data-tv-focusable
                 />
                 <p className="text-xs text-zinc-500 mt-2">Must be at least 6 characters long.</p>
+              </div>
+              <div className="mb-6">
+                <label htmlFor="pm-pw-confirm" className="block text-sm font-medium text-zinc-400 mb-2">New password again</label>
+                <input id="pm-pw-confirm" type="password" autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} minLength={6} data-tv-focusable
+                  className="w-full bg-zinc-800 border border-zinc-700 text-white rounded-lg px-4 py-3 focus:outline-none focus:border-amber-500 transition-colors" />
               </div>
 
               <button 

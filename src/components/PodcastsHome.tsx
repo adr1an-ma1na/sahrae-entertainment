@@ -53,7 +53,7 @@ const CHART_MARKETS = [
   { cc: 'za', name: 'S. Africa', flag: '\u{1F1FF}\u{1F1E6}' },
   { cc: 'ca', name: 'Canada', flag: '\u{1F1E8}\u{1F1E6}' },
 ];
-const fmt = (s: number) => { if (!s || !isFinite(s)) return ''; const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`; };
+const fmt = (s: number) => { if (!s || !isFinite(s) || s < 60) return ''; /* under a minute: a trailer or a bad length, not "0 min" */ const m = Math.floor(s / 60); return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m} min`; };
 // Clock format for chapters / timestamps: H:MM:SS or M:SS.
 const clock = (s: number) => { const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = Math.floor(s % 60); const p = (n: number) => String(n).padStart(2, '0'); return h ? `${h}:${p(m)}:${p(ss)}` : `${m}:${p(ss)}`; };
 
@@ -113,6 +113,7 @@ export default function PodcastsHome() {
   const [follows, setFollows] = useState<Track[]>(() => getFollows());
   const [cont, setCont] = useState<EpisodeProgress[]>(() => listInProgress());
   const [progV, setProgV] = useState(0); // bump to re-read progress badges
+  const [rmAsk, setRmAsk] = useState<string | null>(null);
   const [showView, setShowView] = useState<Track | null>(null);
   const [showEpisodes, setShowEpisodes] = useState<Track[]>([]);
   const [showLoading, setShowLoading] = useState(false);
@@ -166,10 +167,12 @@ export default function PodcastsHome() {
   const [freshLoading, setFreshLoading] = useState(true);
 
   useEffect(() => {
-    const sources = [...follows, ...(charts[chartCountry] || [])]
+    // "New from your shows" means the shows followed; the chart only before anything is (QA).
+    const sources = (follows.length ? follows : (charts[chartCountry] || []))
       .filter((s, i, arr) => arr.findIndex((x) => x.id === s.id) === i)
       .slice(0, 6);
-    if (!sources.length) return;
+    // Nothing followed and no chart (it failed, or is still coming): no endless skeleton (QA).
+    if (!sources.length) { if (!chartLoading) setFreshLoading(false); return; }
     let cancelled = false;
     setFreshLoading(true);
     (async () => {
@@ -183,7 +186,7 @@ export default function PodcastsHome() {
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [follows.length, charts[chartCountry]?.length]);
+  }, [follows.length, charts[chartCountry]?.length, chartLoading]);
 
   useEffect(() => {
     if (!bucket) { setBucketEps([]); return; }
@@ -208,7 +211,7 @@ export default function PodcastsHome() {
     })();
     return () => { cancelled = true; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bucket]);
+  }, [bucket, charts[chartCountry]?.length]); // again once the chart arrives (QA: "Nothing in that length")
 
   // Top Podcasts chart for the selected country — numbered list (spec §2.2.4).
   useEffect(() => {
@@ -322,11 +325,13 @@ export default function PodcastsHome() {
     window.clearTimeout(tRef.current);
     if (!q) { setSearching(false); setResults([]); return; }
     setSearching(true);
+    let live = true; // a slower, older search must not replace this one's results (QA)
     tRef.current = window.setTimeout(async () => {
       const shows = await searchPodcastShows(q).catch(() => [] as PodShow[]);
+      if (!live) return;
       setResults(shows.map(showToTrack)); setSearching(false);
     }, 400);
-    return () => window.clearTimeout(tRef.current);
+    return () => { live = false; window.clearTimeout(tRef.current); };
   }, [query]);
 
   // Show page — load episodes (real MP3s), iTunes first then RSS on top.
@@ -373,12 +378,9 @@ export default function PodcastsHome() {
   const onFollow = (t: Track) => setFollows(toggleFollow(t));
   const onListen = (t: Track) => {
     const pr = getProgress(t.id);
-    playQueue([t], 0, 'Podcasts');
-    if (pr && pr.state === 'in_progress' && pr.positionMs > 5000) {
-      window.setTimeout(() => { try { seek(pr.positionMs / 1000); } catch { /* ignore */ } }, 1200);
-    }
+    playQueue([t], 0, 'Podcasts', pr && pr.state === 'in_progress' && pr.positionMs > 5000 ? pr.positionMs / 1000 : 0);
   };
-  const resume = (p: EpisodeProgress) => { playQueue([p.track], 0, 'Podcasts'); window.setTimeout(() => { try { seek(p.positionMs / 1000); } catch { /* ignore */ } }, 1200); };
+  const resume = (p: EpisodeProgress) => playQueue([p.track], 0, 'Podcasts', p.positionMs / 1000);
   const togglePlayed = (t: Track) => { if (getProgress(t.id)?.completed) markUnplayed(t.id); else markPlayed(t); setProgV((v) => v + 1); };
 
   // New episodes not yet finished, newest first: "Play all new" queues them so
@@ -556,7 +558,13 @@ export default function PodcastsHome() {
           <div className="p-5 flex gap-4 items-start">
             <div className="w-20 h-20 md:w-24 md:h-24 rounded-xl overflow-hidden bg-zinc-800 shrink-0 relative"><CoverArt imageUrl={ep.artworkLarge || ep.artwork} dominantColor={ep.dominantColor} rounded="" className="absolute inset-0 w-full h-full" /></div>
             <div className="min-w-0">
-              <button onClick={() => { setEpisodeView(null); }} className="text-xs text-zinc-300 hover:text-white truncate block max-w-full">{ep.artist}</button>
+              <button onClick={() => {
+                // The show's own page, when it is one the app knows; otherwise back to where it was opened (QA).
+                const known = [...follows, ...Object.values(charts).flat(), ...results]
+                  .find((sh) => (ep.feedUrl && sh.feedUrl === ep.feedUrl) || sh.title === ep.artist);
+                setEpisodeView(null);
+                if (known) setShowView(known);
+              }} className="text-xs text-zinc-300 hover:text-white truncate block max-w-full">{ep.artist}</button>
               <h2 className="text-xl md:text-2xl font-display font-bold text-white line-clamp-3 leading-tight">{ep.title}</h2>
               <p className="text-xs text-zinc-400 mt-1.5">{ep.date}{ep.duration ? ` · ${fmt(ep.duration)}` : ''}</p>
             </div>
@@ -566,10 +574,18 @@ export default function PodcastsHome() {
           <button onClick={() => onListen(ep)} className="btn-sauti px-6 py-2.5 rounded-full text-sm font-bold flex items-center gap-2"><Play className="w-4 h-4 fill-current" /> Play episode</button>
           <button onClick={() => onWatch(ep)} className="btn-glass px-5 py-2.5 rounded-full text-sm font-bold flex items-center gap-2"><Video className="w-4 h-4" /> Watch</button>
           <button onClick={() => togglePlayed(ep)} className="btn-glass px-5 py-2.5 rounded-full text-sm font-bold flex items-center gap-2">{played ? <Check className="w-4 h-4 text-sauti" /> : <Circle className="w-4 h-4" />} {played ? 'Played' : 'Mark played'}</button>
-          {(() => { const dl = downloaded.some((d) => d.id === ep.id); const dstate = downloads.state(ep.id); const st = dstate?.status; return (
-            <button onClick={() => (dl ? downloads.remove(ep.id) : downloads.download(ep))} disabled={st === 'downloading'} className="btn-glass px-5 py-2.5 rounded-full text-sm font-bold flex items-center gap-2 disabled:opacity-50">
+          {(() => { const dl = downloaded.some((d) => d.id === ep.id); const dstate = downloads.state(ep.id); const st = dstate?.status;
+            // Downloading: the button cancels. Downloaded: it asks before removing (QA: one tap deleted it).
+            if (dl && rmAsk === ep.id) return (
+              <span className="flex items-center gap-2" role="group" aria-label="Remove this download?">
+                <button onClick={() => { void downloads.remove(ep.id); setRmAsk(null); }} data-tv-focusable className="px-4 py-2.5 rounded-full text-sm font-bold bg-red-500/90 text-white">Remove download</button>
+                <button onClick={() => setRmAsk(null)} data-tv-focusable autoFocus className="btn-glass px-4 py-2.5 rounded-full text-sm font-bold">Keep</button>
+              </span>
+            );
+            return (
+            <button onClick={() => (st === 'downloading' ? downloads.cancel(ep.id) : dl ? setRmAsk(ep.id) : downloads.download(ep))} aria-label={st === 'downloading' ? 'Cancel download' : undefined} className="btn-glass px-5 py-2.5 rounded-full text-sm font-bold flex items-center gap-2 disabled:opacity-50">
               {st === 'downloading'
-                ? <><Loader2 className="w-4 h-4 animate-spin" /> {Math.round((dstate?.progress || 0) * 100)}%</>
+                ? <><Loader2 className="w-4 h-4 animate-spin" /> {Math.round((dstate?.progress || 0) * 100)}% · Cancel</>
                 : dl ? <><Trash2 className="w-4 h-4 text-sauti" /> Downloaded</> : <><Download className="w-4 h-4" /> Download</>}
             </button>
           ); })()}
@@ -664,7 +680,7 @@ export default function PodcastsHome() {
               ))}
             </div>
             {filteredEps.length === 0 ? (
-              <EmptyState compact illustration="search" title="No matching episodes" message="Try a different word, or clear the search to see every episode." />
+              <EmptyState compact illustration="search" title="No matching episodes" message="Try another filter to see more of this show's episodes." />
             ) : filteredEps.map((ep) => {
               const pr = prog[ep.id];
               const played = pr?.state === 'played';

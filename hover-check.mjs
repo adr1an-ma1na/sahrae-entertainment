@@ -81,7 +81,7 @@ eq('only messages from its own trailer count', tf.includes('if (e.source !== fra
 eq('sound on by default; muting holds for the visit', hp.includes('let soundOn = true;'), true);
 eq('if the browser refuses sound before a click, it starts muted rather than not at all', tf.includes("send('mute');\n      send('playVideo');") && hp.includes('onMutedFallback={() => setSound(false)}'), true);
 eq('the sound button never reloads the video', tf.includes('const [src] = useState(() => trailerSrc(videoKey, sound));'), true);
-eq('Play, My List and More info, as on Netflix', ['openPlayer({ mediaId: item.id, mediaType: type, startInInfo: false })', 'toggleMyList(', "aria-label=\"More info\""].every((s) => hp.includes(s)), true);
+eq('Play, My List and More info, as on Netflix', ['openPlayer({ mediaId: item.id, mediaType: type, startInInfo: !!comingOn(item) })', 'toggleMyList(', "aria-label=\"More info\""].every((s) => hp.includes(s)), true);
 eq('scrolling, a key, leaving the window or opening a title closes it', ["addEventListener('scroll', close", "addEventListener('keydown', close, true)", "addEventListener('blur', close)", 'if (playerOpen) closeHoverPreview();'].every((s) => hp.includes(s)), true);
 eq('sound from the trailer quiets the music', tf.includes("new CustomEvent('sahrae:audioclaim', { detail: 'video' })"), true);
 

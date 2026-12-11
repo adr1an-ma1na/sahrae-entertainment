@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { X, Plus, Check, ListMusic, Music2, Play, ListPlus, Download, Loader2, Radio, Heart } from 'lucide-react';
 import { useMusic } from '../hooks/useMusic';
 import { sameTrack } from '../services/sameTrack';
@@ -14,6 +15,7 @@ export default function AddToPlaylistSheet() {
 }
 
 function Sheet() {
+  const trapRef = useFocusTrap<HTMLDivElement>(true);
   const { addSheetTrack, closeAddSheet, playlists, createPlaylist, addToPlaylist, addToQueue, playNext, startRadio, toggleLike, isLiked } = useMusic();
   const [name, setName] = useState('');
   const [creating, setCreating] = useState(false);
@@ -56,7 +58,7 @@ function Sheet() {
   };
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Add to playlist" data-tv-layer className="dark fixed inset-0 z-[130] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+    <div ref={trapRef} role="dialog" aria-modal="true" aria-label="Add to playlist" data-tv-layer className="dark fixed inset-0 z-[130] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" onClick={closeAddSheet} />
       <div className="relative w-full sm:max-w-md glass rounded-t-3xl sm:rounded-3xl border border-white/10 shadow-2xl max-h-[80vh] flex flex-col animate-in slide-in-from-bottom-4 duration-300">
         {saved && (

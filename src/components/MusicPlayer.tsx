@@ -236,6 +236,7 @@ export default function MusicPlayer() {
   const [syncedLyrics, setSyncedLyrics] = useState<LyricLine[]>([]);
   const [plainLyrics, setPlainLyrics] = useState('');
 
+  const lyricsDurRef = useRef(0); lyricsDurRef.current = duration || 0;
   useEffect(() => {
     if (!current) return;
     // An episode has no lyrics: not looked up.
@@ -255,7 +256,9 @@ export default function MusicPlayer() {
         if (cancelled) return;
         const list: any[] = Array.isArray(arr) ? arr : [];
         const syncedList = list.filter((x) => x.syncedLyrics);
-        const dur = duration && isFinite(duration) && duration > 0 ? duration : (current.duration || 0);
+        // The length as known when the answer comes back (read live, so the fetch runs once a song).
+        const live = lyricsDurRef.current;
+        const dur = live && isFinite(live) && live > 0 ? live : (current.duration || 0);
         let s = syncedList[0];
         if (dur && syncedList.length > 1) {
           s = syncedList.reduce((best, x) => (Math.abs((x.duration || 0) - dur) < Math.abs((best.duration || 0) - dur) ? x : best), syncedList[0]);
@@ -267,7 +270,7 @@ export default function MusicPlayer() {
       } catch { if (!cancelled) setLyricsState('none'); }
     })();
     return () => { cancelled = true; };
-  }, [current?.id, Math.round(duration || 0)]);
+  }, [current?.id]);
 
   // Live Position Sync for scrolling and real-time Spotify card updates
   const baseRef = useRef({ pos: 0, at: Date.now() });
@@ -420,7 +423,7 @@ export default function MusicPlayer() {
                 <p className="text-zinc-300 truncate font-medium">{current.artist}</p>
               </div>
               <button onClick={() => openAddSheet(current)} tabIndex={0} data-tv-focusable className="w-10 h-10 rounded-full flex items-center justify-center text-zinc-300 hover:text-white shrink-0" aria-label="Add to playlist"><Plus className="w-5 h-5" /></button>
-              <button onClick={() => toggleLike(current)} tabIndex={0} data-tv-focusable className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isLiked(current) ? 'text-sauti' : 'text-zinc-300 hover:text-white'}`} aria-label="Like"><Heart className={`w-6 h-6 ${isLiked(current) ? 'fill-current' : ''}`} /></button>
+              <button onClick={() => toggleLike(current)} tabIndex={0} data-tv-focusable className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isLiked(current) ? 'text-sauti' : 'text-zinc-300 hover:text-white'}`} aria-label={isLiked(current) ? "Unlike" : "Like"} aria-pressed={isLiked(current)}><Heart className={`w-6 h-6 ${isLiked(current) ? 'fill-current' : ''}`} /></button>
             </div>
 
             {/* Control deck — scrubber + transport on frosted glass */}
@@ -436,7 +439,7 @@ export default function MusicPlayer() {
                 {isPodcast ? (
                   <button onClick={() => seek(Math.max(0, position - 15))} tabIndex={0} data-tv-focusable className="relative w-11 h-11 flex items-center justify-center rounded-full text-zinc-300 hover:text-white" aria-label="Back 15s"><RotateCcw className="w-6 h-6" /><span className="absolute text-[8px] font-bold">15</span></button>
                 ) : (
-                  <button onClick={toggleShuffle} tabIndex={0} data-tv-focusable className={`w-11 h-11 flex items-center justify-center rounded-full ${shuffle ? 'text-sauti' : 'text-zinc-400 hover:text-white'}`} aria-label="Shuffle"><Shuffle className="w-5 h-5" /></button>
+                  <button onClick={toggleShuffle} tabIndex={0} data-tv-focusable className={`w-11 h-11 flex items-center justify-center rounded-full ${shuffle ? 'text-sauti' : 'text-zinc-400 hover:text-white'}`} aria-label="Shuffle" aria-pressed={shuffle}><Shuffle className="w-5 h-5" /></button>
                 )}
                 <button onClick={prev} tabIndex={0} data-tv-focusable className="w-12 h-12 flex items-center justify-center text-white" aria-label="Previous"><SkipBack className="w-7 h-7 fill-current" /></button>
                 <button onClick={toggle} tabIndex={0} data-tv-focusable data-tv-autofocus className="lux-btn w-[72px] h-[72px]" aria-label={isPlaying ? 'Pause' : 'Play'}>
@@ -446,7 +449,7 @@ export default function MusicPlayer() {
                 {isPodcast ? (
                   <button onClick={() => seek(Math.min(duration || position + 30, position + 30))} tabIndex={0} data-tv-focusable className="relative w-11 h-11 flex items-center justify-center rounded-full text-zinc-300 hover:text-white" aria-label="Forward 30s"><RotateCw className="w-6 h-6" /><span className="absolute text-[8px] font-bold">30</span></button>
                 ) : (
-                  <button onClick={cycleRepeat} tabIndex={0} data-tv-focusable className={`w-11 h-11 flex items-center justify-center rounded-full ${repeat !== 'off' ? 'text-sauti' : 'text-zinc-400 hover:text-white'}`} aria-label="Repeat">
+                  <button onClick={cycleRepeat} tabIndex={0} data-tv-focusable className={`w-11 h-11 flex items-center justify-center rounded-full ${repeat !== 'off' ? 'text-sauti' : 'text-zinc-400 hover:text-white'}`} aria-label={repeat === "one" ? "Repeat one" : repeat === "all" ? "Repeat all" : "Repeat off"} aria-pressed={repeat !== "off"}>
                     {repeat === 'one' ? <Repeat1 className="w-5 h-5" /> : <Repeat className="w-5 h-5" />}
                   </button>
                 )}
@@ -711,7 +714,7 @@ export default function MusicPlayer() {
                 tabIndex={0} 
                 data-tv-focusable 
                 className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 transition-colors ${isLiked(current) ? 'text-amber-500' : 'text-zinc-400 hover:text-white'}`} 
-                aria-label="Like"
+                aria-label={isLiked(current) ? "Unlike" : "Like"} aria-pressed={isLiked(current)}
               >
                 <Heart className={`w-5 h-5 ${isLiked(current) ? 'fill-current' : ''}`} />
               </button>

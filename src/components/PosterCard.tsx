@@ -68,7 +68,7 @@ export default function PosterCard({ item, type, onPlay, onRemove, eager = false
           <button
             onClick={(e) => { e.stopPropagation(); onRemove(); }}
             className="absolute top-1.5 left-1.5 z-10 p-1.5 bg-black/70 hover:bg-red-500 text-white rounded-full transition-colors border border-white/10"
-            title="Remove" aria-label="Remove"
+            title="Remove" aria-label={`Remove ${item.title || item.name || "this title"}`}
           >
             <Trash2 className="w-3 h-3" />
           </button>

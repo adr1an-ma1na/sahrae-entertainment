@@ -47,6 +47,7 @@ export default function SoundtrackCard({ id, type, title, year }: { id: number; 
   const { playQueue, playShuffled, setExpanded } = useMusic();
   const [album, setAlbum] = useState<DzAlbum | null>(null);
   const [busy, setBusy] = useState<'play' | 'shuffle' | null>(null);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     let on = true;
     setAlbum(null);
@@ -57,14 +58,14 @@ export default function SoundtrackCard({ id, type, title, year }: { id: number; 
 
   if (!album) return null;
   const go = async (how: 'play' | 'shuffle') => {
-    setBusy(how);
+    setBusy(how); setFailed(false);
     try {
       const songs = (await deezer.albumTracks(album.id, { cover: album.cover, coverXl: album.coverXl })).map((c) => asTrack(c));
-      if (!songs.length) return;
+      if (!songs.length) { setFailed(true); return; }
       const from = `Soundtrack · ${title}`;
       if (how === 'shuffle') playShuffled(songs, from); else playQueue(songs, 0, from);
       setExpanded(true);
-    } finally { setBusy(null); }
+    } catch { setFailed(true); } finally { setBusy(null); }
   };
   return (
     <div className="mt-12">
@@ -82,6 +83,7 @@ export default function SoundtrackCard({ id, type, title, year }: { id: number; 
             <button onClick={() => go('shuffle')} disabled={!!busy} data-tv-focusable aria-label="Shuffle the soundtrack" className="h-9 w-9 rounded-full bg-white/10 text-white grid place-items-center disabled:opacity-60">
               {busy === 'shuffle' ? <Loader2 className="w-4 h-4 animate-spin" /> : <Shuffle className="w-4 h-4" />}
             </button>
+            {failed && <span role="status" className="text-xs text-rose-300">The soundtrack would not load. Try again in a moment.</span>}
           </div>
         </div>
       </div>

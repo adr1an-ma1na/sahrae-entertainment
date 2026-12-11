@@ -54,10 +54,14 @@ export class ErrorBoundary extends Component<Props, State> {
               Reset & Reload
             </button>
           </div>
+          {/* The error itself only for someone who asks for it (QA: raw text on the screen). */}
           {this.state.error && (
-            <div className="mt-12 p-4 bg-zinc-900 rounded-lg max-w-2xl w-full text-left overflow-auto">
-              <p className="text-red-400 font-mono text-sm">{this.state.error.toString()}</p>
-            </div>
+            <details className="mt-12 max-w-2xl w-full text-left">
+              <summary className="text-xs text-zinc-500 cursor-pointer select-none">Technical details</summary>
+              <div className="mt-2 p-4 bg-zinc-900 rounded-lg overflow-auto">
+                <p className="text-zinc-400 font-mono text-xs">{this.state.error.toString()}</p>
+              </div>
+            </details>
           )}
         </div>
       );

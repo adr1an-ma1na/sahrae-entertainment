@@ -241,7 +241,12 @@ export const listening = (): BookPlace[] => inProgress(places(), Date.now());
 /** Keep where the listener is in a book. */
 export function keepPlace(book: Book, chapterCount: number, chapter: number, position: number, duration: number): void {
   const all = places();
-  all[book.id] = placeFrom(book, chapterCount, chapter, position, duration, Date.now());
+  const was = all[book.id];
+  const next = placeFrom(book, chapterCount, chapter, position, duration, Date.now());
+  // Marked finished stays finished while the listening carries on at or past that place;
+  // going back to an earlier chapter starts it again (QA: undone within ten seconds).
+  if (was?.finished && !next.finished && chapter >= was.chapter) next.finished = true;
+  all[book.id] = next;
   // At most 200 books remembered, the most recent.
   const keep = Object.values(all).sort((a, b) => b.updated - a.updated).slice(0, 200);
   write(PLACES_KEY, Object.fromEntries(keep.map((p) => [p.id, p])));

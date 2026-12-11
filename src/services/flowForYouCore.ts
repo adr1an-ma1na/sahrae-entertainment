@@ -94,7 +94,7 @@ export function rankForYou(
       + (e.item.vote_average || 0) * 0.35
       + Math.min(1, Math.log10(1 + (e.item.vote_count || 0)) / 4);
     for (const id of g) score += (liked[id] || 0) * 1.2 - (nfm.genres[String(id)] || 0) * 0.8;
-    const because = e.from.length > 1 ? `Because you watched ${e.from[0]} and ${e.from[1]}` : `Because you watched ${e.from[0]}`;
+    const because = e.from.length > 1 ? `More like ${e.from[0]} and ${e.from[1]}` : `More like ${e.from[0]}`; // a seed may be only in My List, never watched (QA)
     return { item: e.item, type: e.type, because, score };
   });
   picks.sort((a, b) => b.score - a.score);

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { X, SlidersHorizontal, Sparkles, Waves, Moon, Timer, Volume2, AudioWaveform, Gem } from 'lucide-react';
 import { EqSettings, EQ_FREQS, EQ_PRESETS, loadEq, saveEq, nativeEqActive, withPreset } from '../services/eq';
 import { SIGNATURES, BOOST_MAX_MB, bassDb, boostPercent, trebleDb } from '../services/eqCore';
@@ -12,6 +13,8 @@ const fmtDb = (mb: number) => `${mb > 0 ? '+' : ''}${(mb / 100).toFixed(0)} dB`;
 export default function EqualizerPanel({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [eq, setEq] = useState<EqSettings>(() => loadEq());
   const { crossfade, setCrossfade, sleepTimer, setSleepTimer, eqReachable, active, setVideoCovered } = useMusic();
+  // The length chosen, kept apart from the countdown, so its chip stays lit (QA: it went dark after 15 s).
+  const [sleepPick, setSleepPick] = useState(() => [300, 600, 900, 1800, 2700, 3600].find((v) => v >= sleepTimer) || 0);
 
   // The song keeps playing; its picture waits behind the panel.
   useEffect(() => {
@@ -38,6 +41,7 @@ export default function EqualizerPanel({ open, onClose }: { open: boolean; onClo
   const usePreset = (name: string) => commit(withPreset(eq, name));
   const signatureNames = new Set(SIGNATURES.map((s) => s.name));
 
+  const trapRef = useFocusTrap<HTMLDivElement>(open);
   if (!open) return null;
 
   // The sliders genuinely cannot affect YouTube playback: that audio lives in a
@@ -48,7 +52,7 @@ export default function EqualizerPanel({ open, onClose }: { open: boolean; onClo
   const inert = active && !eqReachable && !fx;
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Sound" data-tv-layer className="lux-stage fixed inset-0 z-[135] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
+    <div ref={trapRef} role="dialog" aria-modal="true" aria-label="Sound" data-tv-layer className="lux-stage fixed inset-0 z-[135] flex items-end sm:items-center justify-center p-0 sm:p-4 animate-in fade-in duration-200">
       <div className="absolute inset-0 bg-black/65 backdrop-blur-md" onClick={onClose} />
       <div className="relative w-full sm:max-w-lg glass rounded-t-3xl sm:rounded-3xl max-h-[88vh] overflow-y-auto custom-scrollbar animate-in slide-in-from-bottom-4 duration-300">
         {/* Header */}
@@ -211,9 +215,9 @@ export default function EqualizerPanel({ open, onClose }: { open: boolean; onClo
                   { label: '45m', val: 2700 },
                   { label: '1h', val: 3600 }
                 ]).map((t) => {
-                  const isCurrent = (t.val === 0 && sleepTimer === 0) || (t.val > 0 && Math.abs(sleepTimer - t.val) < 15);
+                  const isCurrent = (t.val === 0 && sleepTimer === 0) || (t.val > 0 && sleepTimer > 0 && sleepPick === t.val);
                   return (
-                    <button key={t.label} onClick={() => setSleepTimer(t.val)} tabIndex={0} data-tv-focusable
+                    <button key={t.label} onClick={() => { setSleepPick(t.val); setSleepTimer(t.val); }} aria-pressed={isCurrent} tabIndex={0} data-tv-focusable
                       className={`px-3 py-1 rounded-lg text-[10px] font-black whitespace-nowrap transition-colors ${isCurrent ? 'bg-sauti text-amber-950 font-bold' : 'glass-liquid text-zinc-300 hover:text-white'}`}>
                       {t.label}
                     </button>

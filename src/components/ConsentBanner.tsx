@@ -26,7 +26,8 @@ export default function ConsentBanner() {
   }, [open]);
 
   if (!open) return null;
-  const choose = (share: boolean) => { saveConsent(share); setOpen(false); };
+  // Chosen: the remote goes on to the page behind, not to nothing (QA).
+  const choose = (share: boolean) => { saveConsent(share); setOpen(false); window.dispatchEvent(new Event('sahrae:screen-ready')); };
 
   return (
     <div role="dialog" aria-label="Your privacy choices" data-tv-layer data-tv-noring={user ? undefined : true}

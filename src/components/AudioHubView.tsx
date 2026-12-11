@@ -42,8 +42,8 @@ export const STATIONS = [
   { name: 'Radio Jambo', country: 'Kenya', category: 'Kenyan', frequency: '97.5', url: 'https://radiojambo-atunwadigital.streamguys1.com/radiojambo' },
   { name: 'Radio Citizen', country: 'Kenya', category: 'Kenyan', frequency: '106.7', url: 'https://radiocitizen-atunwadigital.streamguys1.com/radiocitizen' },
   { name: 'Nation FM', country: 'Kenya', category: 'Kenyan', frequency: '96.3', url: 'https://stream.zeno.fm/vy0gmg7pb2zuv' },
-  { name: 'Radio Maisha', country: 'Kenya', category: 'Kenyan', frequency: '94.0', url: 'https://radiomaisha-atunwadigital.streamguys1.com/radiomaisha' },
-  { name: 'Hot 96', country: 'Kenya', category: 'Kenyan', frequency: '96.3', url: 'https://hot96-atunwadigital.streamguys1.com/hot96' },
+  { name: 'Radio Maisha', country: 'Kenya', category: 'Kenyan', frequency: '102.7', url: 'https://radiomaisha-atunwadigital.streamguys1.com/radiomaisha' },
+  { name: 'Hot 96', country: 'Kenya', category: 'Kenyan', frequency: '96.0', url: 'https://hot96-atunwadigital.streamguys1.com/hot96' },
   { name: 'Ghetto Radio', country: 'Kenya', category: 'Kenyan', frequency: '89.5', url: 'https://stream.zeno.fm/kvudezx1h2zuv' },
   { name: 'Kameme FM', country: 'Kenya', category: 'Kenyan', frequency: '101.1', url: 'https://kamemefm-atunwadigital.streamguys1.com/kamemefm' },
   { name: 'East FM', country: 'Kenya', category: 'Asian', frequency: '106.3', url: 'https://eastfm-atunwadigital.streamguys1.com/eastfm' },
@@ -199,6 +199,8 @@ export default function AudioHubView({ onNav: _onNav }: { onNav?: (tab: string) 
   const step = (by: number) => {
     const at = list.findIndex((s) => s.url === stage.url);
     const next = list[(at + by + list.length) % list.length];
+    // One station in the list: Next/Previous would only switch it off (QA).
+    if (!next || (next.url === stage.url && onAir)) return;
     togglePlay(next.url, next.name);
   };
 

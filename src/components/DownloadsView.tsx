@@ -1,6 +1,12 @@
 import { useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { Download, Play, Pause, Trash2, Music2, Film, CheckCircle2 } from 'lucide-react';
 import { useDownloads, downloads } from '../services/downloads';
+import { getProgress } from '../services/podcasts';
+import type { Track } from '../services/ytmusic';
+
+/** A downloaded podcast episode (older downloads were saved before episodes were marked). */
+const isEpisode = (t: Track) => !!t.isPodcast || t.id.startsWith('pod:') || !!t.feedUrl;
 import { useMusic } from '../hooks/useMusic';
 import { CoverArt } from './ui/CoverArt';
 import { useVideoDownloads } from '../hooks/useVideoDownloads';
@@ -14,6 +20,16 @@ interface DownloadsViewProps {
 
 export default function DownloadsView({ onPlay }: DownloadsViewProps) {
   const tracks = useDownloads();
+  const [askId, setAskId] = useState<string | null>(null);
+  // Episodes play on their own, from where they were left, in the podcast player; songs
+  // play as a music queue of songs only (QA: a mixed queue sent episodes to the music player).
+  const songs = tracks.filter((t) => !isEpisode(t));
+  const play = (t: Track) => {
+    if (isEpisode(t)) {
+      const pr = getProgress(t.id);
+      playQueue([{ ...t, isPodcast: true }], 0, 'Podcasts', pr && pr.state === 'in_progress' ? pr.positionMs / 1000 : 0);
+    } else playQueue(songs, Math.max(0, songs.findIndex((x) => x.id === t.id)), 'Downloads');
+  };
   const { current, isPlaying, toggle, playQueue } = useMusic();
   const { downloadedVideos, removeDownload, localSrc, supported } = useVideoDownloads();
   const [activeTab, setActiveTab] = useState<'videos' | 'audio'>('videos');
@@ -27,7 +43,7 @@ export default function DownloadsView({ onPlay }: DownloadsViewProps) {
     <div className="pt-[calc(env(safe-area-inset-top)+7.5rem)] md:pt-24 px-4 md:px-12 max-w-5xl mx-auto min-h-screen pb-40 relative">
       <LuxGlow />
       <LuxHeader kicker={<><Download className="w-3.5 h-3.5" /> Sahrae · Offline</>} title="Downloads"
-        meta={<span>Saved inside the app. Plays with no internet.</span>} />
+        meta={<span>{Capacitor.isNativePlatform() ? 'Saved inside the app. Plays with no internet.' : 'Songs and episodes saved in this browser.'}</span>} />
 
       {/* The vault: what is saved, at a glance. */}
       <div className="lux-spot p-5 md:p-6 mb-8 grid grid-cols-3 gap-3 text-center lux-enter">
@@ -143,15 +159,18 @@ export default function DownloadsView({ onPlay }: DownloadsViewProps) {
         <div className="space-y-4 animate-in fade-in duration-200">
           {tracks.length > 0 ? (
             <>
-              <button onClick={() => playQueue(tracks, 0, 'Downloads')} className="lux-btn mb-4 px-7 py-3 text-sm">
-                <Play className="w-4 h-4 fill-current" /> Play all
-              </button>
+              {songs.length > 0 && (
+                <button onClick={() => playQueue(songs, 0, 'Downloads')} data-tv-focusable className="lux-btn mb-4 px-7 py-3 text-sm">
+                  <Play className="w-4 h-4 fill-current" /> Play all songs
+                </button>
+              )}
               <div className="space-y-1.5">
                 {tracks.map((track) => {
                   const active = current?.id === track.id;
                   return (
                     <div key={track.id} tabIndex={0} data-tv-focusable role="button"
-                      onClick={() => (active ? toggle() : playQueue(tracks, tracks.findIndex((t) => t.id === track.id), 'Downloads'))}
+                      onClick={() => (active ? toggle() : play(track))}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (active) toggle(); else play(track); } }}
                       className="lux-card group flex items-center gap-3 p-2.5 cursor-pointer focus:outline-none">
                       <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-zinc-800 shrink-0">
                         <CoverArt imageUrl={track.artwork} dominantColor={track.dominantColor} rounded="" className="absolute inset-0 w-full h-full" />
@@ -165,7 +184,14 @@ export default function DownloadsView({ onPlay }: DownloadsViewProps) {
                         <p className="text-xs text-zinc-400 truncate">{track.artist}</p>
                       </div>
                       <span className="text-[10px] font-bold text-sauti flex items-center gap-1 shrink-0"><Download className="w-3 h-3" /> Offline</span>
-                      <button onClick={(e) => { e.stopPropagation(); downloads.remove(track.id); }} className="p-2 rounded-full text-zinc-500 hover:text-red-400" aria-label="Remove download"><Trash2 className="w-4 h-4" /></button>
+                      {askId === track.id ? (
+                        <span className="flex items-center gap-1.5" onClick={(e) => e.stopPropagation()}>
+                          <button onClick={() => { void downloads.remove(track.id); setAskId(null); }} data-tv-focusable className="px-3 py-1.5 rounded-full text-xs font-bold bg-red-500/90 text-white">Remove</button>
+                          <button onClick={() => setAskId(null)} data-tv-focusable autoFocus className="px-3 py-1.5 rounded-full text-xs font-bold btn-glass">Keep</button>
+                        </span>
+                      ) : (
+                        <button onClick={(e) => { e.stopPropagation(); setAskId(track.id); }} data-tv-focusable className="p-2 rounded-full text-zinc-500 hover:text-red-400" aria-label={`Remove download: ${track.title}`}><Trash2 className="w-4 h-4" /></button>
+                      )}
                     </div>
                   );
                 })}

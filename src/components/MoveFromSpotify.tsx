@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
 import { ArrowRight, Check, FileUp, Loader2, X } from 'lucide-react';
 import { useMusic } from '../hooks/useMusic';
 import { asTrack } from '../services/resolveYt';
@@ -58,7 +59,8 @@ export default function MoveFromSpotify() {
     const refs = parseSpotifyLinks(text);
     if (!refs.length) { setNote('No playlist or album links in that. In Spotify: ⋯ on the playlist, Share, Copy link.'); return; }
     setNote('');
-    setText('');
+    // On the web the links can only fail (a browser cannot read Spotify), so they stay to copy into the app.
+    if (Capacitor.isNativePlatform()) setText('');
     bring(refs.map((r) => ({ key: `${r.kind}:${r.id}`, label: `Spotify ${r.kind}`, load: () => readSpotify(r) })));
   };
 

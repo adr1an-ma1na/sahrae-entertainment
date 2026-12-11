@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Mail, Lock, User, Eye, EyeOff, AlertCircle, CheckCircle2, Film, Trophy, Radio, Headphones, Loader2 } from 'lucide-react';
-import { auth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, updatePassword, endRecovery } from '../firebase';
+import { auth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, setRecoveredPassword, endRecovery } from '../firebase';
 import { openLegal } from '../services/consent';
 
 /**
@@ -47,6 +47,14 @@ export default function SignInGate() {
   const emailRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { setError(''); setNotice(''); }, [mode]);
+  // Switching between sign in, create and reset puts the cursor in the first field
+  // (QA: after "Create an account" focus stayed on the link at the bottom).
+  const modeShown = useRef(false);
+  useEffect(() => {
+    if (!modeShown.current) { modeShown.current = true; return; }
+    const t = window.setTimeout(() => (document.querySelector('.signin-page form input') as HTMLInputElement | null)?.focus(), 30);
+    return () => window.clearTimeout(t);
+  }, [mode]);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -56,6 +64,8 @@ export default function SignInGate() {
       if (mode === 'signin') {
         await signInWithEmailAndPassword(auth, email, password);
       } else if (mode === 'signup') {
+        // A whole address, with a domain (QA: "njeri@x" was accepted).
+        if (!/^[^\s@]+@[^\s@]+\.[a-z]{2,}$/i.test(email.trim())) throw new Error('That email address looks incomplete. Check it, for example name@gmail.com.');
         const res = await createUserWithEmailAndPassword(auth, email, password, name.trim() || undefined) as { user: unknown; needsConfirmation?: boolean };
         if (res.needsConfirmation) {
           setMode('signin');
@@ -156,8 +166,8 @@ export default function SignInGate() {
                       autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                       placeholder={mode === 'signup' ? 'Password (6 or more characters)' : 'Password'}
                       value={password} onChange={(e) => setPassword(e.target.value)} className={`${field} pr-12`} />
-                    <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'}
-                      className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white">
+                    <button type="button" onClick={() => setShow((v) => !v)} data-tv-focusable aria-label={show ? 'Hide password' : 'Show password'}
+                      className="pw-eye absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white">
                       {show ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                     </button>
                   </label>
@@ -219,7 +229,7 @@ export function NewPasswordSheet() {
     setError(''); setBusy(true);
     try {
       if (!auth.currentUser) throw new Error('This reset link has expired. Ask for a new one.');
-      await updatePassword(auth.currentUser, password);
+      await setRecoveredPassword(password);
       endRecovery();
     } catch (err) {
       setError(friendly(err instanceof Error ? err.message : String(err)));
@@ -239,8 +249,8 @@ export function NewPasswordSheet() {
           <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
           <input type={show ? 'text' : 'password'} required minLength={6} autoComplete="new-password" data-tv-autofocus
             placeholder={'New password (6 or more characters)'} value={password} onChange={(e) => setPassword(e.target.value)} className={`${field} pr-12`} />
-          <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'}
-            className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white">
+          <button type="button" onClick={() => setShow((v) => !v)} data-tv-focusable aria-label={show ? 'Hide password' : 'Show password'}
+            className="pw-eye absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white">
             {show ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
           </button>
         </label>

@@ -18,7 +18,7 @@ const stashKey = (uid: string) => `sahrae.stash.${uid}.v1`;
 export const ACCOUNT_KEYS: readonly string[] = [
   ...SYNCED_KEYS,
   'sahrae.sync.keys.v1',          // when each of those last changed here
-  'sahrae.music.videoMode.v1',
+  'sahrae.music.videoMode.v1', 'sahrae.music.queue.v1',
   'sahrae.podcast.rate.v1',
   'sahrae_notifications',
 ];

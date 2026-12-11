@@ -201,7 +201,10 @@ function logoReads(url: string): Promise<boolean> {
         done(!n || sum / n > 55);
       } catch { done(true); }
     };
-    img.src = url;
+    // Its own cache entry: the same picture already shown by a plain <img> is cached without
+    // the cross-origin header, and reading that copy failed (QA: CORS errors, and dark logos
+    // let through on dark artwork).
+    img.src = url + (url.includes('?') ? '&' : '?') + 'cors=1';
   });
 }
 
@@ -319,6 +322,8 @@ export const fetchGenres = async (type: 'movie' | 'tv' = 'movie'): Promise<Genre
 const MIN_VOTES_FOR_RATING_SORT = 300;
 
 export const fetchDiscover = async (type: 'movie' | 'tv' = 'movie', page: number = 1, genreId?: number, sortBy: string = 'popularity.desc', year?: string): Promise<MediaItem[]> => {
+  // Series sort by first air date and have no box office (QA: film-only sorts sent for TV).
+  if (type === 'tv') sortBy = sortBy.replace('primary_release_date', 'first_air_date').replace(/^revenue\./, 'popularity.');
   const genreParam = genreId ? `&with_genres=${genreId}` : '';
   const sortParam = `&sort_by=${sortBy}`;
   const yearParam = year ? (type === 'movie' ? `&primary_release_year=${year}` : `&first_air_date_year=${year}`) : '';
@@ -555,4 +560,18 @@ export async function fetchAiring(id: number): Promise<Airing | null> {
     const d = await res.json();
     return { name: d.name || '', poster_path: d.poster_path ?? null, last: d.last_episode_to_air ?? null, next: d.next_episode_to_air ?? null };
   } catch { return null; }
+}
+
+/**
+ * A title not out yet: its release (film) or first air date (series) is after today.
+ * Returned as a short date ("18 Dec 2026") for "Coming ..." in place of Play, so nothing
+ * opens a player on a film no server has (QA 2026-12-10: Avengers: Doomsday offered Play).
+ */
+export function comingOn(m: { release_date?: string; first_air_date?: string } | null | undefined, now = new Date()): string | null {
+  const d = m?.release_date || m?.first_air_date;
+  if (!d || !/^\d{4}-\d{2}-\d{2}$/.test(d)) return null;
+  const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+  if (d <= today) return null;
+  const [y, mo, da] = d.split('-').map(Number);
+  return new Date(y, mo - 1, da).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }

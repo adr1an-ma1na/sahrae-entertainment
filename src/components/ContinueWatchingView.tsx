@@ -27,9 +27,12 @@ export default function ContinueWatchingView({ onPlay, onBrowse }: ContinueWatch
       <div className="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-8 gap-3 md:gap-5">
         {progress.map((item) => (
           <div key={`${item.mediaType}-${item.mediaId}`} className="group relative rounded-xl overflow-hidden bg-zinc-900 transition-transform duration-300 hover:scale-105 hover:z-10 shadow-xl">
-            <div 
-              className="aspect-[2/3] w-full cursor-pointer relative"
+            <div
+              role="button" tabIndex={0} data-tv-focusable
+              aria-label={`Resume ${item.item?.title || item.item?.name || 'this title'}${item.mediaType === 'tv' && item.season && item.episode ? `, season ${item.season} episode ${item.episode}` : ''}`}
+              className="aspect-[2/3] w-full cursor-pointer relative focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400"
               onClick={() => onPlay(item.mediaId, item.mediaType, false, false, item.season, item.episode)}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onPlay(item.mediaId, item.mediaType, false, false, item.season, item.episode); } }}
             >
               <img 
                 src={getImageUrl(item.item?.poster_path)} 
@@ -37,8 +40,8 @@ export default function ContinueWatchingView({ onPlay, onBrowse }: ContinueWatch
                 className="w-full h-full object-cover"
                 loading="lazy"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                <div className="absolute inset-0 flex items-center justify-center">
+              <div className="absolute inset-0 bg-gradient-to-t from-black/90 via-black/20 to-transparent">
+                <div className="absolute inset-0 flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity duration-300">
                   <div className="w-12 h-12 bg-amber-500 rounded-full flex items-center justify-center transform scale-75 group-hover:scale-100 transition-transform duration-300">
                     <Play className="w-5 h-5 text-amber-950 ml-1 fill-current" />
                   </div>

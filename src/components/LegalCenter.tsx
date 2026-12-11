@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { shownSectionHash } from '../services/webHistory';
 import { X, Scale, ShieldCheck, Cookie, Copyright } from 'lucide-react';
 import { LEGAL_DOCS, LEGAL_UPDATED, LEGAL_EMAIL, legalDoc, type LegalId } from '../legal/legalText';
@@ -43,11 +44,12 @@ export default function LegalCenter() {
     if (/^#legal-/.test(window.location.hash)) history.replaceState(history.state, '', window.location.pathname + window.location.search + shownSectionHash());
   };
 
+  const trapRef = useFocusTrap<HTMLDivElement>(!!page);
   if (!page) return null;
   const doc = legalDoc(page);
 
   return (
-    <div role="dialog" aria-modal="true" aria-label={doc.title} data-tv-layer className="dark fixed inset-0 z-[300] flex items-center justify-center bg-black/80 p-0 sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
+    <div ref={trapRef} role="dialog" aria-modal="true" aria-label={doc.title} data-tv-layer className="dark fixed inset-0 z-[300] flex items-center justify-center bg-black/80 p-0 sm:p-4" onClick={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="relative w-full h-full sm:h-[min(88vh,900px)] sm:max-w-3xl bg-zinc-950 sm:rounded-3xl border border-white/10 shadow-2xl flex flex-col overflow-hidden">
         <div className="flex items-center gap-3 px-5 pt-[calc(env(safe-area-inset-top)+1rem)] sm:pt-5 pb-3 border-b border-white/10">
           <div className="min-w-0 flex-1">
@@ -60,7 +62,7 @@ export default function LegalCenter() {
           {LEGAL_DOCS.map((d) => {
             const Icon = ICONS[d.id];
             return (
-              <button key={d.id} role="tab" aria-selected={page === d.id} aria-pressed={page === d.id} onClick={() => setPage(d.id)} data-tv-focusable data-tv-autofocus={page === d.id || undefined} className="lux-chip shrink-0">
+              <button key={d.id} aria-current={page === d.id ? 'page' : undefined} aria-pressed={page === d.id} onClick={() => setPage(d.id)} data-tv-focusable data-tv-autofocus={page === d.id || undefined} className="lux-chip shrink-0">
                 <Icon className="w-4 h-4" /> {d.title}
               </button>
             );

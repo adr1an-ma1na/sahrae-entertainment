@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { Search, User, Clapperboard, ArrowLeft, Sparkles, TrendingUp, X, Calendar, MapPin, Award, Loader2, Play } from 'lucide-react';
 import { fetchPopularPeople, searchPeople, fetchPersonDetails, fetchDiscover, fetchMediaDetails, getImageUrl } from '../services/tmdb';
 import { haptics } from '../services/haptics';
@@ -32,6 +32,12 @@ const TALENT_GENRES = [
   { id: 12, name: 'Adventure' },
   { id: 9648, name: 'Mystery' },
 ];
+
+/** A card that opens with a click, Enter or Space, and that the TV remote can reach (QA). */
+const pressable = (go: () => void) => ({
+  role: 'button' as const, tabIndex: 0, 'data-tv-focusable': true,
+  onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } },
+});
 
 export default function TalentExplorer({ onPlay }: TalentExplorerProps) {
   const [query, setQuery] = useState('');
@@ -144,9 +150,12 @@ export default function TalentExplorer({ onPlay }: TalentExplorerProps) {
   }, [selectedGenre, query, loadPopularPeople, loadGenreTalent]);
 
   // Handle Search Input
+  const searchSeq = useRef(0);
+  const searchTimer = useRef(0);
   const handleSearch = async (val: string) => {
     setQuery(val);
     if (!val) {
+      searchSeq.current++; window.clearTimeout(searchTimer.current);
       setSearchMode(false);
       if (selectedGenre !== null) {
         loadGenreTalent(selectedGenre);
@@ -158,16 +167,23 @@ export default function TalentExplorer({ onPlay }: TalentExplorerProps) {
 
     setSearchMode(true);
     setLoading(true);
-    try {
-      const data = await searchPeople(val, 1);
-      setPeople(data.results);
-      setDirectors([]);
-      setActors([]);
-    } catch (err) {
-      console.error('Error searching people:', err);
-    } finally {
-      setLoading(false);
-    }
+    // A short pause after typing, and only the newest answer is shown (QA: every keystroke
+    // searched, and a slow early answer could replace the right one).
+    const seq = ++searchSeq.current;
+    window.clearTimeout(searchTimer.current);
+    searchTimer.current = window.setTimeout(async () => {
+      try {
+        const data = await searchPeople(val, 1);
+        if (seq !== searchSeq.current) return;
+        setPeople(data.results);
+        setDirectors([]);
+        setActors([]);
+      } catch (err) {
+        console.error('Error searching people:', err);
+      } finally {
+        if (seq === searchSeq.current) setLoading(false);
+      }
+    }, 300);
   };
 
   // Open Talent Bio & Filmography Details
@@ -427,6 +443,7 @@ export default function TalentExplorer({ onPlay }: TalentExplorerProps) {
                   <div
                     key={item.id}
                     onClick={() => onPlay(item.id, detailsTab === 'movies' ? 'movie' : 'tv', true)}
+                    {...pressable(() => onPlay(item.id, detailsTab === 'movies' ? 'movie' : 'tv', true))}
                     {...hoverHandlers(item, detailsTab === 'movies' ? 'movie' : 'tv', () => onPlay(item.id, detailsTab === 'movies' ? 'movie' : 'tv', true))}
                     className="group cursor-pointer flex flex-col active:scale-95 transition-all duration-200"
                   >
@@ -503,6 +520,7 @@ export default function TalentExplorer({ onPlay }: TalentExplorerProps) {
                       <div
                         key={`dir-${dir.id}`}
                         onClick={() => handleOpenPerson(dir.id)}
+                        {...pressable(() => handleOpenPerson(dir.id))}
                         className="group bg-zinc-900/40 hover:bg-zinc-900/80 border border-white/5 hover:border-amber-500/30 rounded-xl p-3 flex items-center gap-3 cursor-pointer active:scale-95 transition-all shadow-md hover:shadow-lg"
                       >
                         <img loading="lazy" decoding="async" 
@@ -538,6 +556,7 @@ export default function TalentExplorer({ onPlay }: TalentExplorerProps) {
                       <div
                         key={`act-${act.id}`}
                         onClick={() => handleOpenPerson(act.id)}
+                        {...pressable(() => handleOpenPerson(act.id))}
                         className="group bg-zinc-900/40 hover:bg-zinc-900/80 border border-white/5 hover:border-amber-500/30 rounded-xl p-3 flex items-center gap-3 cursor-pointer active:scale-95 transition-all shadow-md hover:shadow-lg"
                       >
                         <img loading="lazy" decoding="async" 
@@ -567,6 +586,7 @@ export default function TalentExplorer({ onPlay }: TalentExplorerProps) {
                 <div
                   key={person.id}
                   onClick={() => handleOpenPerson(person.id)}
+                  {...pressable(() => handleOpenPerson(person.id))}
                   className="group cursor-pointer bg-zinc-900/30 hover:bg-zinc-900/70 border border-white/5 hover:border-amber-500/30 rounded-xl overflow-hidden active:scale-95 transition-all shadow-md"
                 >
                   <div className="aspect-[4/5] w-full bg-zinc-800 relative">

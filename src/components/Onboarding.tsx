@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import { Play, Headphones, Download, Trophy, Check, ChevronRight, Sparkles } from 'lucide-react';
 
 export interface TasteGenre { id: number; name: string }
@@ -16,7 +17,7 @@ const PILLARS = [
   { icon: Play, title: 'Watch', desc: 'Movies, series, live TV & live sports', grad: 'from-amber-400 to-orange-600' },
   { icon: Headphones, title: 'Listen', desc: 'Music, podcasts & radio, all in one hub', grad: 'from-fuchsia-500 to-rose-600' },
   { icon: Trophy, title: 'Live Sports', desc: 'The day’s fixtures, HD, in one tap', grad: 'from-emerald-500 to-teal-700' },
-  { icon: Download, title: 'Downloads', desc: 'Save to your device, watch anywhere', grad: 'from-sky-500 to-indigo-700' },
+  { icon: Download, title: 'Downloads', desc: 'Save songs and episodes to play with no internet', grad: 'from-sky-500 to-indigo-700' },
 ];
 
 /**
@@ -25,6 +26,7 @@ const PILLARS = [
  * reports the chosen genres so Home can personalise from the very first open.
  */
 export default function Onboarding({ onDone }: { onDone: (genres: TasteGenre[]) => void }) {
+  const trapRef = useFocusTrap<HTMLDivElement>(true);
   const [step, setStep] = useState(0);
   const [sel, setSel] = useState<Set<number>>(new Set());
   const toggle = (id: number) => setSel((prev) => { const s = new Set(prev); if (s.has(id)) s.delete(id); else s.add(id); return s; });
@@ -33,7 +35,7 @@ export default function Onboarding({ onDone }: { onDone: (genres: TasteGenre[]) 
   const next = () => (step < 2 ? setStep((s) => s + 1) : finish());
 
   return (
-    <div role="dialog" aria-modal="true" aria-label="Welcome to Sahrae" data-tv-layer className="fixed inset-0 z-[150] bg-[#0a0806] flex flex-col overflow-hidden">
+    <div ref={trapRef} role="dialog" aria-modal="true" aria-label="Welcome to Sahrae" data-tv-layer className="fixed inset-0 z-[150] bg-[#0a0806] flex flex-col overflow-hidden">
       {/* Back: the step before, or past the welcome from its first step. */}
       <button type="button" data-tv-close className="sr-only" tabIndex={-1} aria-label="Back" onClick={() => (step > 0 ? setStep((s) => s - 1) : finish())} />
       {/* Desert-dawn wash — ties to the app icon */}

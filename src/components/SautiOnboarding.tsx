@@ -101,16 +101,20 @@ export default function SautiOnboarding({ onComplete, onSkip }: { onComplete: (r
     const q = query.trim();
     if (q.length < 2) { setFound(null); setSearching(false); return; }
     setSearching(true);
+    // Only the answer to what is typed now counts: an older, slower answer is dropped (QA).
+    let live = true;
     tRef.current = window.setTimeout(async () => {
       const r = await deezer.searchArtists(q, 30, true).catch(() => [] as CArtist[]);
+      if (!live) return;
       setFound(r); setSearching(false);
     }, 350);
+    return () => { live = false; };
   }, [query]);
 
   const isOn = (a: CArtist) => picked.some((p) => p.id === a.id || fold(p.name) === fold(a.name));
   const toggle = async (a: CArtist) => {
     if (a.id < 0) return; // still looking it up
-    if (isOn(a)) { setPicked((p) => p.filter((x) => x.id !== a.id)); return; }
+    if (isOn(a)) { setPicked((p) => p.filter((x) => !(x.id === a.id || fold(x.name) === fold(a.name)))); return; }
     setPicked((p) => [...p, a]);
     // Spotify's way: the artists related to a pick appear right after it.
     const rel = (await deezer.related(a.id, 6, true).catch(() => [] as CArtist[])).filter((r) => !isOn(r));
@@ -122,7 +126,8 @@ export default function SautiOnboarding({ onComplete, onSkip }: { onComplete: (r
       if (at < 0) return list;
       return [...list.slice(0, at + 1), ...add, ...list.slice(at + 1)];
     };
-    setSuggested((s) => ({ ...s, ...Object.fromEntries(rel.map((r) => [r.id, a.name])) }));
+    // "Like X" names the pick that first brought this artist in.
+    setSuggested((s) => ({ ...Object.fromEntries(rel.map((r) => [r.id, a.name])), ...s }));
     if (found) setFound((f) => (f ? put(f) : f)); else setShown(put);
   };
 
@@ -228,7 +233,7 @@ export default function SautiOnboarding({ onComplete, onSkip }: { onComplete: (r
           <div className="flex items-center justify-between gap-3">
             <button onClick={onSkip} disabled={busy} data-tv-focusable data-tv-close className="text-sm font-semibold text-zinc-400 hover:text-white px-3 py-2.5 disabled:opacity-40">Maybe later</button>
             <div className="flex items-center gap-3">
-              <span className="text-xs text-zinc-400 tabular hidden sm:block">
+              <span className="text-xs text-zinc-400 tabular">
                 {step === 'artists' ? `${picked.length} picked${!enough ? ` · ${3 - picked.length} more` : ''}` : `${genres.length} genres`}
               </span>
               {step === 'artists' ? (

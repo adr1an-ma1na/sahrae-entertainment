@@ -98,7 +98,7 @@ export default function SettingsView({ onPlay }: { onPlay: (id: number, type: 'm
               {user?.email && <p className="text-sm text-zinc-400 truncate">{user.email}</p>}
             </div>
             <div className="flex gap-2 flex-wrap">
-              <button onClick={() => window.dispatchEvent(new Event(OPEN_PROFILE))} data-tv-focusable className={button}><User className="w-4 h-4" /> Account</button>
+              <button onClick={() => window.dispatchEvent(new Event(OPEN_PROFILE))} data-tv-focusable data-tv-initial className={button}><User className="w-4 h-4" /> Account</button>
               <button onClick={() => setActiveProfile(null)} data-tv-focusable className={button}><Users className="w-4 h-4" /> Switch profile</button>
             </div>
           </div>

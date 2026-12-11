@@ -27,15 +27,16 @@ export async function searchCatalogue(query: string, own: ReadonlySet<string>, k
   ]);
   const artists = rankArtists(q, found, own, key).slice(0, 10);
   const lead = artistLeads(q, artists[0], own, key) ? artists[0] : null;
-  if (!lead) return { songs: tracks.slice(0, 20), artists, albums, topArtist: null };
+  // One row per song: the album cut and the single of the same song are one (QA: Suzanna twice).
+  const onePerSong = (list: CTrack[]) => { const seen = new Set<string>(); return list.filter((t) => { const k = fold(t.title.replace(/\s*[([].*?[)\]]\s*/g, ' ')) + '|' + t.artistId; if (seen.has(k)) return false; seen.add(k); return true; }); };
+  if (!lead) return { songs: onePerSong(tracks).slice(0, 20), artists, albums, topArtist: null };
 
   // The search names an artist: their best songs and their releases first.
   const [top, theirs] = await Promise.all([
     deezer.topTracks(lead.id, 5).catch(() => [] as CTrack[]),
     deezer.artistAlbums(lead, 12).catch(() => [] as DzAlbum[]),
   ]);
-  const songKeys = new Set<string>();
-  const songs = [...top, ...tracks].filter((t) => { const k = fold(t.title) + '|' + t.artistId; if (songKeys.has(k)) return false; songKeys.add(k); return true; }).slice(0, 20);
+  const songs = onePerSong([...top, ...tracks]).slice(0, 20);
   const albumIds = new Set<number>();
   const releases = [...theirs, ...albums].filter((r) => { if (albumIds.has(r.id)) return false; albumIds.add(r.id); return true; }).slice(0, 16);
   return { songs, artists, albums: releases, topArtist: lead };

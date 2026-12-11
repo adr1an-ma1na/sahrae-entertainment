@@ -3,6 +3,7 @@ import { isSong } from '../services/musicCatalog';
 import { isMusicTrack } from '../services/musicFilter';
 import { artistsIn, genrePage, myGenres, catalogueSongsBy, GENRES as CATALOG_GENRES, genreById, type GenrePage } from '../services/musicLibrary';
 import { ytDataApi } from '../services/ytDataApi';
+import { Pencil, Check as CheckIcon } from 'lucide-react';
 import { Search, Play, Pause, Heart, Loader2, Music2, Plus, X, ListMusic, Shuffle, Trash2, ChevronLeft, Library, Sparkles, Disc3, User, Youtube, Link2 as LinkIcon, Radio as RadioIcon, Sunrise, MoreVertical, ArrowRightLeft } from 'lucide-react';
 import AudioShowcase, { type ShowcaseSlide } from './ui/AudioShowcase';
 import { momentFor } from '../services/discoverCore';
@@ -564,7 +565,7 @@ function greeting(): string {
 }
 
 export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) {
-  const { current, isPlaying, playQueue, playShuffled, startRadio, likedTracks, playlists, recentlyPlayed: rawRecent, tasteSeeds, onboarded, addTasteSeeds, completeOnboarding, createPlaylist, importPlaylist, deletePlaylist, removeFromPlaylist, openAddSheet, setVideoMode, setExpanded, warmPlayer } = useMusic();
+  const { current, isPlaying, playQueue, playShuffled, startRadio, likedTracks, playlists, recentlyPlayed: rawRecent, tasteSeeds, onboarded, addTasteSeeds, completeOnboarding, createPlaylist, importPlaylist, deletePlaylist, renamePlaylist, removeFromPlaylist, openAddSheet, setVideoMode, setExpanded, warmPlayer } = useMusic();
   // The greeting by the listener's first name, as the opening welcomes them.
   const { activeProfile } = useAuth();
   const firstName = activeProfile?.name?.trim().split(/\s+/)[0] || '';
@@ -741,6 +742,10 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
 
   // Library local state
   const [openId, setOpenId] = useState<string | null>(openAtStart);
+  // Renaming the open playlist in place, and the two-step delete (QA: one tap deleted it).
+  const [renaming, setRenaming] = useState<string | null>(null);
+  const [confirmDel, setConfirmDel] = useState(false);
+  useEffect(() => { setRenaming(null); setConfirmDel(false); }, [openId]);
   useEffect(() => {
     const on = () => { const v = takeMusicOpen(); if (v) { setTab('library'); setOpenId(v); } };
     window.addEventListener(MUSIC_OPEN_EVENT, on);
@@ -1793,18 +1798,34 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
             icon={openList.id === 'liked' || openList.id === 'yt_liked'
               ? <div className={`absolute inset-0 bg-gradient-to-br ${openList.id === 'liked' ? 'from-amber-400 via-orange-500 to-rose-600' : 'from-red-600 via-rose-500 to-amber-500'} flex items-center justify-center`}><Heart className="w-20 h-20 text-[#fff] fill-current drop-shadow-lg" /></div>
               : undefined}>
-            <button disabled={!openList.tracks.length} onClick={() => playQueue(openList.tracks, 0)} data-tv-focusable className="lux-btn px-7 py-3 text-sm md:text-base disabled:opacity-40"><Play className="w-4 h-4 fill-current" /> Play</button>
-            <button disabled={!openList.tracks.length} onClick={() => playShuffled(openList.tracks)} data-tv-focusable aria-label="Shuffle" className="btn-glass w-12 h-12 rounded-full flex items-center justify-center disabled:opacity-40"><Shuffle className="w-5 h-5" /></button>
+            <button disabled={!openList.tracks.length} onClick={() => playQueue(sortTracks(openList.tracks), 0, openList.name)} data-tv-focusable className="lux-btn px-7 py-3 text-sm md:text-base disabled:opacity-40"><Play className="w-4 h-4 fill-current" /> Play</button>
+            <button disabled={!openList.tracks.length} onClick={() => playShuffled(openList.tracks, openList.name)} data-tv-focusable aria-label="Shuffle" className="btn-glass w-12 h-12 rounded-full flex items-center justify-center disabled:opacity-40"><Shuffle className="w-5 h-5" /></button>
             {openList.tracks.length > 0 && sortSelect}
-            {openList.id !== 'liked' && openList.id !== 'yt_liked' && !openList.id.startsWith('yt_') && (
-              <button onClick={() => { deletePlaylist(openList.id); setOpenId(null); }} aria-label="Delete playlist" className="w-12 h-12 rounded-full text-red-300 border border-red-400/30 hover:bg-red-500/15 flex items-center justify-center"><Trash2 className="w-5 h-5" /></button>
-            )}
+            {openList.id !== 'liked' && openList.id !== 'yt_liked' && !openList.id.startsWith('yt_') && (renaming !== null ? (
+              <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); const name = renaming.trim(); if (name) renamePlaylist(openList.id, name); setRenaming(null); }}>
+                <input autoFocus value={renaming} maxLength={60} onChange={(e) => setRenaming(e.target.value)} aria-label="Playlist name" data-tv-focusable data-tv-initial
+                  onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setRenaming(null); } }}
+                  className="h-12 w-56 rounded-full bg-black/40 border border-white/20 px-4 text-sm text-white outline-none focus:border-white/50" />
+                <button type="submit" aria-label="Save name" data-tv-focusable className="w-12 h-12 rounded-full btn-glass flex items-center justify-center"><CheckIcon className="w-5 h-5" /></button>
+              </form>
+            ) : confirmDel ? (
+              <div className="flex items-center gap-2" role="group" aria-label="Delete this playlist?">
+                <span className="text-sm text-zinc-200">Delete "{openList.name}"?</span>
+                <button onClick={() => { deletePlaylist(openList.id); setOpenId(null); }} data-tv-focusable className="h-10 px-4 rounded-full bg-red-500/90 text-white text-sm font-bold">Delete</button>
+                <button onClick={() => setConfirmDel(false)} data-tv-focusable data-tv-initial autoFocus className="h-10 px-4 rounded-full btn-glass text-sm font-semibold">Keep</button>
+              </div>
+            ) : (
+              <>
+                <button onClick={() => setRenaming(openList.name)} aria-label="Rename playlist" title="Rename" data-tv-focusable className="w-12 h-12 rounded-full btn-glass flex items-center justify-center"><Pencil className="w-5 h-5" /></button>
+                <button onClick={() => setConfirmDel(true)} aria-label="Delete playlist" title="Delete" data-tv-focusable className="w-12 h-12 rounded-full text-red-300 border border-red-400/30 hover:bg-red-500/15 flex items-center justify-center"><Trash2 className="w-5 h-5" /></button>
+              </>
+            ))}
           </CollectionHero>
           {openList.tracks.length === 0 ? (
             <EmptyState compact illustration="music" title="No songs yet" message={openList.id === 'liked' ? 'Tap the heart on a song, or Add to Liked Songs in its menu, and it appears here.' : 'Songs you add will appear here.'} />
           ) : (
             <>
-              <SongList tracks={sortTracks(openList.tracks)} onPlay={(i) => playQueue(sortTracks(openList.tracks), i)}
+              <SongList tracks={sortTracks(openList.tracks)} onPlay={(i) => playQueue(sortTracks(openList.tracks), i, openList.name)}
                 onRemove={(!openList.id.startsWith('yt_') && openList.id !== 'liked' && openList.id !== 'yt_liked') ? (t) => removeFromPlaylist(openList.id, t.id) : undefined} />
             </>
           )}

@@ -1,9 +1,10 @@
 import SoundtrackCard from './SoundtrackCard';
-import { Volume2, ChevronDown, X, ExternalLink, AlertCircle, Play, RefreshCw, Plus, Check, Maximize, Minimize, MousePointer2, ThumbsUp, ThumbsDown, Download, Server, Waves, ShieldCheck, AlertTriangle, Gauge, Star, Subtitles, RotateCcw, RotateCw } from 'lucide-react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
+import { CalendarClock, SkipBack, SkipForward, Volume2, ChevronDown, X, ExternalLink, AlertCircle, Play, RefreshCw, Plus, Check, Maximize, Minimize, MousePointer2, ThumbsUp, ThumbsDown, Download, Server, Waves, ShieldCheck, AlertTriangle, Gauge, Star, Subtitles, RotateCcw, RotateCw } from 'lucide-react';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
-import { fetchMediaDetails, MediaDetails, getImageUrl, fetchSimilar, MediaItem, SeasonDetails, fetchSeasonDetails, certificationOf } from '../services/tmdb';
+import { fetchMediaDetails, MediaDetails, getImageUrl, fetchSimilar, MediaItem, SeasonDetails, fetchSeasonDetails, certificationOf, comingOn } from '../services/tmdb';
 import { useWatchProgress } from '../hooks/useWatchProgress';
 import { resumePoint, withStartAt, START_AT_SERVERS } from '../services/resume';
 import SkipButton, { tellClock } from './SkipButton';
@@ -93,6 +94,11 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   const [seasonDetails, setSeasonDetails] = useState<SeasonDetails | null>(null);
   const [similar, setSimilar] = useState<MediaItem[]>([]);
   const [isPlaying, setIsPlaying] = useState(false);
+  const modalTrapRef = useFocusTrap<HTMLDivElement>(isOpen);
+  // A title not out yet never opens the player, from wherever Play was pressed (QA).
+  useEffect(() => {
+    if (isPlaying && comingOn(details)) setIsPlaying(false);
+  }, [isPlaying, details]);
   const [playingTrailer, setPlayingTrailer] = useState<string | null>(null);
   // Trailers play full screen (owner, 2026-12-09: "when playing trailers on series and movies,
   // let it go into full screen"): their own stage over everything, the browser's real full
@@ -924,7 +930,8 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
             if (t) setPlayingTrailer(t.key);
           }
           
-          if (!startInInfo && !playTrailer) {
+          // Not out yet: stays on its page, and is not put in Continue Watching (QA).
+          if (!startInInfo && !playTrailer && !comingOn(data)) {
             saveProgress(currentMediaId, currentMediaType, data, initialSeason || 1, initialEpisode || 1);
           }
         }).catch(console.error);
@@ -1079,6 +1086,9 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, currentMediaType, currentMediaId, selectedSeason, browseSeason, seasonDetails]);
 
+  /** A season that has started airing (a next season announced for next year is not "next"). */
+  const seasonOut = (sn: { air_date?: string | null; episode_count?: number }) =>
+    (sn.episode_count || 0) > 0 && (!sn.air_date || sn.air_date <= new Date().toISOString().slice(0, 10));
   const handleSkipEpisode = (direction: 'next' | 'prev') => {
     if (currentMediaType === 'tv' && details?.seasons) {
       const currentSeasonData = details.seasons.find(s => s.season_number === selectedSeason);
@@ -1087,7 +1097,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
           setSelectedEpisode(prev => prev + 1);
         } else {
           const nextSeasonData = details.seasons.find(s => s.season_number === selectedSeason + 1);
-          if (nextSeasonData) {
+          if (nextSeasonData && seasonOut(nextSeasonData)) {
             setSelectedSeason(selectedSeason + 1);
             setSelectedEpisode(1);
           }
@@ -1113,13 +1123,15 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
     if (!currentSeasonData) return false;
     
     if (selectedEpisode < currentSeasonData.episode_count) return true;
-    return !!details.seasons.find(s => s.season_number === selectedSeason + 1);
+    const nx = details.seasons.find(s => s.season_number === selectedSeason + 1);
+    return !!nx && seasonOut(nx);
   };
-  
+
+  // Season 0 is Specials, not the season before season 1 (QA: Previous from S1 E1 went there).
   const hasPrevEpisode = () => {
     if (currentMediaType !== 'tv' || !details?.seasons) return false;
     if (selectedEpisode > 1) return true;
-    return !!details.seasons.find(s => s.season_number === selectedSeason - 1);
+    return selectedSeason > 1 && !!details.seasons.find(s => s.season_number === selectedSeason - 1);
   };
 
   const stopUpNext = () => {
@@ -1542,9 +1554,9 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   return (
     <>
       {trailerStage}
-      <div id="player-modal-container" role="dialog" data-tv-layer className="fixed inset-0 z-[100] flex justify-center bg-black/60 backdrop-blur-sm overflow-y-auto scroll-smooth py-[5vh] px-4 custom-scrollbar" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div id="player-modal-container" role="dialog" aria-modal="true" aria-label={details?.title || details?.name || "Title details"} ref={modalTrapRef} data-tv-layer className="fixed inset-0 z-[100] flex justify-center bg-black/60 backdrop-blur-sm overflow-y-auto scroll-smooth py-[5vh] px-4 custom-scrollbar" onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}>
         <div className="relative w-full max-w-[900px] bg-zinc-950 rounded-xl shadow-2xl overflow-hidden animate-in fade-in zoom-in-95 duration-300 ring-1 ring-zinc-800 h-fit">
-          {!(isPlaying || playingTrailer) && <button onClick={onClose} data-tv-close className="absolute top-4 right-4 z-50 w-10 h-10 flex items-center justify-center bg-zinc-950/60 hover:bg-zinc-800 backdrop-blur rounded-full text-white ring-1 ring-white/20 transition-all">
+          {!(isPlaying || playingTrailer) && <button onClick={onClose} data-tv-close aria-label="Close" title="Close" className="absolute top-4 right-4 z-50 w-10 h-10 flex items-center justify-center bg-zinc-950/60 hover:bg-zinc-800 backdrop-blur rounded-full text-white ring-1 ring-white/20 transition-all">
             <X className="w-5 h-5"/>
           </button>}
 
@@ -1590,6 +1602,9 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                     ) : clean.state === 'resolving' ? null : (
                     // On a TV, OK presses the server's own play button (services/nativeTap.ts).
                     <div ref={serverFrameRef} className="absolute inset-0" data-tv-noring
+                      // On a TV the picture always holds the remote, so Up opens the server strip;
+                      // without it the first stop was the native server list (QA, as in Live Sports).
+                      {...(isTelevision() ? { tabIndex: -1, 'data-tv-focusable': true, 'data-tv-initial': true } : {})}
                       {...(canTap() ? {
                         tabIndex: 0, 'data-tv-focusable': true, 'aria-label': 'Play',
                         onClick: (e: React.MouseEvent<HTMLDivElement>) => {
@@ -1859,6 +1874,20 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                         </button>
                       </>
                     )}
+                    {/* Previous and next episode, on every server (QA: next only came with the
+                        up-next countdown, which needs a player clock most servers do not send). */}
+                    {currentMediaType === 'tv' && (
+                      <>
+                        <button onClick={() => { stopUpNext(); handleSkipEpisode('prev'); }} disabled={!hasPrevEpisode()} title="Previous episode" aria-label="Previous episode" data-tv-focusable data-bar="prev-ep"
+                          className="h-10 w-10 shrink-0 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors active:scale-95 disabled:opacity-35">
+                          <SkipBack className="w-4 h-4 fill-current" />
+                        </button>
+                        <button onClick={() => playNextNow()} disabled={!hasNextEpisode()} title="Next episode" aria-label="Next episode" data-tv-focusable data-bar="next-ep"
+                          className="h-10 px-3 shrink-0 rounded-full bg-white/10 hover:bg-white/20 text-white text-sm font-semibold flex items-center gap-1.5 transition-colors active:scale-95 disabled:opacity-35">
+                          <SkipForward className="w-4 h-4 fill-current" /> <span className="hidden sm:inline">Next episode</span>
+                        </button>
+                      </>
+                    )}
                     <div className="flex-1" />
                     {/* The same buttons in the same places on every server (owner, 2026-12-09:
                         "uniformity across all the different servers"). A server without a
@@ -2078,10 +2107,16 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                     {details.genres?.length ? <span className="hidden sm:inline text-zinc-300 font-medium">{details.genres.slice(0, 3).map((g) => g.name).join(' · ')}</span> : null}
                   </div>
                   <div className="flex gap-2.5 items-center flex-wrap mt-1">
+                    {comingOn(details) ? (
+                      <span role="status" className="lux-btn px-7 md:px-9 py-2.5 md:py-3 font-bold flex items-center gap-2 text-sm md:text-base whitespace-nowrap opacity-90 cursor-default">
+                        <CalendarClock className="w-5 h-5 md:w-6 md:h-6" /> Coming {comingOn(details)}
+                      </span>
+                    ) : (
                     <button data-tv-autofocus onClick={() => { setIsPlaying(true); }} className="lux-btn px-7 md:px-9 py-2.5 md:py-3 font-bold flex items-center gap-2 hover:bg-white/80 transition-colors shadow-lg text-sm md:text-base whitespace-nowrap">
                       <Play className="w-5 h-5 md:w-6 md:h-6 fill-current"/>
                       {startAtNow ? 'Resume' : 'Play'}{currentMediaType === 'tv' ? ` S${selectedSeason} E${selectedEpisode}` : ''}
                     </button>
+                    )}
                     {trailer && (
                       <button onClick={() => setPlayingTrailer(trailer.key)} className="px-6 md:px-8 py-2 md:py-3 bg-zinc-900/90 text-white font-semibold rounded flex items-center gap-2 hover:bg-zinc-800 transition-colors border border-zinc-600/60 shadow-lg text-sm md:text-base whitespace-nowrap">
                         <Play className="w-5 h-5 md:w-6 md:h-6 fill-current text-white"/> Trailer

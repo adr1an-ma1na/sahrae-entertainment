@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useFocusTrap } from '../hooks/useFocusTrap';
 import qrcode from 'qrcode-generator';
 import { ArrowLeft, ChevronDown, ChevronLeft, ChevronRight, ChevronUp, Home, MonitorSmartphone, Search, Smartphone, Tv, X, ZoomIn, ZoomOut } from 'lucide-react';
 import { useRemoteControl, useScreen } from '../services/remote';
@@ -178,9 +179,10 @@ export default function RemotePanel() {
     return () => window.removeEventListener(OPEN_REMOTE, onOpen);
   }, []);
 
+  const trapRef = useFocusTrap<HTMLDivElement>(!!open);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Phone remote">
+    <div ref={trapRef} className="fixed inset-0 z-[120] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Phone remote">
       <div className="relative w-full max-w-md bg-zinc-950 border border-white/10 rounded-3xl p-6 shadow-2xl max-h-[92vh] overflow-y-auto">
         <button onClick={() => setOpen(null)} aria-label="Close" data-tv-focusable className="absolute top-4 right-4 text-zinc-400 hover:text-white"><X className="w-6 h-6" /></button>
         {!linkAvailable()

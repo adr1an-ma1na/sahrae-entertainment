@@ -371,7 +371,7 @@ function LiveShowcase({ channels, resumed, favs, onWatch, onFav }: {
 function ChannelTile({ ch, fav, onOpen, onFav }: { ch: Channel; fav: boolean; onOpen: () => void; onFav: () => void }) {
   return (
     <div
-      role="button" tabIndex={0} data-tv-focusable aria-label={`Watch ${ch.name}`} onClick={onOpen}
+      role="button" tabIndex={0} data-tv-focusable data-tv-hold aria-label={`Watch ${ch.name}. Hold OK to ${fav ? 'remove from' : 'add to'} favourites`} onClick={onOpen}
       className="lux-card group flex-none w-[220px] md:w-[270px] snap-start cursor-pointer focus:outline-none"
     >
       <div className="relative aspect-video overflow-hidden rounded-[inherit]">
@@ -381,7 +381,7 @@ function ChannelTile({ ch, fav, onOpen, onFav }: { ch: Channel; fav: boolean; on
         <span className="absolute top-2.5 left-2.5 flex items-center gap-1.5 bg-black/45 backdrop-blur px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider text-[#fff]">
           <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" /> Live
         </span>
-        <button
+        <button data-tv-hold-action
           onClick={(e) => { e.stopPropagation(); haptics.tap(); onFav(); }}
           aria-label={fav ? `Remove ${ch.name} from favourites` : `Add ${ch.name} to favourites`} aria-pressed={fav}
           className={`absolute top-1.5 right-1.5 p-2 rounded-full bg-black/35 backdrop-blur ${fav ? 'text-amber-300' : 'text-[#fff]/80 hover:text-[#fff]'}`}
@@ -409,7 +409,7 @@ function ChannelRail({ title, kicker, channels, favs, onOpen, onFav }: {
   return (
     <div className="tv-row px-4 md:px-12 py-5">
       <RailHeader
-        title={title} kicker={kicker} count={channels.length} unit="channels"
+        title={title} kicker={kicker} count={channels.length} unit={channels.length === 1 ? "channel" : "channels"}
         canPrev={rail.canPrev} canNext={rail.canNext} onPrev={rail.prev} onNext={rail.next}
       />
       <div ref={rail.ref} className="flex gap-3 md:gap-4 overflow-x-auto pt-1 pb-4 scrollbar-hide snap-x scroll-smooth">
@@ -572,7 +572,8 @@ export default function LiveTVView() {
   };
 
   const renderCard = (ch: Channel) => (
-    <div key={ch.name} tabIndex={0} data-tv-focusable role="button" aria-label={ch.name} onClick={() => open(ch)}
+    <div key={ch.name} tabIndex={0} data-tv-focusable data-tv-hold role="button" aria-label={`${ch.name}. Hold OK to ${favs.includes(ch.name) ? 'remove from' : 'add to'} favourites`} onClick={() => open(ch)}
+      onKeyDown={(e) => { if (e.key === 'Enter' && e.currentTarget === e.target && !document.documentElement.classList.contains('tv-mode')) open(ch); }}
       className="lux-card group cursor-pointer focus:outline-none p-4 flex items-center gap-3">
       <div className={`w-14 h-14 rounded-2xl bg-gradient-to-br ${CAT_STYLE[ch.category]} flex items-center justify-center shrink-0 shadow-lg ring-1 ring-white/15 relative overflow-hidden`}><span aria-hidden className="absolute inset-0 bg-gradient-to-br from-white/25 via-transparent to-black/25" />
         <span className="relative text-white font-display font-extrabold text-lg">{initials(ch.name)}</span>
@@ -585,7 +586,7 @@ export default function LiveTVView() {
         <h3 className="text-sm font-bold text-white truncate group-hover:text-amber-400 transition-colors">{ch.name}</h3>
         <p className="text-xs text-zinc-500 truncate">{ch.country} · {ch.category}</p>
       </div>
-      <button onClick={(e) => { e.stopPropagation(); toggleFav(ch.name); }} className={`p-2 rounded-full shrink-0 ${favs.includes(ch.name) ? 'text-amber-400' : 'text-zinc-600 hover:text-white'}`} aria-label="Favorite">
+      <button data-tv-hold-action onClick={(e) => { e.stopPropagation(); toggleFav(ch.name); }} className={`p-2 rounded-full shrink-0 ${favs.includes(ch.name) ? 'text-amber-400' : 'text-zinc-600 hover:text-white'}`} aria-label={favs.includes(ch.name) ? `Remove ${ch.name} from favourites` : `Add ${ch.name} to favourites`} aria-pressed={favs.includes(ch.name)}>
         <Heart className={`w-4 h-4 ${favs.includes(ch.name) ? 'fill-current' : ''}`} />
       </button>
     </div>

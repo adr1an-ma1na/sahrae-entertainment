@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
 import { Check, ChevronDown, Play, Plus, Star, Volume2, VolumeX } from 'lucide-react';
-import { fetchMediaDetails, getImageUrl, type MediaItem } from '../services/tmdb';
+import { fetchMediaDetails, getImageUrl, type MediaItem, comingOn } from '../services/tmdb';
 import { openPlayer, usePlayerOpen } from '../services/playerStore';
 import { isDataSaver } from '../services/dataSaver';
 import { useMyList } from '../hooks/useMyList';
@@ -146,7 +146,7 @@ function Card({ t }: { t: Target }) {
   const runtime = details?.runtime || (details?.episode_run_time?.[0] ?? 0);
   const seasons = (details?.seasons || []).filter((s) => s.season_number > 0).length;
   const genres = (details?.genres || []).slice(0, 3).map((g) => g.name);
-  const play = () => { closeHoverPreview(); openPlayer({ mediaId: item.id, mediaType: type, startInInfo: false }); };
+  const play = () => { closeHoverPreview(); openPlayer({ mediaId: item.id, mediaType: type, startInInfo: !!comingOn(item) }); };
   const info = () => { closeHoverPreview(); t.onInfo(); };
   const list = () => {
     toggleMyList({ ...item, media_type: type });

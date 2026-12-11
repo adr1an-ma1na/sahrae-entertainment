@@ -61,7 +61,10 @@ export const LOCAL_ROWS = {
 };
 
 export function localQuery(origin: string, type: 'movie' | 'tv'): Record<string, string> {
-  return { with_origin_country: origin, sort_by: 'popularity.desc', include_adult: 'false', ...(type === 'movie' ? { 'vote_count.gte': '3' } : {}) };
+  // Across Africa, documentaries are left out: foreign crews' tour and travel films carry an
+  // African origin and read as nothing like "African stories" (QA: a Steve-O tour video).
+  const noDocs = origin.includes('|') ? { without_genres: '99' } : {};
+  return { with_origin_country: origin, sort_by: 'popularity.desc', include_adult: 'false', ...noDocs, ...(type === 'movie' ? { 'vote_count.gte': '3' } : {}) };
 }
 
 /**

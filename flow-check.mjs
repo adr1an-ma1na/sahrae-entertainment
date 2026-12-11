@@ -23,8 +23,8 @@ const recs = [
   [M(11, 'Blade Runner 2049', [878]), M(13, 'Contact', [878, 18]), M(14, 'Romcom', [10749], 6.1, 50)],
 ];
 const ch = rankForYou(s2, recs);
-eq('found from two of their titles: first, and says both', [ch[0].item.title, ch[0].because], ['Blade Runner 2049', 'Because you watched Dune and Arrival']);
-eq('every title says why it is there', ch.every((p) => /^Because you watched /.test(p.because)), true);
+eq('found from two of their titles: first, and says both', [ch[0].item.title, ch[0].because], ['Blade Runner 2049', 'More like Dune and Arrival']);
+eq('every title says why it is there', ch.every((p) => /^More like /.test(p.because)), true);
 eq('never one of their own titles back', ch.some((p) => p.item.id === 2), false);
 const noWatched = rankForYou(s2, recs, { exclude: new Set([10]) });
 eq('nothing already watched or saved', noWatched.some((p) => p.item.id === 10), false);

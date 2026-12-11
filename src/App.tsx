@@ -60,6 +60,7 @@ import { RefreshCw, Heart, Search, Film, Users } from 'lucide-react';
 import { fetchTrending, fetchDiscover, searchMedia, fetchGenres, fetchRecommendations, MediaItem, Genre } from './services/tmdb';
 import { useMyList } from './hooks/useMyList';
 import { claimDevice } from './services/deviceOwner';
+import { forgetPagePlace } from './tv/spatialNavigation';
 import { tabFromHash, hashFor, pushesHistory, isOurs, setShownSection, type HistoryState } from './services/webHistory';
 import TvFocusPreview from './components/TvFocusPreview';
 import HoverPreview from './components/HoverPreview';
@@ -151,6 +152,15 @@ export default function App() {
   // The browser's Back and Forward (services/webHistory.ts): each section an entry, an open
   // film one more, so Back closes the film, then goes to the section before.
   const activeRef = useRef(activeTab); activeRef.current = activeTab;
+  // Each section starts the remote afresh (spatialNavigation.forgetPagePlace).
+  useEffect(() => { forgetPagePlace(); }, [activeTab, user?.uid]);
+  // Someone else signing in starts on Home, not on the last person's section (QA).
+  const lastUid = useRef<string | null>(null);
+  useEffect(() => {
+    const uid = user?.uid || null;
+    if (uid && lastUid.current && lastUid.current !== uid) { setMenuTab('home'); setActiveTab('home'); }
+    if (uid) lastUid.current = uid;
+  }, [user?.uid]);
   const popped = useRef(false);
   const closedByBack = useRef(false);
   useEffect(() => {
@@ -284,7 +294,10 @@ export default function App() {
       // onboarded as a guest and then signed in used to land straight back in
       // the flow. If this device has already been through it, carry that onto
       // the account and move on. A genuinely new device still onboards once.
-      if (localStorage.getItem(DEVICE_ONBOARD_KEY) === '1') {
+      // Only the guest's own run carries over: a device where another account already
+      // onboarded does not skip it for a new person (QA: a second account got the first's tastes).
+      const otherAccount = Object.keys(localStorage).some((k) => k.startsWith('sahrae.onboarded.u.') && k !== accountKey);
+      if (localStorage.getItem(DEVICE_ONBOARD_KEY) === '1' && !otherAccount) {
         localStorage.setItem(accountKey, '1');
         setAppOnboarded(true);
         return;
@@ -301,7 +314,7 @@ export default function App() {
       localStorage.setItem(DEVICE_ONBOARD_KEY, '1');
       localStorage.setItem('sahrae.taste.genres.v1', JSON.stringify(genres));
     } catch { /* ignore */ }
-    setTasteGenres(genres); setAppOnboarded(true);
+    setTasteGenres(genres); setAppOnboarded(true); forgetPagePlace();
   };
 
 
@@ -688,7 +701,7 @@ export default function App() {
               <TasteCard profile={profile} onGenre={(name) => handleSearch(name)} onNavigate={navigate} />
               {forYou.length > 0 && topScreen && <MediaRow kicker="Your taste" title={`For You · ${topScreen.name}`} items={forYou} onPlay={handlePlay} defaultType={topScreen.type} isLoading={loading} />}
               {recommendations && recommendations.items.length > 0 && (
-                <MediaRow kicker="Because you watched" title={recommendations.basedOn} items={recommendations.items} onPlay={handlePlay} isLoading={loading} />
+                <MediaRow kicker="More like" title={recommendations.basedOn} items={recommendations.items} onPlay={handlePlay} isLoading={loading} />
               )}
 
               {(kenyaItems.length > 0 || africaItems.length > 0) && (
@@ -750,7 +763,15 @@ export default function App() {
                   <div className="flex flex-wrap items-center gap-2">
                     <select 
                       value={searchType} 
-                      onChange={(e) => { genreWordRef.current = false; setSearchType(e.target.value as any); }}
+                      onChange={(e) => {
+                        genreWordRef.current = false;
+                        const next = e.target.value as 'all' | 'movie' | 'tv';
+                        setSearchType(next);
+                        // A genre or sort the new type does not have is let go (Action is 28 for films, 10759 for series).
+                        const list = next === 'tv' ? tvGenres : movieGenres;
+                        if (searchGenre && !list.some((g) => g.id === searchGenre)) setSearchGenre(null);
+                        if (next === 'tv' && searchSortBy === 'revenue.desc') setSearchSortBy('popularity.desc');
+                      }}
                       className="lux-field text-sm font-semibold pl-4 py-2.5"
                     >
                       <option value="all">All Types</option>
@@ -764,7 +785,7 @@ export default function App() {
                       className="lux-field text-sm font-semibold pl-4 py-2.5"
                     >
                       <option value="">All Genres</option>
-                      {movieGenres.map(g => (
+                      {(searchType === 'tv' ? tvGenres : movieGenres).map(g => (
                         <option key={g.id} value={g.id}>{g.name}</option>
                       ))}
                     </select>
@@ -777,7 +798,7 @@ export default function App() {
                       <option value="popularity.desc">Most Popular</option>
                       <option value="vote_average.desc">Highest Rated</option>
                       <option value="primary_release_date.desc">Newest Releases</option>
-                      <option value="revenue.desc">Highest Grossing</option>
+                      {searchType !== 'tv' && <option value="revenue.desc">Highest Grossing</option>}
                     </select>
 
                     <select 
