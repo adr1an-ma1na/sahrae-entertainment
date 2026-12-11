@@ -47,7 +47,7 @@ eq("Android's Back asks it too", /if \(!e && ambient && ambient\(\)\) return tru
 eq('Back with nothing open goes to the top menu', /if \(!top\) return backToMenu\(\);/.test(nav), true);
 eq('the top menu draws its own focus, not the gold box', /if \(el\.closest\('\.tv-top'\)\) return false;/.test(nav), true);
 const app = readFileSync('./src/App.tsx', 'utf8');
-eq('the TV gets the top menu, the laptop keeps the sidebar', /isTelevision\(\)\s*\? <TvTopNav/.test(app) && /: <Sidebar/.test(app), true);
+eq('the TV, laptops and tablets get the top menu; phones keep their tabs', /\(isTelevision\(\) \|\| wide\) && <TvTopNav/.test(app) && !/<Sidebar/.test(app), true);
 eq('the resting screen is on the TV only', /isTelevision\(\) && <AmbientMusic \/>/.test(app), true);
 const top = readFileSync('./src/components/TvTopNav.tsx', 'utf8');
 const ids = [...top.matchAll(/\{ id: '([a-z]+)'/g)].map((m) => m[1]);

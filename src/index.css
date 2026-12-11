@@ -2882,23 +2882,49 @@ html.tv-topnav main > .tab-in:not([data-tab="home"]):not([data-tab="movies"]):no
   content: ''; position: absolute; left: .95rem; right: .95rem; bottom: .12rem; height: 3px; border-radius: 3px;
   background: linear-gradient(90deg, #f4d58a, #d99a2b);
 }
-.top-item:focus, .top-item:focus-visible, .top-item.tv-focused {
+html.tv-mode .top-item:focus, .top-item:focus-visible, .top-item.tv-focused {
   outline: none; color: #0c0a08; background: #fff; text-shadow: none; transform: scale(1.06);
   box-shadow: 0 10px 30px -8px rgb(0 0 0 / .7);
 }
-.top-item:focus::after, .top-item.tv-focused::after { background: #0c0a08; opacity: .55; }
+html.tv-mode .top-item:focus::after, .top-item:focus-visible::after, .top-item.tv-focused::after { background: #0c0a08; opacity: .55; }
 .top-me { padding: .25rem; }
 .top-avatar { width: 2.55rem; height: 2.55rem; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: linear-gradient(135deg, #f59e0b, #e11d48); color: #fff; }
 .top-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .top-me[aria-current="page"]::after { left: .7rem; right: .7rem; bottom: -.25rem; }
-.top-me:focus .top-avatar, .top-me.tv-focused .top-avatar { box-shadow: 0 0 0 3px #fff; }
-.top-me:focus, .top-me.tv-focused { background: transparent; box-shadow: none; }
+html.tv-mode .top-me:focus .top-avatar, .top-me:focus-visible .top-avatar, .top-me.tv-focused .top-avatar { box-shadow: 0 0 0 3px #fff; }
+html.tv-mode .top-me:focus, .top-me:focus-visible, .top-me.tv-focused { background: transparent; box-shadow: none; }
 .top-dot { position: absolute; top: .3rem; right: .3rem; width: .65rem; height: .65rem; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 2px rgb(0 0 0 / .6); }
 .top-np { gap: .6rem; padding: .3rem .85rem .3rem .3rem; background: rgb(255 255 255 / .08); }
 .top-np-art { width: 2.1rem; height: 2.1rem; border-radius: .5rem; overflow: hidden; flex-shrink: 0; }
 .top-np-words { max-width: 11rem; overflow: hidden; }
 .top-np-words > span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .92rem; }
 html.tv-mode.player-open .tv-top, html.tv-mode.sports-open .tv-top, html.low-gfx.player-open .tv-top { display: none; }
+
+/* The same menu on a laptop or tablet (owner, 2026-12-11). It stays in place; once the page
+   moves under it a dark glass settles behind the words. A pointer gets a soft hover, and the
+   row fits a laptop: slightly tighter type, and the labels shorten on narrower screens. */
+.tv-top.is-desk { pointer-events: none; }
+.tv-top.is-desk.is-away { transform: none; opacity: 1; }
+.tv-top.is-desk::before { transition: background .3s ease; }
+.tv-top.is-desk.is-away::before { inset: 0; background: rgb(10 9 8 / .82); backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3); border-bottom: 1px solid rgb(255 255 255 / .07); }
+.tv-top.is-desk .tv-top-bar { padding: .8rem clamp(1rem, 2.6vw, 2.75rem) .8rem; gap: clamp(.6rem, 1.4vw, 1.6rem); }
+.tv-top.is-desk .tv-top-brand { font-size: 1.45rem; background: none; border: 0; cursor: pointer; padding: 0; }
+.tv-top.is-desk .top-item { font-size: .92rem; padding: .45rem clamp(.45rem, .75vw, .85rem); cursor: pointer; }
+.tv-top.is-desk .top-item[aria-current="page"]::after { left: clamp(.45rem, .75vw, .85rem); right: clamp(.45rem, .75vw, .85rem); }
+.tv-top.is-desk .top-item:hover:not(:focus-visible) { color: #fff; background: rgb(255 255 255 / .1); }
+.tv-top.is-desk .top-me { padding: .2rem; }
+.tv-top.is-desk .top-avatar { width: 2.15rem; height: 2.15rem; }
+.tv-top.is-desk .tv-top-sep { margin: 0 .3rem; }
+.tv-top.is-desk .tv-top-list { mask-image: linear-gradient(90deg, #000 94%, transparent); -webkit-mask-image: linear-gradient(90deg, #000 94%, transparent); }
+@media (max-width: 1279px) { .tv-top.is-desk .top-np-words { display: none; } }
+html.player-open .tv-top.is-desk, html.sports-open .tv-top.is-desk { display: none; }
+.top-menu { position: fixed; z-index: 60; min-width: 13rem; padding: .4rem; border-radius: 1rem; pointer-events: auto;
+  background: rgb(14 12 10 / .94); backdrop-filter: blur(20px) saturate(1.3); -webkit-backdrop-filter: blur(20px) saturate(1.3);
+  border: 1px solid rgb(255 255 255 / .1); box-shadow: 0 24px 60px -18px rgb(0 0 0 / .85); }
+.top-menu-item { display: block; width: 100%; text-align: left; padding: .6rem .85rem; border-radius: .65rem; border: 0; background: transparent;
+  color: rgb(255 255 255 / .78); font-family: var(--font-ui); font-size: .95rem; font-weight: 600; cursor: pointer; }
+.top-menu-item:hover, .top-menu-item:focus-visible { color: #fff; background: rgb(255 255 255 / .1); outline: none; }
+.top-menu-item[aria-current="page"] { color: #fff; box-shadow: inset 3px 0 0 #e8b54d; }
 
 /* ─────────────────────────────────────────────────────────────
    TV: the resting screen while music plays (AmbientMusic, owner 2026-12-10, after

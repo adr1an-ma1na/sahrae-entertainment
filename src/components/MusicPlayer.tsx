@@ -685,7 +685,7 @@ export default function MusicPlayer() {
 
       {/* ── Persistent mini-bar ── */}
       {!expanded && (
-        <div className="tv-dock fixed left-0 right-0 md:left-16 lg:left-64 z-[60] px-2 pointer-events-none bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-3">
+        <div className="tv-dock fixed left-0 right-0 z-[60] px-2 pointer-events-none bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-3">
           <div className="pointer-events-auto max-w-3xl mx-auto dark glass rounded-2xl border border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.45)] overflow-hidden transition-[background] duration-700"
             style={artTint ? { background: `linear-gradient(100deg, ${artTint} 0%, ${artTint} 45%, rgba(12,12,12,0.94) 120%)` } : undefined}>
             {/* progress hairline */}

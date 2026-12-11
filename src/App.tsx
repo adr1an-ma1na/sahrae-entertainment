@@ -44,7 +44,6 @@ import SearchBox from './components/SearchBox';
 import { onRecovery } from './firebase';
 const DiscoveryView = lazyView(() => import('./components/DiscoveryView'));
 const TalentExplorer = lazyView(() => import('./components/TalentExplorer'));
-import Sidebar from './components/Sidebar';
 import TvTopNav from './components/TvTopNav';
 import AmbientMusic from './components/AmbientMusic';
 import BottomTabBar from './components/BottomTabBar';
@@ -103,6 +102,19 @@ function PlayerHost() {
 function FlowChannelsHost({ onPlay }: { onPlay: (id: number, type: 'movie' | 'tv') => void }) {
   const open = usePlayerOpen();
   return <FlowChannelsView onPlay={onPlay} paused={open} />;
+}
+
+/** A screen wide enough for the top menu (tablet, laptop): the width where phones switch to tabs. */
+function useWide(): boolean {
+  const q = '(min-width: 768px)';
+  const [wide, setWide] = useState(() => typeof window !== 'undefined' && window.matchMedia(q).matches);
+  useEffect(() => {
+    const m = window.matchMedia(q);
+    const on = () => setWide(m.matches);
+    m.addEventListener('change', on);
+    return () => m.removeEventListener('change', on);
+  }, []);
+  return wide;
 }
 
 export default function App() {
@@ -214,7 +226,8 @@ export default function App() {
   const [searchQuery, setSearchQuery] = useState('');
   // Desktop/TV sidebar can be hidden to reclaim the full width; the CSS class
   // `nav-collapsed` (index.css) zeroes the lg:pl-64 / lg:left-64 shell offsets.
-  const [navCollapsed, setNavCollapsed] = useState<boolean>(() => { try { return localStorage.getItem('sahrae.navCollapsed') === '1'; } catch { return false; } });
+  const wide = useWide();
+  const [navCollapsed] = useState<boolean>(() => { try { return localStorage.getItem('sahrae.navCollapsed') === '1'; } catch { return false; } });
   useEffect(() => {
     try { localStorage.setItem('sahrae.navCollapsed', navCollapsed ? '1' : '0'); } catch { /* ignore */ }
     document.documentElement.classList.toggle('nav-collapsed', navCollapsed);
@@ -967,15 +980,15 @@ export default function App() {
             but behind all content (root is `isolate` so -z stays contained). */}
         <div className="aurora-glow pointer-events-none fixed inset-0 -z-10" aria-hidden="true" />
         {/* ── Spotify-style shell: left sidebar (desktop) + bottom tabs (mobile) ── */}
-        {/* The TV has its menu along the top, like Netflix (owner, 2026-12-10); the laptop keeps the sidebar. */}
-        {isTelevision()
-          ? <TvTopNav activeTab={menuTab} setActiveTab={navigate} />
-          : <Sidebar activeTab={menuTab} setActiveTab={navigate} collapsed={navCollapsed} onToggle={() => setNavCollapsed((v) => !v)} />}
+        {/* The menu runs along the top on the TV (owner, 2026-12-10) and, the same, on laptops and
+            tablets (owner, 2026-12-11: "the sidebar is no longer there ... same as the one on the TV").
+            Phones keep their bottom tabs. */}
+        {(isTelevision() || wide) && <TvTopNav activeTab={menuTab} setActiveTab={navigate} />}
         <BottomTabBar activeTab={menuTab} setActiveTab={navigate} />
 
         {/* Main column shifts right of the sidebar on desktop; pads for the
             bottom tab bar + mini player on mobile. */}
-        <div className="md:pl-16 lg:pl-64 tv-shell">
+        <div className="tv-shell">
           <Navbar
             activeTab={activeTab}
             setActiveTab={navigate}
