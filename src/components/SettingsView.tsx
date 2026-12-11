@@ -2,7 +2,6 @@ import { Bell, BellRing, MonitorSmartphone, RefreshCw, Settings, User, Users, X 
 import { useEffect, useState, type ReactNode } from 'react';
 import { OPEN_EVENT, deviceCanNotify, deviceNotifyOn, turnDeviceNotifyOff, turnDeviceNotifyOn } from '../services/deviceNotify';
 import { FOLLOWS_CHANGED, follows, muteFollow } from '../services/notify';
-import { currentLang, setLang } from '../i18n';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 import { useNotifications } from '../hooks/useNotifications';
@@ -64,7 +63,6 @@ export default function SettingsView({ onPlay }: { onPlay: (id: number, type: 'm
   const { user, activeProfile, setActiveProfile } = useAuth();
   const { theme, pick } = useTheme();
   const { notifications, unreadCount, markAsRead, markAllAsRead, clearNotifications } = useNotifications();
-  const lang = currentLang();
   const avatar = activeProfile?.avatar || user?.photoURL;
   const tv = isTelevision();
   const button = 'lux-chip inline-flex items-center gap-2';
@@ -105,13 +103,6 @@ export default function SettingsView({ onPlay }: { onPlay: (id: number, type: 'm
             </div>
           </div>
           {hasSupabase && user && <LibrarySync />}
-        </Section>
-
-        <Section title="Language">
-          <div className="flex gap-2" role="group" aria-label="Language">
-            <button onClick={() => { if (lang !== 'en') setLang('en'); }} aria-pressed={lang !== 'sw'} data-tv-focusable className="lux-chip">English</button>
-            <button onClick={() => { if (lang !== 'sw') setLang('sw'); }} aria-pressed={lang === 'sw'} data-tv-focusable className="lux-chip">Kiswahili</button>
-          </div>
         </Section>
 
         <Section title="Phone remote">

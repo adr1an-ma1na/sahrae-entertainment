@@ -1,6 +1,5 @@
 import { Heart, History, Download, Music2, MonitorSmartphone, Settings, ChevronRight, Repeat2, User } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { t as tr } from '../i18n';
 import { useAuth } from '../hooks/useAuth';
 import { haptics } from '../services/haptics';
 import { openMusicAt } from '../services/phoneNavCore';
@@ -47,10 +46,10 @@ export default function MeView({ myList, progress, onPlay, onRemove, navigate }:
             {activeProfile?.avatar ? <img src={activeProfile.avatar} alt="" className="w-full h-full object-cover" /> : <User className="w-7 h-7 text-white" />}
           </span>
           <span className="flex-1 min-w-0">
-            <span className="lux-kicker block">{tr('My Sahrae')}</span>
+            <span className="lux-kicker block">{'My Sahrae'}</span>
             <span className="lux-h block text-2xl text-white truncate">{name}</span>
             <span className="text-xs text-zinc-400 flex items-center gap-1 mt-0.5">
-              {profiles.length > 1 ? <><Repeat2 className="w-3.5 h-3.5" /> {tr('Switch profile')}</> : 'Profile and account'}
+              {profiles.length > 1 ? <><Repeat2 className="w-3.5 h-3.5" /> {'Switch profile'}</> : 'Profile and account'}
             </span>
           </span>
           <ChevronRight className="w-5 h-5 text-zinc-500 shrink-0" />
@@ -63,7 +62,7 @@ export default function MeView({ myList, progress, onPlay, onRemove, navigate }:
           <Tile key={label} onClick={on} tone={tone}>
             <Icon className="w-5 h-5 text-white" />
             <span className="mt-auto">
-              <span className="block text-[15px] font-semibold text-white leading-tight">{tr(label)}</span>
+              <span className="block text-[15px] font-semibold text-white leading-tight">{label}</span>
               <span className="block text-xs text-zinc-400 mt-0.5 truncate">{note}</span>
             </span>
           </Tile>

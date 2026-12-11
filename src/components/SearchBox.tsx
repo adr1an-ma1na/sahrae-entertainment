@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { isTelevision } from '../tv/spatialNavigation';
-import { t } from '../i18n';
 
 /** Fired by the top bar's search button: go to Search and put the cursor in the box. */
 export const FOCUS_SEARCH = 'sahrae:focus-search';
@@ -60,12 +59,12 @@ export default function SearchBox({ value, onSearch }: { value: string; onSearch
         spellCheck={false}
         value={text}
         onChange={(e) => setText(e.target.value)}
-        placeholder={t('Films, series, actors, genres')}
-        aria-label={t('Search')}
+        placeholder={'Films, series, actors, genres'}
+        aria-label={'Search'}
         className="w-full lux-field rounded-2xl pl-12 pr-12 py-4 text-base md:text-lg [&::-webkit-search-cancel-button]:hidden"
       />
       {text && (
-        <button type="button" aria-label={t('Clear search')} onClick={() => { setText(''); inputRef.current?.focus(); }}
+        <button type="button" aria-label={'Clear search'} onClick={() => { setText(''); inputRef.current?.focus(); }}
           className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full flex items-center justify-center text-zinc-400 hover:text-white hover:bg-white/10">
           <X className="w-5 h-5" />
         </button>

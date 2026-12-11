@@ -20,7 +20,6 @@ import TasteCard from './components/TasteCard';
 import { buildProfile } from './services/tasteProfile';
 import { discoverWith } from './services/tmdb';
 import { LOCAL_ROWS, localQuery } from './services/discoverCore';
-import { t } from './i18n';
 import WatchParty from './components/WatchParty';
 import PartyHost from './components/PartyHost';
 import PartyGuest from './components/PartyGuest';
@@ -642,7 +641,7 @@ export default function App() {
               <LuxChapter kicker="Tonight" title="Made for tonight" note="Today's charts, and titles that fit the time you have." />
               <QuickPick onPlay={handlePlay} />
               <Top10Row items={trending} onPlay={handlePlay} />
-              <Top10Row items={trendingSeries} onPlay={handlePlay} title={t('Top 10 Series Today')} />
+              <Top10Row items={trendingSeries} onPlay={handlePlay} title={'Top 10 Series Today'} />
 
               {(forYou.length > 0 || (recommendations && recommendations.items.length > 0) || profile.screen.length > 0 || profile.music.length > 0 || profile.sports.length > 0) && (
                 <LuxChapter kicker="For you" title="Picked for you" note="From what you watch on this device." />

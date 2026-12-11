@@ -1,4 +1,3 @@
-import { t } from '../i18n';
 import type { ReactNode } from 'react';
 import { MediaItem } from '../services/tmdb';
 import { memo, startTransition, useRef, useState, Fragment } from 'react';
@@ -42,7 +41,7 @@ function MediaRow({ title, items, onPlay, defaultType = 'movie', isLoading = fal
   if (isLoading) {
     return (
       <div className={`${pad} py-6 relative`}>
-        <RailHeader title={t(title)} kicker={kicker} />
+        <RailHeader title={title} kicker={kicker} />
         <div className="flex overflow-x-hidden gap-2.5 md:gap-3 lg:gap-3.5 xl:gap-4 pb-4">
           {[...Array(8)].map((_, i) => (
             <div
@@ -60,7 +59,7 @@ function MediaRow({ title, items, onPlay, defaultType = 'movie', isLoading = fal
   return (
     <div className={`tv-row ${pad} py-6 relative`}>
       <RailHeader
-        title={t(title)} kicker={kicker} count={items.length}
+        title={title} kicker={kicker} count={items.length}
         canPrev={rail.canPrev} canNext={rail.canNext} onPrev={rail.prev} onNext={rail.next}
       />
       <div

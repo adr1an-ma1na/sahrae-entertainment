@@ -1,6 +1,5 @@
 import { Fragment, useEffect, useState } from 'react';
 import { Radio, Search, User } from 'lucide-react';
-import { t as tr } from '../i18n';
 import { useAuth } from '../hooks/useAuth';
 import { useMusic } from '../hooks/useMusic';
 import { useRadio } from '../hooks/useRadio';
@@ -84,9 +83,9 @@ export default function TvTopNav({ activeTab, setActiveTab }: { activeTab: strin
     const Icon = t.icon;
     return (
       <button key={t.id} data-nav={t.id} onClick={() => setActiveTab(t.id)} data-tv-focusable aria-current={on ? 'page' : undefined}
-        aria-label={tr(t.label)} className="top-item">
+        aria-label={t.label} className="top-item">
         {Icon && <Icon className="w-[1.15em] h-[1.15em]" aria-hidden />}
-        <span>{tr(t.short || t.label)}</span>
+        <span>{(t.short || t.label)}</span>
       </button>
     );
   };
@@ -95,7 +94,7 @@ export default function TvTopNav({ activeTab, setActiveTab }: { activeTab: strin
     <header className={`tv-top ${away ? 'is-away' : ''}`}>
       <div className="tv-top-bar">
         <span className="tv-top-brand brand-mark" aria-hidden><span className="text-gold">SAHRAE</span></span>
-        <nav className="tv-top-list overflow-x-auto scrollbar-hide" aria-label={tr('Sections')}>
+        <nav className="tv-top-list overflow-x-auto scrollbar-hide" aria-label={'Sections'}>
           {GROUPS.map((g, i) => (
             <Fragment key={i}>
               {i > 0 && <span className="tv-top-sep" aria-hidden />}
@@ -106,7 +105,7 @@ export default function TvTopNav({ activeTab, setActiveTab }: { activeTab: strin
         <div className="tv-top-end">
           <TopNowPlaying />
           <button data-nav="settings" onClick={() => setActiveTab('settings')} data-tv-focusable aria-current={activeTab === 'settings' ? 'page' : undefined}
-            aria-label={unreadCount ? `${tr('Settings')}, ${unreadCount} new` : tr('Settings')} className="top-item top-me">
+            aria-label={unreadCount ? `${'Settings'}, ${unreadCount} new` : 'Settings'} className="top-item top-me">
             <span className="top-avatar">{avatar ? <img src={avatar} alt="" /> : <User className="w-5 h-5" aria-hidden />}</span>
             {unreadCount > 0 && <span className="top-dot" aria-hidden />}
           </button>
@@ -123,15 +122,15 @@ function TopNowPlaying() {
   if (radio.playingUrl) {
     return (
       <button onClick={() => radio.togglePlay(radio.playingUrl!, radio.playingName || '')} data-tv-focusable
-        aria-label={`${tr('Stop')} ${radio.playingName || tr('Radio')}`} className="top-item top-np">
+        aria-label={`${'Stop'} ${radio.playingName || 'Radio'}`} className="top-item top-np">
         <span className="top-np-art grid place-items-center bg-amber-500/25"><Radio className="w-4 h-4 text-amber-200" aria-hidden /></span>
-        <span className="top-np-words"><span>{radio.playingName || tr('Radio')}</span></span>
+        <span className="top-np-words"><span>{radio.playingName || 'Radio'}</span></span>
       </button>
     );
   }
   if (!active || !current) return null;
   return (
-    <button onClick={() => setExpanded(true)} data-tv-focusable aria-label={`${tr('Now playing')}: ${current.title}`} className="top-item top-np">
+    <button onClick={() => setExpanded(true)} data-tv-focusable aria-label={`${'Now playing'}: ${current.title}`} className="top-item top-np">
       <span className="top-np-art"><CoverArt imageUrl={current.artwork} dominantColor={current.dominantColor} className="w-full h-full" /></span>
       <span className="top-np-words"><span>{current.title}</span></span>
       <LevelBars on={isPlaying && !buffering} />

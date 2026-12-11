@@ -2,7 +2,6 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useMusic, useMusicPosition } from '../hooks/useMusic';
 import { setTvAmbient } from '../tv/spatialNavigation';
-import { t as tr } from '../i18n';
 import { LevelBars } from './ui/SideNowPlaying';
 import { AMBIENT_IDLE_MS, DRIFT_MS, ambientDue, clockOf, shareOf, softArt, spotAt, timeOfDay, wakesAmbient } from '../services/ambientCore';
 
@@ -61,7 +60,7 @@ export default function AmbientMusic() {
   const next = queue[index + 1];
   const art = current.artworkLarge || current.artwork;
   return createPortal(
-    <div className="amb" aria-label={`${tr('Now playing')}: ${current.title}, ${current.artist}`}
+    <div className="amb" aria-label={`${'Now playing'}: ${current.title}, ${current.artist}`}
       style={{ '--amb-c': current.dominantColor || '#b45309' } as React.CSSProperties}>
       {/* Keyed by song: the next one fades in over the last. */}
       <div key={`bg-${current.id}`} className="amb-bg" style={{ backgroundImage: art ? `url("${softArt(art)}")` : undefined }} aria-hidden />
@@ -74,14 +73,14 @@ export default function AmbientMusic() {
           {art ? <img src={art} alt="" /> : <span className="amb-noart" aria-hidden />}
         </div>
         <div className="amb-text">
-          <p className="amb-kicker"><LevelBars on={isPlaying} /> {tr(isPlaying ? 'Now playing' : 'Paused')}</p>
+          <p className="amb-kicker"><LevelBars on={isPlaying} /> {(isPlaying ? 'Now playing' : 'Paused')}</p>
           <h2 className="amb-title">{current.title}</h2>
           <p className="amb-artist">{current.artist}</p>
           <Progress duration={duration} />
-          {next && <p className="amb-next">{tr('Up next')} · <b>{next.title}</b> · {next.artist}</p>}
+          {next && <p className="amb-next">{'Up next'} · <b>{next.title}</b> · {next.artist}</p>}
         </div>
       </Stage>
-      <p className="amb-hint">{tr('Press any button to go back')}</p>
+      <p className="amb-hint">{'Press any button to go back'}</p>
     </div>,
     document.body,
   );

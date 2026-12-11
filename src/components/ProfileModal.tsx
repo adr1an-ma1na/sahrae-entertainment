@@ -1,10 +1,9 @@
 import { useState, useEffect, useRef, FormEvent } from 'react';
-import { X, ChevronLeft, User, LogOut, Key, Check, Database, Trash2, ShieldAlert, Languages, Sun, Moon, Palette, Tv, ShieldCheck, Download, Scale, Volume2, VolumeX, Music } from 'lucide-react';
+import { X, ChevronLeft, User, LogOut, Key, Check, Database, Trash2, ShieldAlert, Sun, Moon, Palette, Tv, ShieldCheck, Download, Scale, Volume2, VolumeX, Music } from 'lucide-react';
 import { Capacitor } from '@capacitor/core';
 import { loadConsent, saveConsent, openLegal, CONSENT_CHANGE } from '../services/consent';
 import { exportMyData, deleteAccount } from '../services/accountData';
 import { isTvBuild, tvZoom, setTvZoom, TV_ZOOMS, TV_ZOOM_EVENT } from '../tv/tvViewport';
-import { currentLang, setLang } from '../i18n';
 import { useTheme } from '../hooks/useTheme';
 import ThemePicker from './ui/ThemePicker';
 import { THEMES } from '../hooks/useTheme';
@@ -193,14 +192,6 @@ export default function ProfileModal({ isOpen, onClose: closeModal }: ProfileMod
             className={`flex items-center gap-3 px-4 py-3 rounded-lg font-medium transition-colors ${tab === 'privacy' ? 'bg-amber-500/10 text-amber-500' : 'text-zinc-400 hover:bg-white/5 hover:text-white'}`}
           >
             <ShieldCheck className="w-5 h-5" /> Privacy &amp; data
-          </button>
-          {/* Also in the top bar on wider screens; on a phone they live here. */}
-          <button
-            onClick={() => setLang(currentLang() === 'sw' ? 'en' : 'sw')}
-            className="flex items-center gap-3 px-4 py-3 rounded-lg font-medium text-zinc-400 hover:bg-white/5 hover:text-white transition-colors"
-          >
-            <Languages className="w-5 h-5" /> Language
-            <span className="ml-auto text-xs font-bold text-zinc-300">{currentLang() === 'sw' ? 'Kiswahili' : 'English'}</span>
           </button>
           <button
             onClick={() => setThemeOpen((v) => !v)}

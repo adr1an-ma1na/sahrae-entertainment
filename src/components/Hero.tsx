@@ -1,4 +1,3 @@
-import { t } from '../i18n';
 import TitleLogo from './ui/TitleLogo';
 import { useEffect, useRef, useState } from 'react';
 import { Play, Info, Star, Film, Plus, Check } from 'lucide-react';
@@ -142,12 +141,12 @@ export default function Hero({ items, onPlay, genreName, inList, onToggleList, r
               </p>
               <div className="mt-3.5 grid grid-cols-2 gap-2.5 w-full">
                 <button onClick={() => { haptics.press(); onPlay(item.id, type, false); }} className="h-11 rounded-xl bg-white text-zinc-950 font-bold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform">
-                  <Play className="w-5 h-5 fill-current" /> {t('Play')}
+                  <Play className="w-5 h-5 fill-current" /> {'Play'}
                 </button>
                 {onToggleList ? (
                   <button onClick={() => { haptics.tap(); onToggleList(item); }} aria-pressed={saved}
                     className={`h-11 rounded-xl bg-white/15 backdrop-blur-md border border-white/15 font-bold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform ${saved ? 'text-amber-300' : 'text-white'}`}>
-                    {saved ? <Check className="w-5 h-5" /> : <Plus className="w-5 h-5" />} {t('My List')}
+                    {saved ? <Check className="w-5 h-5" /> : <Plus className="w-5 h-5" />} {'My List'}
                   </button>
                 ) : (
                   <button onClick={() => onPlay(item.id, type, true)} className="h-11 rounded-xl bg-white/15 backdrop-blur-md border border-white/15 text-white font-bold text-[15px] flex items-center justify-center gap-2">
@@ -244,14 +243,14 @@ export default function Hero({ items, onPlay, genreName, inList, onToggleList, r
             <div className="flex flex-wrap items-center gap-3 md:gap-4">
               <button onClick={() => { haptics.press(); onPlay(item.id, type, false); }} data-tv-initial className="lux-btn px-6 md:px-9 py-3 text-base md:text-lg">
                 <Play className="w-6 h-6 fill-current" />
-                {t('Play')}
+                {'Play'}
               </button>
               <button
                 onClick={() => onPlay(item.id, type, true, true)}
                 className="btn-glass flex items-center justify-center gap-2 px-5 md:px-8 py-3 rounded-full font-bold text-base md:text-lg"
               >
                 <Film className="w-5 h-5" />
-                {t('Trailer')}
+                {'Trailer'}
               </button>
               {onToggleList && (
                 <button

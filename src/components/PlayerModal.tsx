@@ -32,7 +32,6 @@ import TitleLogo from './ui/TitleLogo';
 import { TvServerStrip, useTvServerStrip } from './ui/TvServerStrip';
 import { NO_START_LIMIT_MS, COUNTDOWN_S, DWELL_MS, QUICK_ABANDON_MS, isPlaybackEvidence, markWorking, markDown, startServer, provenHere, speaks, workedHere } from '../services/serverHealth';
 import { reportScreen } from '../services/remote';
-import { t } from '../i18n';
 import { reportRoomNow } from '../services/room';
 import { useServerPool, fill as fillTemplate, label as poolLabel, type PoolServer, leadCount } from '../services/serverPool';
 import { useDataSaver, usePicture, announcePlayerSource, canCapVideo, estimateText } from '../services/dataSaver';
@@ -1682,7 +1681,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                           </div>
                           <div className="flex gap-2 mt-3">
                             <button onClick={playNextNow} data-tv-focusable data-tv-autofocus
-                              className="px-3.5 py-1.5 rounded-full bg-white text-black text-xs font-bold flex items-center gap-1.5 active:scale-95"><Play className="w-3.5 h-3.5 fill-current" /> {t('Play now')}</button>
+                              className="px-3.5 py-1.5 rounded-full bg-white text-black text-xs font-bold flex items-center gap-1.5 active:scale-95"><Play className="w-3.5 h-3.5 fill-current" /> {'Play now'}</button>
                             <button onClick={stopUpNext} data-tv-focusable
                               className="px-3.5 py-1.5 rounded-full bg-zinc-800 text-white text-xs font-bold border border-white/15 active:scale-95">Cancel</button>
                           </div>
@@ -2165,7 +2164,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
               <div>
                 <div className="flex items-center gap-2 mb-3 flex-wrap">
                   <Server className="w-4 h-4 text-amber-400 shrink-0" />
-                  <h4 className="text-white font-bold text-sm">{t('Choose your server')}</h4>
+                  <h4 className="text-white font-bold text-sm">{'Choose your server'}</h4>
                   <span className="text-xs text-zinc-500">Pick one before you play, and switch anytime if a title won't load</span>
                 </div>
                 <div className="flex gap-2 overflow-x-auto pb-2 custom-scrollbar snap-x">

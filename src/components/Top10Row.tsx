@@ -1,5 +1,4 @@
 import { memo } from 'react';
-import { t } from '../i18n';
 import { registerPreview } from '../tv/focusPreview';
 import { Play, Star } from 'lucide-react';
 import { MediaItem, getImageUrl } from '../services/tmdb';
@@ -26,7 +25,7 @@ function Top10Row({ items, onPlay, title = "Top 10 Trending Today", kicker = "Tr
   return (
     <div className="tv-row px-4 md:px-12 py-6 relative">
       <RailHeader
-        title={t(title)} kicker={kicker}
+        title={title} kicker={kicker}
         canPrev={rail.canPrev} canNext={rail.canNext} onPrev={rail.prev} onNext={rail.next}
       />
       <div

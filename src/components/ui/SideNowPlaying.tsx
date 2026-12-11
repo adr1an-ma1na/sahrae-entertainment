@@ -1,7 +1,6 @@
 import { Pause, Play, Radio, X } from 'lucide-react';
 import { useMusic, useMusicPosition } from '../../hooks/useMusic';
 import { useRadio } from '../../hooks/useRadio';
-import { t as tr } from '../../i18n';
 import { CoverArt } from './CoverArt';
 
 /**
@@ -34,7 +33,7 @@ export function SideNowPlaying({ tv = false }: { tv?: boolean }) {
   if (radio.playingUrl) {
     const live = radio.status === 'live';
     return (
-      <div className="side-np" role="group" aria-label={`${tr('Now playing')}: ${radio.playingName || 'Live radio'}`}>
+      <div className="side-np" role="group" aria-label={`${'Now playing'}: ${radio.playingName || 'Live radio'}`}>
         <div className="side-np-glow side-np-glow-radio" aria-hidden="true" />
         <div className="relative flex items-center gap-3 p-2.5">
           <div className="side-np-art grid place-items-center bg-gradient-to-br from-amber-400/25 to-amber-700/20">
@@ -64,14 +63,14 @@ export function SideNowPlaying({ tv = false }: { tv?: boolean }) {
   const art = current.artworkLarge || current.artwork;
 
   return (
-    <div className="side-np" role="group" aria-label={`${tr('Now playing')}: ${current.title}`}>
+    <div className="side-np" role="group" aria-label={`${'Now playing'}: ${current.title}`}>
       {art && <img src={art} alt="" aria-hidden="true" className="side-np-glow" loading="lazy" decoding="async" />}
       <div className="relative flex items-center gap-3 p-2.5">
         <button onClick={open} tabIndex={tv ? -1 : 0} aria-label={`Open the player: ${current.title}`} className="side-np-art shrink-0 focus:outline-none">
           <CoverArt imageUrl={current.artwork} dominantColor={current.dominantColor} className="w-full h-full" />
         </button>
         <button onClick={open} tabIndex={0} data-tv-focusable={tv || undefined} className="min-w-0 flex-1 text-left focus:outline-none" aria-label={`Open the player: ${current.title}`}>
-          <span className="side-np-kicker"><LevelBars on={isPlaying && !buffering} />{tr(kind === 'Music' ? 'Now playing' : kind)}</span>
+          <span className="side-np-kicker"><LevelBars on={isPlaying && !buffering} />{(kind === 'Music' ? 'Now playing' : kind)}</span>
           <span className="block text-[13px] font-semibold text-white truncate leading-snug">{current.title}</span>
           <span className="block text-[11px] text-zinc-400 truncate">{current.artist}</span>
         </button>

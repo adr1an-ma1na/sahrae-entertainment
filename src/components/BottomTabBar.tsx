@@ -1,4 +1,3 @@
-import { t as tr } from '../i18n';
 import { useEffect, useRef } from 'react';
 import GlyphFrieze from './ui/GlyphFrieze';
 import { Home, Headphones, Radio, User } from 'lucide-react';
@@ -42,7 +41,7 @@ export default function BottomTabBar({ activeTab, setActiveTab }: { activeTab: s
                   ? <img src={avatar} alt="" className={`w-6 h-6 rounded-full object-cover ${active ? 'ring-2 ring-amber-200' : 'opacity-85'}`} />
                   : <Icon className="w-[22px] h-[22px]" strokeWidth={active ? 2.4 : 2} />}
               </span>
-              <span className={`text-[11px] ${active ? 'font-bold' : 'font-medium'}`}>{tr(x.label)}</span>
+              <span className={`text-[11px] ${active ? 'font-bold' : 'font-medium'}`}>{x.label}</span>
             </button>
           );
         })}

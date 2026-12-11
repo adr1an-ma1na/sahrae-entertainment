@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Mail, Lock, User, Eye, EyeOff, AlertCircle, CheckCircle2, Film, Trophy, Radio, Headphones, Loader2 } from 'lucide-react';
 import { auth, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendPasswordResetEmail, updatePassword, endRecovery } from '../firebase';
-import { t, currentLang, setLang } from '../i18n';
 import { openLegal } from '../services/consent';
 
 /**
@@ -17,13 +16,13 @@ type Mode = 'signin' | 'signup' | 'reset';
 
 export function friendly(message: string): string {
   const m = message.toLowerCase();
-  if (m.includes('invalid login credentials') || m.includes('incorrect email or password')) return t('That email and password do not match. Check them, or reset your password.');
-  if (m.includes('already registered') || m.includes('already exists')) return t('There is already an account with this email. Sign in instead.');
-  if (m.includes('email not confirmed')) return t('Confirm your email first: open the link we sent you, then sign in.');
-  if (m.includes('rate limit') || m.includes('too many') || m.includes('security purposes')) return t('Too many tries. Wait a minute, then try again.');
-  if (m.includes('password should be') || m.includes('at least 6')) return t('Use a password of at least 6 characters.');
-  if (m.includes('invalid email') || m.includes('unable to validate email')) return t('That email address does not look right.');
-  if (m.includes('failed to fetch') || m.includes('network')) return t('No connection. Check your internet and try again.');
+  if (m.includes('invalid login credentials') || m.includes('incorrect email or password')) return 'That email and password do not match. Check them, or reset your password.';
+  if (m.includes('already registered') || m.includes('already exists')) return 'There is already an account with this email. Sign in instead.';
+  if (m.includes('email not confirmed')) return 'Confirm your email first: open the link we sent you, then sign in.';
+  if (m.includes('rate limit') || m.includes('too many') || m.includes('security purposes')) return 'Too many tries. Wait a minute, then try again.';
+  if (m.includes('password should be') || m.includes('at least 6')) return 'Use a password of at least 6 characters.';
+  if (m.includes('invalid email') || m.includes('unable to validate email')) return 'That email address does not look right.';
+  if (m.includes('failed to fetch') || m.includes('network')) return 'No connection. Check your internet and try again.';
   return message;
 }
 
@@ -60,12 +59,12 @@ export default function SignInGate() {
         const res = await createUserWithEmailAndPassword(auth, email, password, name.trim() || undefined) as { user: unknown; needsConfirmation?: boolean };
         if (res.needsConfirmation) {
           setMode('signin');
-          setNotice(t('Account created. Open the link we emailed you, then sign in.'));
+          setNotice('Account created. Open the link we emailed you, then sign in.');
           return;
         }
       } else {
         await sendPasswordResetEmail(auth, email);
-        setNotice(t('If there is an account for that email, a reset link is on its way. Check your inbox and spam folder.'));
+        setNotice('If there is an account for that email, a reset link is on its way. Check your inbox and spam folder.');
       }
     } catch (err) {
       setError(friendly(err instanceof Error ? err.message : String(err)));
@@ -74,8 +73,8 @@ export default function SignInGate() {
     }
   };
 
-  const title = mode === 'signin' ? t('Sign in') : mode === 'signup' ? t('Create your account') : t('Reset your password');
-  const cta = mode === 'signin' ? t('Sign in') : mode === 'signup' ? t('Create account') : t('Send reset link');
+  const title = mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create your account' : 'Reset your password';
+  const cta = mode === 'signin' ? 'Sign in' : mode === 'signup' ? 'Create account' : 'Send reset link';
 
   return (
     <div className="signin-page quiet-focus min-h-screen bg-zinc-950 text-white relative overflow-hidden" data-tv-noring>
@@ -85,23 +84,18 @@ export default function SignInGate() {
       <div className="relative min-h-screen max-w-6xl mx-auto px-5 md:px-10 pt-[calc(env(safe-area-inset-top)+1.25rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)] flex flex-col">
         <header className="flex items-center justify-between">
           <span className="brand-mark text-2xl md:text-3xl font-black tracking-tighter text-gold">SAHRAE</span>
-          <button type="button" data-tv-focusable
-            onClick={() => setLang(currentLang() === 'sw' ? 'en' : 'sw')}
-            className="text-xs font-bold px-3 py-1.5 rounded-full border border-white/15 text-zinc-300 hover:text-white hover:border-white/30">
-            {currentLang() === 'sw' ? 'English' : 'Kiswahili'}
-          </button>
         </header>
 
         <div className="flex-1 grid md:grid-cols-2 gap-8 md:gap-16 items-center py-8">
           <section className="hidden md:block">
             <h1 className="text-5xl lg:text-6xl font-display font-black leading-[1.05] tracking-tight">
-              {t('Everything you watch.')}<br /><span className="text-gold">{t('One app.')}</span>
+              {'Everything you watch.'}<br /><span className="text-gold">{'One app.'}</span>
             </h1>
-            <p className="mt-5 text-lg text-zinc-300 max-w-md">{t('Films, series, live football and every big match, news channels, music and podcasts. On your phone, laptop and TV.')}</p>
+            <p className="mt-5 text-lg text-zinc-300 max-w-md">{'Films, series, live football and every big match, news channels, music and podcasts. On your phone, laptop and TV.'}</p>
             <ul className="mt-8 grid grid-cols-2 gap-3 max-w-md">
               {FEATURES.map(({ icon: Icon, text }) => (
                 <li key={text} className="flex items-center gap-3 rounded-xl bg-white/5 border border-white/10 px-4 py-3">
-                  <Icon className="w-5 h-5 text-amber-400 shrink-0" /><span className="text-sm font-semibold">{t(text)}</span>
+                  <Icon className="w-5 h-5 text-amber-400 shrink-0" /><span className="text-sm font-semibold">{text}</span>
                 </li>
               ))}
             </ul>
@@ -110,12 +104,12 @@ export default function SignInGate() {
           <section className="w-full max-w-md mx-auto md:mx-0 md:justify-self-end">
             <div className="md:hidden mb-6">
               <h1 className="text-3xl font-display font-black leading-tight tracking-tight">
-                {t('Everything you watch.')} <span className="text-gold">{t('One app.')}</span>
+                {'Everything you watch.'} <span className="text-gold">{'One app.'}</span>
               </h1>
               <div className="mt-3 flex flex-wrap gap-2">
                 {FEATURES.map(({ icon: Icon, text }) => (
                   <span key={text} className="flex items-center gap-1.5 rounded-full bg-white/5 border border-white/10 px-3 py-1 text-xs font-semibold text-zinc-200">
-                    <Icon className="w-3.5 h-3.5 text-amber-400" />{t(text)}
+                    <Icon className="w-3.5 h-3.5 text-amber-400" />{text}
                   </span>
                 ))}
               </div>
@@ -124,9 +118,9 @@ export default function SignInGate() {
             <div className="rounded-3xl bg-zinc-900/70 border border-white/10 backdrop-blur-md p-6 md:p-8 shadow-2xl">
               <h2 className="text-2xl font-bold">{title}</h2>
               <p className="text-sm text-zinc-400 mt-1">
-                {mode === 'signin' ? t('Welcome back. Sign in to keep watching.')
-                  : mode === 'signup' ? t('It takes a minute. Your lists and progress follow you to every device.')
-                  : t('Enter your account email and we will send you a link.')}
+                {mode === 'signin' ? 'Welcome back. Sign in to keep watching.'
+                  : mode === 'signup' ? 'It takes a minute. Your lists and progress follow you to every device.'
+                  : 'Enter your account email and we will send you a link.'}
               </p>
 
               {error && (
@@ -143,26 +137,26 @@ export default function SignInGate() {
               <form onSubmit={submit} className="mt-6 space-y-3" noValidate={false}>
                 {mode === 'signup' && (
                   <label className="relative block">
-                    <span className="sr-only">{t('Your name')}</span>
+                    <span className="sr-only">{'Your name'}</span>
                     <User className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
-                    <input type="text" autoComplete="name" placeholder={t('Your name')} value={name} onChange={(e) => setName(e.target.value)} className={field} />
+                    <input type="text" autoComplete="name" placeholder={'Your name'} value={name} onChange={(e) => setName(e.target.value)} className={field} />
                   </label>
                 )}
                 <label className="relative block">
-                  <span className="sr-only">{t('Email')}</span>
+                  <span className="sr-only">{'Email'}</span>
                   <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
                   <input ref={emailRef} type="email" inputMode="email" autoComplete="email" autoCapitalize="none" spellCheck={false} required
-                    data-tv-autofocus placeholder={t('Email')} value={email} onChange={(e) => setEmail(e.target.value)} className={field} />
+                    data-tv-autofocus placeholder={'Email'} value={email} onChange={(e) => setEmail(e.target.value)} className={field} />
                 </label>
                 {mode !== 'reset' && (
                   <label className="relative block">
-                    <span className="sr-only">{t('Password')}</span>
+                    <span className="sr-only">{'Password'}</span>
                     <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
                     <input type={show ? 'text' : 'password'} required minLength={6}
                       autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                      placeholder={mode === 'signup' ? t('Password (6 or more characters)') : t('Password')}
+                      placeholder={mode === 'signup' ? 'Password (6 or more characters)' : 'Password'}
                       value={password} onChange={(e) => setPassword(e.target.value)} className={`${field} pr-12`} />
-                    <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? t('Hide password') : t('Show password')}
+                    <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'}
                       className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white">
                       {show ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                     </button>
@@ -171,13 +165,13 @@ export default function SignInGate() {
 
                 {mode === 'signin' && (
                   <div className="flex justify-end">
-                    <button type="button" onClick={() => setMode('reset')} className="text-sm text-zinc-400 hover:text-amber-400">{t('Forgot password?')}</button>
+                    <button type="button" onClick={() => setMode('reset')} className="text-sm text-zinc-400 hover:text-amber-400">{'Forgot password?'}</button>
                   </div>
                 )}
 
                 <button type="submit" disabled={busy}
                   className="w-full mt-2 bg-amber-500 hover:bg-amber-400 text-amber-950 font-bold py-3.5 rounded-xl text-[15px] transition-colors disabled:opacity-60 flex items-center justify-center gap-2">
-                  {busy && <Loader2 className="w-4 h-4 animate-spin" />}{busy ? t('Please wait') : cta}
+                  {busy && <Loader2 className="w-4 h-4 animate-spin" />}{busy ? 'Please wait' : cta}
                 </button>
                 {mode === 'signup' && (
                   <p className="text-xs text-zinc-500 text-center leading-relaxed">
@@ -191,9 +185,9 @@ export default function SignInGate() {
 
               <div className="mt-6 pt-5 border-t border-white/10 text-sm text-zinc-400 text-center">
                 {mode === 'signin' ? (
-                  <>{t('New to Sahrae?')} <button type="button" onClick={() => setMode('signup')} className="text-amber-400 font-semibold hover:underline">{t('Create an account')}</button></>
+                  <>{'New to Sahrae?'} <button type="button" onClick={() => setMode('signup')} className="text-amber-400 font-semibold hover:underline">{'Create an account'}</button></>
                 ) : (
-                  <>{mode === 'signup' ? t('Already have an account?') : t('Remembered it?')} <button type="button" onClick={() => setMode('signin')} className="text-amber-400 font-semibold hover:underline">{t('Sign in')}</button></>
+                  <>{mode === 'signup' ? 'Already have an account?' : 'Remembered it?'} <button type="button" onClick={() => setMode('signin')} className="text-amber-400 font-semibold hover:underline">{'Sign in'}</button></>
                 )}
               </div>
               <nav aria-label="Legal" className="mt-4 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-zinc-500">
@@ -224,7 +218,7 @@ export function NewPasswordSheet() {
     e.preventDefault();
     setError(''); setBusy(true);
     try {
-      if (!auth.currentUser) throw new Error(t('This reset link has expired. Ask for a new one.'));
+      if (!auth.currentUser) throw new Error('This reset link has expired. Ask for a new one.');
       await updatePassword(auth.currentUser, password);
       endRecovery();
     } catch (err) {
@@ -237,21 +231,21 @@ export function NewPasswordSheet() {
   return (
     <div role="dialog" data-tv-layer className="fixed inset-0 z-[500] bg-black/85 backdrop-blur-sm flex items-center justify-center p-5">
       <form onSubmit={submit} className="w-full max-w-sm rounded-3xl bg-zinc-900 border border-white/10 p-6 shadow-2xl">
-        <h2 className="text-xl font-bold text-white">{t('Choose a new password')}</h2>
-        <p className="text-sm text-zinc-400 mt-1">{t('You will use it to sign in on all your devices.')}</p>
+        <h2 className="text-xl font-bold text-white">{'Choose a new password'}</h2>
+        <p className="text-sm text-zinc-400 mt-1">{'You will use it to sign in on all your devices.'}</p>
         {error && <p role="alert" className="mt-4 text-sm text-red-300 flex gap-2"><AlertCircle className="w-4 h-4 mt-0.5 shrink-0" />{error}</p>}
         <label className="relative block mt-5">
-          <span className="sr-only">{t('New password')}</span>
+          <span className="sr-only">{'New password'}</span>
           <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 w-5 h-5 text-zinc-500" />
           <input type={show ? 'text' : 'password'} required minLength={6} autoComplete="new-password" data-tv-autofocus
-            placeholder={t('New password (6 or more characters)')} value={password} onChange={(e) => setPassword(e.target.value)} className={`${field} pr-12`} />
-          <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? t('Hide password') : t('Show password')}
+            placeholder={'New password (6 or more characters)'} value={password} onChange={(e) => setPassword(e.target.value)} className={`${field} pr-12`} />
+          <button type="button" onClick={() => setShow((v) => !v)} aria-label={show ? 'Hide password' : 'Show password'}
             className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-zinc-400 hover:text-white">
             {show ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
           </button>
         </label>
         <button type="submit" disabled={busy} className="w-full mt-4 bg-amber-500 hover:bg-amber-400 text-amber-950 font-bold py-3.5 rounded-xl disabled:opacity-60">
-          {busy ? t('Please wait') : t('Save password')}
+          {busy ? 'Please wait' : 'Save password'}
         </button>
       </form>
     </div>

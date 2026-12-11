@@ -43,7 +43,7 @@ eq('the ones passed over rest', Object.keys(readSeen()).sort(), ['1', '3']);
 console.log('\nwired in');
 const qp = readFileSync('src/components/QuickPick.tsx', 'utf8');
 const fo = readFileSync('src/components/FaceOff.tsx', 'utf8');
-eq('offered from "What fits right now?", from the titles that fit the time and mood', qp.includes("{t(\"Can't decide? Face-off\")}") && qp.includes('<FaceOff pool={items}'), true);
+eq('offered from "What fits right now?", from the titles that fit the time and mood', qp.includes("{\"Can't decide? Face-off\"}") && qp.includes('<FaceOff pool={items}'), true);
 eq('the pick says what it won against', fo.includes('You chose') && fo.includes('Over {losers.map(name)'), true);
 eq('a remote can play it: the first card and Play take the focus', fo.includes("'data-tv-autofocus': true") && fo.includes('data-tv-focusable data-tv-autofocus className="lux-btn'), true);
 

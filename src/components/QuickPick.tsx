@@ -4,7 +4,6 @@ import MediaRow from './MediaRow';
 import { discoverWith, getImageUrl, type MediaItem } from '../services/tmdb';
 import { TIMES } from '../services/discoverCore';
 import { APPETITE, COMPANY, QUESTIONS, STEPS, consultQuery, moodsFor, rankConsult, settle, summary, widerQuery, type Consult, type Step } from '../services/conciergeCore';
-import { t } from '../i18n';
 import FaceOff from './FaceOff';
 import { pickContenders, readSeen } from '../services/faceoff';
 
@@ -80,10 +79,10 @@ function QuickPick({ onPlay }: { onPlay: (id: number, type: 'movie' | 'tv', star
   };
 
   const options: { id: string; label: string; hint?: string; on: boolean; go: () => void }[] =
-    step === 'company' ? COMPANY.map((x) => ({ id: x.id, label: t(x.label), hint: x.hint, on: c.company === x.id, go: () => answer({ company: x.id }) }))
-    : step === 'time' ? TIMES.map((x) => ({ id: String(x.id), label: t(x.label), hint: x.id <= 60 ? 'An episode or two' : x.id === 999 ? 'An epic' : 'A film', on: c.time === x.id, go: () => answer({ time: x.id }) }))
-    : step === 'mood' ? moodsFor(c.company).map((x) => ({ id: x.id, label: t(x.label), on: c.mood === x.id, go: () => answer({ mood: x.id }) }))
-    : step === 'appetite' ? APPETITE.map((x) => ({ id: x.id, label: t(x.label), hint: x.hint, on: c.appetite === x.id, go: () => answer({ appetite: x.id }) }))
+    step === 'company' ? COMPANY.map((x) => ({ id: x.id, label: x.label, hint: x.hint, on: c.company === x.id, go: () => answer({ company: x.id }) }))
+    : step === 'time' ? TIMES.map((x) => ({ id: String(x.id), label: x.label, hint: x.id <= 60 ? 'An episode or two' : x.id === 999 ? 'An epic' : 'A film', on: c.time === x.id, go: () => answer({ time: x.id }) }))
+    : step === 'mood' ? moodsFor(c.company).map((x) => ({ id: x.id, label: x.label, on: c.mood === x.id, go: () => answer({ mood: x.id }) }))
+    : step === 'appetite' ? APPETITE.map((x) => ({ id: x.id, label: x.label, hint: x.hint, on: c.appetite === x.id, go: () => answer({ appetite: x.id }) }))
     : [];
 
   return (
@@ -96,7 +95,7 @@ function QuickPick({ onPlay }: { onPlay: (id: number, type: 'movie' | 'tv', star
               {STEPS.map((s, i) => <span key={s} className={`h-1.5 rounded-full transition-all duration-300 ${s === step ? 'w-6 bg-[rgb(var(--acc-rgb))]' : i < STEPS.indexOf(step) ? 'w-1.5 bg-[rgb(var(--acc-rgb)/.6)]' : 'w-1.5 bg-white/20'}`} />)}
             </div>
           </div>
-          <h2 className="lux-title concierge-q text-3xl md:text-5xl pb-1 mb-5" aria-live="polite">{t(QUESTIONS[step])}</h2>
+          <h2 className="lux-title concierge-q text-3xl md:text-5xl pb-1 mb-5" aria-live="polite">{QUESTIONS[step]}</h2>
           <div className={`grid gap-2.5 md:gap-3 ${options.length > 5 ? 'grid-cols-2 sm:grid-cols-3 md:grid-cols-4' : options.length === 5 ? 'grid-cols-2 sm:grid-cols-5' : 'grid-cols-2 md:grid-cols-4'}`}>
             {options.map((o) => (
               <button key={o.id} type="button" onClick={o.go} data-tv-focusable aria-pressed={o.on} className="concierge-opt text-left">
@@ -117,22 +116,22 @@ function QuickPick({ onPlay }: { onPlay: (id: number, type: 'movie' | 'tv', star
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div className="min-w-0">
               <p className="lux-kicker mb-2"><Sparkles className="w-3.5 h-3.5" />Concierge</p>
-              <h2 className="lux-title text-2xl md:text-4xl pb-1">{t('Our pick for you')}</h2>
+              <h2 className="lux-title text-2xl md:text-4xl pb-1">{'Our pick for you'}</h2>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               {canFaceoff && (
                 <button type="button" onClick={() => setFaceoff(true)} data-tv-focusable
-                  className="btn-glass px-4 py-2 text-sm font-bold flex items-center gap-2 rounded-full"><Swords className="w-4 h-4" /> {t("Can't decide? Face-off")}</button>
+                  className="btn-glass px-4 py-2 text-sm font-bold flex items-center gap-2 rounded-full"><Swords className="w-4 h-4" /> {"Can't decide? Face-off"}</button>
               )}
             </div>
           </div>
           {/* The answers, each a way back to its question. */}
           <div className="mt-3 flex items-center gap-2 overflow-x-auto pb-1 scrollbar-hide">
             {summary(c).map((label, i) => (
-              <button key={STEPS[i]} type="button" onClick={() => { setWalk(false); setStep(STEPS[i]); }} data-tv-focusable className="lux-chip shrink-0" aria-label={`${label}, change`}>{t(label)}</button>
+              <button key={STEPS[i]} type="button" onClick={() => { setWalk(false); setStep(STEPS[i]); }} data-tv-focusable className="lux-chip shrink-0" aria-label={`${label}, change`}>{label}</button>
             ))}
             <button type="button" onClick={() => { setWalk(true); setStep('company'); }} data-tv-focusable className="shrink-0 h-8 px-3 rounded-full text-xs text-zinc-300 hover:text-white flex items-center gap-1.5">
-              <RotateCcw className="w-3.5 h-3.5" />{t('Start over')}
+              <RotateCcw className="w-3.5 h-3.5" />{'Start over'}
             </button>
           </div>
 
@@ -157,10 +156,10 @@ function QuickPick({ onPlay }: { onPlay: (id: number, type: 'movie' | 'tv', star
                   ))}
                 </ul>
                 <div className="mt-5 flex flex-wrap items-center gap-2.5">
-                  <button type="button" onClick={() => onPlay(pick.item.id, q.type)} data-tv-focusable className="lux-btn px-6 py-2.5 text-sm"><Play className="w-4 h-4 fill-current" /> {t('Play')}</button>
-                  <button type="button" onClick={() => onPlay(pick.item.id, q.type, true)} data-tv-focusable className="btn-glass px-4 py-2.5 text-sm rounded-full flex items-center gap-2"><Info className="w-4 h-4" /> {t('Details')}</button>
+                  <button type="button" onClick={() => onPlay(pick.item.id, q.type)} data-tv-focusable className="lux-btn px-6 py-2.5 text-sm"><Play className="w-4 h-4 fill-current" /> {'Play'}</button>
+                  <button type="button" onClick={() => onPlay(pick.item.id, q.type, true)} data-tv-focusable className="btn-glass px-4 py-2.5 text-sm rounded-full flex items-center gap-2"><Info className="w-4 h-4" /> {'Details'}</button>
                   {ranked.length > 1 && (
-                    <button type="button" onClick={() => setNth((n) => n + 1)} data-tv-focusable className="h-10 px-4 rounded-full text-sm text-white/90 hover:bg-white/10 flex items-center gap-2"><Shuffle className="w-4 h-4" /> {t('Another pick')}</button>
+                    <button type="button" onClick={() => setNth((n) => n + 1)} data-tv-focusable className="h-10 px-4 rounded-full text-sm text-white/90 hover:bg-white/10 flex items-center gap-2"><Shuffle className="w-4 h-4" /> {'Another pick'}</button>
                   )}
                 </div>
               </div>

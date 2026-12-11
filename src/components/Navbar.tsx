@@ -1,10 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
 import { Search, Bell, User, Sun, Moon, LogIn, Palette, MonitorSmartphone, X } from 'lucide-react';
 import { chipsFor } from '../services/phoneNavCore';
-import { t as tr } from '../i18n';
 import { OPEN_REMOTE } from './RemotePanel';
 import { FOCUS_SEARCH } from './SearchBox';
-import { currentLang, setLang } from '../i18n';
 import { isTelevision } from '../tv/spatialNavigation';
 import { useTheme } from '../hooks/useTheme';
 import { useNotifications } from '../hooks/useNotifications';
@@ -186,16 +184,6 @@ export default function Navbar({ activeTab, setActiveTab, onPlay }: NavbarProps)
             )}
           </div>
           
-          {/* Interface language: English or Kiswahili. */}
-          <button
-            onClick={() => setLang(currentLang() === 'sw' ? 'en' : 'sw')}
-            data-tv-focusable
-            className="hidden sm:inline-flex text-white px-2 py-1 hover:bg-white/10 rounded-full transition-colors text-xs font-bold border border-white/15"
-            aria-label={currentLang() === 'sw' ? 'Switch to English' : 'Badilisha kuwa Kiswahili'}
-            title={currentLang() === 'sw' ? 'Switch to English' : 'Badilisha kuwa Kiswahili'}
-          >
-            {currentLang() === 'sw' ? 'EN' : 'SW'}
-          </button>
 
           {/* Phone remote: on a TV it shows the pairing code, on a phone the controls. */}
           <button
@@ -282,7 +270,7 @@ function PhoneChips({ tab, go }: { tab: string; go: (t: string) => void }) {
   return (
     <div className="phone-chips md:hidden flex items-center gap-2 px-4 pb-2.5 overflow-x-auto scrollbar-hide">
       {close && (
-        <button type="button" onClick={() => go(close)} aria-label={tr(close === 'me' ? 'My Sahrae' : 'Home')}
+        <button type="button" onClick={() => go(close)} aria-label={(close === 'me' ? 'My Sahrae' : 'Home')}
           className="shrink-0 w-8 h-8 rounded-full border border-white/25 bg-black/30 backdrop-blur-md text-white flex items-center justify-center">
           <X className="w-4 h-4" />
         </button>
@@ -290,7 +278,7 @@ function PhoneChips({ tab, go }: { tab: string; go: (t: string) => void }) {
       {chips.map((c) => (on && on !== c.id && close) ? null : (
         <button key={c.id} type="button" onClick={() => go(c.id)} aria-pressed={on === c.id}
           className={`shrink-0 h-8 px-3.5 rounded-full text-[13px] font-semibold whitespace-nowrap transition-colors border ${on === c.id ? 'bg-white text-zinc-950 border-white' : 'bg-black/30 backdrop-blur-md text-white border-white/25'}`}>
-          {tr(c.label)}
+          {c.label}
         </button>
       ))}
     </div>

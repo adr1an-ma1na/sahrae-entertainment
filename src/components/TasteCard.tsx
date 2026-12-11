@@ -1,6 +1,5 @@
 import { Film, Music2, Trophy, UserRound } from 'lucide-react';
 import type { Profile } from '../services/tasteProfile';
-import { t } from '../i18n';
 
 /**
  * "Your taste": one line of what this viewer is into across films, music and
@@ -18,7 +17,7 @@ export default function TasteCard({ profile, onGenre, onNavigate }: {
   return (
     <section className="px-4 md:px-12 mt-6">
       <div className="lux-card p-4 md:p-5">
-        <p className="lux-kicker"><UserRound className="w-3.5 h-3.5" />{t('Your taste')}</p>
+        <p className="lux-kicker"><UserRound className="w-3.5 h-3.5" />{'Your taste'}</p>
         <p className="text-xs text-zinc-400 mt-1.5">From what you watch, listen to and follow, on this device only.</p>
         <div className="flex gap-2 overflow-x-auto mt-3 pb-1 custom-scrollbar">
           {profile.screen.slice(0, 3).map((g) => (

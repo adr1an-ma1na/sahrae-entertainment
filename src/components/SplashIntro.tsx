@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { isTelevision } from '../tv/spatialNavigation';
-import { t as tr } from '../i18n';
 import { diveSound, playIntro, releaseIntro, stopIntro } from '../services/introSound';
 import { SUN_WAIT_MS, SUN_WAIT_TV_MS, startSun, sunCandidate, type SunHandle } from '../services/sunIntro';
 
@@ -107,11 +106,11 @@ function welcomeLine(name?: string, profileId?: string): string {
   const id = profileId || first;
   if (!seen.includes(id)) {
     try { localStorage.setItem(WELCOMED_KEY, JSON.stringify([...seen, id].slice(-20))); } catch { /* asked again next time */ }
-    return `${tr('Welcome to Sahrae')}, ${first}.`;
+    return `${'Welcome to Sahrae'}, ${first}.`;
   }
   const h = new Date().getHours();
   const part = h >= 5 && h < 12 ? 'Good morning' : h >= 12 && h < 17 ? 'Good afternoon' : h >= 17 && h < 22 ? 'Good evening' : 'Hello';
-  return `${tr(part)}, ${first}. ${tr('Welcome back.')}`;
+  return `${part}, ${first}. ${'Welcome back.'}`;
 }
 
 export default function SplashIntro({ onShown, name, profileId }: { onShown?: () => void; name?: string; profileId?: string } = {}) {

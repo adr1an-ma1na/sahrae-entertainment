@@ -1,4 +1,3 @@
-import { t } from '../i18n';
 import { Play, X } from 'lucide-react';
 import { MediaItem, getImageUrl } from '../services/tmdb';
 import { isBigScreen } from '../services/deviceTier';
@@ -48,7 +47,7 @@ export default function ContinueRow({
   return (
     <div className="tv-row px-4 md:px-12 py-6">
       <RailHeader
-        title={t('Jump back in')} kicker="Your sessions"
+        title={'Jump back in'} kicker="Your sessions"
         canPrev={rail.canPrev} canNext={rail.canNext} onPrev={rail.prev} onNext={rail.next}
       />
 
