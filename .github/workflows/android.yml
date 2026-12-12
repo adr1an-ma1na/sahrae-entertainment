@@ -154,6 +154,26 @@ jobs:
 
       - name: Make gradlew executable
         run: chmod +x android/gradlew
+      # Maven Central refuses busy build servers (429, 2026-12-12): what was fetched
+      # before is kept, and Google's mirror of it is asked first.
+      - name: Keep Gradle's downloads between builds
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: gradle-${{ hashFiles('package-lock.json') }}-${{ github.run_id }}
+          restore-keys: gradle-
+      - name: Ask the mirror first
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/mirror.gradle <<'GRADLE'
+          allprojects {
+            buildscript { repositories { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } } }
+            repositories { maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' } }
+          }
+          GRADLE
+
       - name: Fetch Gradle (patiently)
         # The wrapper gives up after 10 s; a slow download failed every build on 2026-11-08.
         run: |
