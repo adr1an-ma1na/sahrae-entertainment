@@ -27,7 +27,7 @@ eq('something is playing', mayPrompt(now, now + 1500, true), false);
 
 console.log('words');
 eq('sizes', [sizeLabel(0), sizeLabel(400_000), sizeLabel(3_400_000), sizeLabel()], ['', 'Less than 1 MB', 'About 3 MB', '']);
-eq('each problem has its own words', new Set(['space', 'install', 'cancelled', 'bad', 'network'].map((p) => problemText(p, true))).size, 5);
+eq('each problem has its own words', new Set(['space', 'install', 'cancelled', 'bad', 'network', 'stuck'].map((p) => problemText(p, true))).size, 6);
 
 console.log('the parts agree');
 const read = (f) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
@@ -38,6 +38,7 @@ eq('the note is checked against the app\'s own certificate', /initVerify\(ownKey
 eq('the note goes up after its files', pub.indexOf('"$OUT/update.txt" --clobber') > pub.indexOf('"$OUT/$APKNAME" --clobber'), true);
 const main = read('android-overlay/app/src/main/java/com/sahrae/entertainment/MainActivity.java');
 eq('updated pages are chosen before the app starts', main.indexOf('Updater.pagesAtStart(') < main.indexOf('super.onCreate(savedInstanceState)') && main.includes('Updater.pagesAtStart('), true);
+eq('the guard against leaving the page lets an update through', /onJsBeforeUnload[^}]*if \(sSwapping\) \{ result\.confirm\(\)/.test(main), true);
 eq('the shell answers /__update', main.includes('path.startsWith("/__update")'), true);
 eq('Android lets Sahrae hand over a new version', read('android-overlay/app/src/main/AndroidManifest.xml').includes('android.permission.REQUEST_INSTALL_PACKAGES'), true);
 for (const [f, v, id] of [['android', 'phone', 'com.sahrae.entertainment'], ['android-tv', 'tv', 'com.sahrae.entertainment.tv']]) {

@@ -34,6 +34,7 @@ export function problemText(problem: string, tv: boolean): string {
   const device = tv ? 'TV' : 'device';
   if (problem === 'space') return `There is not enough free space on this ${device}. Free some up, then try again.`;
   if (problem === 'install') return `This ${device} would not open the installer. Please try again.`;
+  if (problem === 'stuck') return 'The update is ready. Close Sahrae and open it again to finish.';
   if (problem === 'cancelled') return 'The update was not installed yet. Nothing has changed.';
   if (problem === 'bad') return 'The update did not arrive in one piece. Please try again.';
   return 'The update could not be downloaded. Check your connection and try again.';

@@ -85,7 +85,11 @@ export async function runUpdate(u: Update, report: (p: Progress) => void): Promi
   if (u.kind === 'web') { report({ phase: 'loading', percent: -1, problem: '' }); await updateWebsite(); return; }
   replayOpening();
   let last = await bridge<Progress>('start');
+  let openingSince = 0;
   for (;;) {
+    // The new pages should have replaced this one by now: never sit here for good.
+    if (last?.phase === 'opening') openingSince ||= Date.now();
+    if (last?.phase === 'idle' || (openingSince && Date.now() - openingSince > 20_000)) last = { phase: 'error', percent: 0, problem: 'stuck' };
     if (!last) last = { phase: 'error', percent: 0, problem: 'network' };
     report(last);
     if (['error', 'cancelled', 'none'].includes(last.phase)) return;

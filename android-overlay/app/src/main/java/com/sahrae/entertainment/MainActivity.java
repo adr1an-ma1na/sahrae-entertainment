@@ -1989,9 +1989,14 @@ public class MainActivity extends BridgeActivity {
     private boolean reloadOnReturn = false;
 
     static boolean onScreen() { return sOnScreen; }
+    /** An update is opening other pages (openPages). */
+    private static volatile boolean sSwapping = false;
 
     /** Open other pages: a folder an update unpacked, or (null) the ones in the APK. */
     void openPages(String dir) {
+        // The "leave this page?" guard below refuses every departure; this one is ours.
+        sSwapping = true;
+        bridge.getWebView().postDelayed(() -> sSwapping = false, 15000);
         try {
             if (dir == null) bridge.setServerAssetPath(Bridge.DEFAULT_WEB_ASSET_DIR);
             else bridge.setServerBasePath(dir);
@@ -2613,6 +2618,7 @@ public class MainActivity extends BridgeActivity {
             // from our own app UI (localhost) so legitimate messages work.
             @Override
             public boolean onJsBeforeUnload(WebView view, String url, String message, JsResult result) {
+                if (sSwapping) { result.confirm(); return true; } // our own pages are being replaced
                 result.cancel(); // stay on the page, show nothing
                 return true;
             }
