@@ -25,6 +25,10 @@ export function webStep(running: string, published: unknown, tried: Tried | null
   return tried.times < 2 ? 'hard' : null;
 }
 
+/** A new app the viewer fetches themselves is mentioned once a day, not at every opening. */
+export const LATER_MS = 24 * 60 * 60_000;
+export const mayMention = (mentionedAt: number, now: number) => now - mentionedAt > LATER_MS;
+
 export const mayPrompt = (openedAt: number, now: number, busy: boolean) => !busy && now - openedAt <= PROMPT_WINDOW_MS;
 
 export const sizeLabel = (bytes?: number) => (!bytes || bytes <= 0 ? '' : bytes < 1e6 ? 'Less than 1 MB' : `About ${Math.round(bytes / 1e6)} MB`);
@@ -33,7 +37,7 @@ export const sizeLabel = (bytes?: number) => (!bytes || bytes <= 0 ? '' : bytes 
 export function problemText(problem: string, tv: boolean): string {
   const device = tv ? 'TV' : 'device';
   if (problem === 'space') return `There is not enough free space on this ${device}. Free some up, then try again.`;
-  if (problem === 'install') return `This ${device} would not open the installer. Please try again.`;
+  if (problem === 'install') return `This ${device} could not open the download. You can keep using Sahrae as it is.`;
   if (problem === 'stuck') return 'The update is ready. Close Sahrae and open it again to finish.';
   if (problem === 'cancelled') return 'The update was not installed yet. Nothing has changed.';
   if (problem === 'bad') return 'The update did not arrive in one piece. Please try again.';

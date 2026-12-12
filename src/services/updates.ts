@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { webStep, type Tried } from './updateCore.ts';
+import { mayMention, webStep, type Tried } from './updateCore.ts';
 
 /**
  * Updates from inside Sahrae (owner, 2026-12-12). The website compares its own
@@ -7,12 +7,13 @@ import { webStep, type Tried } from './updateCore.ts';
  * Updater.java), which reads a signed note. Offline, or on an app too old to
  * know the bridge, there is simply no update.
  */
-export interface Update { kind: 'web' | 'pages' | 'app'; bytes?: number; /** Android will first ask to let Sahrae install its update. */ ask?: boolean }
+export interface Update { kind: 'web' | 'pages' | 'app'; bytes?: number }
 export interface Progress { phase: string; percent: number; problem: string }
 
 const native = (() => { try { return Capacitor.isNativePlatform(); } catch { return false; } })();
 const RUNNING: string = (import.meta.env?.VITE_BUILD as string) || 'dev';
 const TRIED = 'sahrae.updateTried';
+const MENTIONED = 'sahrae.updateMentioned';
 
 async function bridge<T>(what: string): Promise<T | null> {
   try {
@@ -35,13 +36,18 @@ async function webUpdate(): Promise<Update | null> {
 }
 
 async function nativeUpdate(what: 'known' | 'check'): Promise<Update | null> {
-  const a = await bridge<{ next?: number; kind?: 'pages' | 'app'; bytes?: number; ask?: boolean }>(what);
-  return a?.next && a.kind ? { kind: a.kind, bytes: a.bytes, ask: a.ask } : null;
+  const a = await bridge<{ next?: number; kind?: 'pages' | 'app'; bytes?: number }>(what);
+  if (!a?.next || !a.kind) return null;
+  if (a.kind === 'app' && !mayMention(Number(localStorage.getItem(MENTIONED)) || 0, Date.now())) return null;
+  return { kind: a.kind, bytes: a.bytes };
 }
 
 /** What the last check already found: no network, so an update found too late last time is offered at once. */
 export const knownUpdate = () => (native ? nativeUpdate('known') : Promise.resolve(null));
 export const checkUpdate = () => (native ? nativeUpdate('check') : webUpdate());
+
+/** The viewer has seen that there is a new app to download. */
+export function mentioned(u: Update): void { if (u.kind === 'app') try { localStorage.setItem(MENTIONED, String(Date.now())); } catch { /* mentioned again at worst */ } }
 
 /** Tells the shell these pages work, so it keeps them. */
 export function pagesWork(): void { if (native) void bridge('ok'); }
@@ -83,7 +89,7 @@ async function updateWebsite(): Promise<void> {
 /** Does the update and reports as it goes. The page is replaced at the end, so this only ends on a problem. */
 export async function runUpdate(u: Update, report: (p: Progress) => void): Promise<void> {
   if (u.kind === 'web') { report({ phase: 'loading', percent: -1, problem: '' }); await updateWebsite(); return; }
-  replayOpening();
+  if (u.kind === 'pages') replayOpening();
   let last = await bridge<Progress>('start');
   let openingSince = 0;
   for (;;) {

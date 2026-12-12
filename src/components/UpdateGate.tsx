@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isTelevision } from '../tv/spatialNavigation';
 import { AWAY_MS, RECHECK_MS, mayPrompt, problemText, sizeLabel } from '../services/updateCore';
-import { checkUpdate, knownUpdate, pagesWork, runUpdate, type Progress, type Update } from '../services/updates';
+import { checkUpdate, knownUpdate, mentioned, pagesWork, runUpdate, type Progress, type Update } from '../services/updates';
 
 /** Something is playing that an update would cut off. */
 function busyNow(): boolean {
@@ -30,7 +30,7 @@ export default function UpdateGate() {
     let waiting: Update | null = null;
     const offer = (u: Update | null) => {
       if (off || showing.current || !u) return;
-      if (mayPrompt(openedAt, Date.now(), busyNow())) { waiting = null; showing.current = true; setUpdate(u); } else waiting = u;
+      if (mayPrompt(openedAt, Date.now(), busyNow())) { waiting = null; showing.current = true; mentioned(u); setUpdate(u); } else waiting = u;
     };
     const look = () => {
       checkedAt = Date.now();
@@ -74,12 +74,11 @@ export default function UpdateGate() {
 
   const size = sizeLabel(update.bytes);
   const percent = progress?.percent ?? 0;
-  const device = tv ? 'TV' : 'phone';
   const title = stopped ? 'Not updated yet' : !progress ? 'There is a new update' : phase === 'installing' ? 'Almost there' : phase === 'opening' ? 'Opening Sahrae' : 'Updating Sahrae';
   const text = stopped ? problemText(phase === 'cancelled' ? 'cancelled' : progress!.problem, tv)
-    : phase === 'installing' ? `Choose Update when your ${device} asks, then Open.`
+    : phase === 'installing' ? 'The download has opened in your browser. When it finishes, open it and choose Update.'
     : progress ? 'Please keep Sahrae open. This only takes a moment.'
-    : update.kind === 'app' ? `${update.ask ? `Press OK. This one time, your ${device} asks you to allow Sahrae: choose Settings, turn it on, then choose Update.` : `Press OK, then choose Update when your ${device} asks.`} You stay signed in and nothing is lost.`
+    : update.kind === 'app' ? 'This one is a new app. Press OK to download it in your browser, then install it over this one. You stay signed in and nothing is lost.'
     : 'Press OK and Sahrae opens on the new version. You stay signed in and nothing is lost.';
 
   return (
@@ -98,7 +97,7 @@ export default function UpdateGate() {
         {(!progress || stopped) && (
           <div className="mt-8 flex flex-col items-center gap-3">
             <button ref={button} onClick={go} data-tv-focusable data-tv-autofocus className="btn-gold min-w-48 px-10 py-3.5 rounded-full text-lg font-bold">{stopped ? 'Try again' : 'OK'}</button>
-            {stopped && <button onClick={close} data-tv-focusable className="px-6 py-3 rounded-full text-sm font-semibold text-zinc-300 hover:text-white">Open Sahrae without updating</button>}
+            {(stopped || update.kind === 'app') && <button onClick={close} data-tv-focusable className="px-6 py-3 rounded-full text-sm font-semibold text-zinc-300 hover:text-white">Open Sahrae without updating</button>}
           </div>
         )}
       </div>

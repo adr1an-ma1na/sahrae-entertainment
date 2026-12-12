@@ -6,12 +6,9 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.net.Uri;
-import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Base64;
-
-import androidx.core.content.FileProvider;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -42,13 +39,13 @@ import java.util.zip.ZipInputStream;
  * app's pages (a zip of a few MB) and the whole APK. Almost every release only
  * changes the pages, so the app swaps those in by itself and reloads, with no
  * Android prompt. When the native part changed (the "shell" id differs), the
- * APK is downloaded instead and handed to Android's installer, over the top of
- * the installed app, so nobody loses their sign-in.
+ * app only opens the APK's download link in the browser: Sahrae does not
+ * install apps and does not ask for the permission to (2026-12-12).
  *
  * Safety:
  *  - the note is signed with the key the APK itself is signed with, and checked
  *    against this app's own certificate, so nobody else can publish an update;
- *  - both files must match the SHA-256 in the note;
+ *  - the pages must match the SHA-256 in the note;
  *  - new pages are on trial until they report that the app is up
  *    (/__update?do=ok). If they never do, the previous ones come back and that
  *    build is not offered again;
@@ -156,8 +153,6 @@ final class Updater {
         o.put("next", note.getInt("build"));
         o.put("kind", app ? "app" : "pages");
         o.put("bytes", note.getLong(app ? "apkBytes" : "webBytes"));
-        // Android asks once, the first time Sahrae installs its own update; the page says so beforehand.
-        if (app && Build.VERSION.SDK_INT >= 26) o.put("ask", !c.getPackageManager().canRequestPackageInstalls());
         return o;
     }
 
@@ -184,7 +179,7 @@ final class Updater {
         deleteTree(downloads(c));
     }
 
-    /** Back from Android's installer with the same app still running: it was not installed. */
+    /** Back from the browser with the same app still running: it was not installed. */
     static void onResume() { if ("installing".equals(phase)) phase = "cancelled"; }
 
     // ── The note ─────────────────────────────────────────────────────────
@@ -251,25 +246,22 @@ final class Updater {
         if (n == null) throw new Problem("network");
         if (!isNewer(c, n)) { phase = "none"; return; }
         final int build = n.getInt("build");
-        final boolean app = needsApk(c, n);
-        File file = new File(downloads(c), app ? "Sahrae-" + build + ".apk" : "pages-" + build + ".zip");
-        File[] old = downloads(c).listFiles();
-        if (old != null) for (File f : old) if (!f.getName().startsWith(file.getName())) f.delete();
-        String tag = n.getString("tag");
-        fetchFile(BASE + tag + "/" + n.getString(app ? "apk" : "web"), file,
-            n.getLong(app ? "apkBytes" : "webBytes"), n.getString(app ? "apkSha" : "webSha"));
-        percent = 100;
+        final String files = BASE + n.getString("tag") + "/";
 
-        if (app) {
-            Uri uri = FileProvider.getUriForFile(c, c.getPackageName() + ".fileprovider", file);
-            Intent i = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        if (needsApk(c, n)) {
+            Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse(files + n.getString("apk")));
             a.runOnUiThread(() -> {
                 try { a.startActivity(i); phase = "installing"; }
                 catch (Throwable t) { problem = "install"; phase = "error"; }
             });
             return;
         }
+
+        File file = new File(downloads(c), "pages-" + build + ".zip");
+        File[] old = downloads(c).listFiles();
+        if (old != null) for (File f : old) if (!f.getName().startsWith(file.getName())) f.delete();
+        fetchFile(files + n.getString("web"), file, n.getLong("webBytes"), n.getString("webSha"));
+        percent = 100;
 
         File dir = webDir(c, build), tmp = new File(webRoot(c), build + ".new");
         deleteTree(tmp); deleteTree(dir);

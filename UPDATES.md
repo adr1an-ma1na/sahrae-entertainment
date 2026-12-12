@@ -6,7 +6,7 @@ Merging to `main` is all it takes. Nobody sends a file or deletes the app.
 | --- | --- |
 | Website | On opening, the page compares its build with `version.json`. Newer: "There is a new update", OK, it reloads on the new version. |
 | Phone and TV apps, most releases | On opening, the app reads a signed note. Newer: OK, about 1 MB of pages is fetched and the app reopens on them. No Android prompt. |
-| Phone and TV apps, when the native part changed | OK downloads the whole APK (about 10 MB) and hands it to Android's installer, over the installed app. Android asks for "Update", and the first time also to allow Sahrae to install. |
+| Phone and TV apps, when the native part changed | Mentioned once a day, and can be skipped. OK opens the APK's download in the browser; the viewer installs it over the app. Sahrae itself does not install apps. |
 
 No newer version: nothing is shown and nothing waits. Found more than 25 seconds
 after opening, or while something plays: it is offered the next time Sahrae opens.
