@@ -74,11 +74,12 @@ export default function UpdateGate() {
 
   const size = sizeLabel(update.bytes);
   const percent = progress?.percent ?? 0;
+  const device = tv ? 'TV' : 'phone';
   const title = stopped ? 'Not updated yet' : !progress ? 'There is a new update' : phase === 'installing' ? 'Almost there' : phase === 'opening' ? 'Opening Sahrae' : 'Updating Sahrae';
   const text = stopped ? problemText(phase === 'cancelled' ? 'cancelled' : progress!.problem, tv)
-    : phase === 'installing' ? `Choose Update when your ${tv ? 'TV' : 'phone'} asks, then Open.`
+    : phase === 'installing' ? `Choose Update when your ${device} asks, then Open.`
     : progress ? 'Please keep Sahrae open. This only takes a moment.'
-    : update.kind === 'app' ? `Press OK, then choose Update when your ${tv ? 'TV' : 'phone'} asks. You stay signed in and nothing is lost.`
+    : update.kind === 'app' ? `${update.ask ? `Press OK. This one time, your ${device} asks you to allow Sahrae: choose Settings, turn it on, then choose Update.` : `Press OK, then choose Update when your ${device} asks.`} You stay signed in and nothing is lost.`
     : 'Press OK and Sahrae opens on the new version. You stay signed in and nothing is lost.';
 
   return (

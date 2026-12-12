@@ -7,7 +7,7 @@ import { webStep, type Tried } from './updateCore.ts';
  * Updater.java), which reads a signed note. Offline, or on an app too old to
  * know the bridge, there is simply no update.
  */
-export interface Update { kind: 'web' | 'pages' | 'app'; bytes?: number }
+export interface Update { kind: 'web' | 'pages' | 'app'; bytes?: number; /** Android will first ask to let Sahrae install its update. */ ask?: boolean }
 export interface Progress { phase: string; percent: number; problem: string }
 
 const native = (() => { try { return Capacitor.isNativePlatform(); } catch { return false; } })();
@@ -35,8 +35,8 @@ async function webUpdate(): Promise<Update | null> {
 }
 
 async function nativeUpdate(what: 'known' | 'check'): Promise<Update | null> {
-  const a = await bridge<{ next?: number; kind?: 'pages' | 'app'; bytes?: number }>(what);
-  return a?.next && a.kind ? { kind: a.kind, bytes: a.bytes } : null;
+  const a = await bridge<{ next?: number; kind?: 'pages' | 'app'; bytes?: number; ask?: boolean }>(what);
+  return a?.next && a.kind ? { kind: a.kind, bytes: a.bytes, ask: a.ask } : null;
 }
 
 /** What the last check already found: no network, so an update found too late last time is offered at once. */

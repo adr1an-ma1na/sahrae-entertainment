@@ -156,6 +156,8 @@ final class Updater {
         o.put("next", note.getInt("build"));
         o.put("kind", app ? "app" : "pages");
         o.put("bytes", note.getLong(app ? "apkBytes" : "webBytes"));
+        // Android asks once, the first time Sahrae installs its own update; the page says so beforehand.
+        if (app && Build.VERSION.SDK_INT >= 26) o.put("ask", !c.getPackageManager().canRequestPackageInstalls());
         return o;
     }
 
