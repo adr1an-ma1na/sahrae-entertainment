@@ -41,7 +41,7 @@ eq('the push lasts until the dive', num(/hz-push ([\d.]+)s/, block) * 1000, out)
 console.log('\nthe sound');
 eq('made on the device: no recording fetched', /https?:\/\/|\.mp3|\.wav|\.ogg|fetch\(/.test(snd), false);
 eq('can be turned off', snd.includes("export const introSoundOn") && readFileSync('src/components/SettingsView.tsx', 'utf8').includes('Intro sound'), true);
-eq('late sound is dropped, not played out of step', snd.includes('if (late > 0.4) { stopIntro(0); return; }'), true);
+eq('late sound is dropped, not played out of step', snd.includes('if (late > LATEST) { stopIntro(0); return; }') && Number(/LATEST = ([\d.]+)/.exec(snd)[1]) < 1.25, true);
 eq('a skip fades it', tsx.includes('stopIntro(0.35)'), true);
 eq('nothing is scheduled before the audio clock began (a RangeError silenced it)', /\.(setValueAtTime\([^)]*, |start\()(t0|hit)\)/.test(snd), false);
 

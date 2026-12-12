@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { isTelevision } from '../tv/spatialNavigation';
-import { diveSound, playIntro, releaseIntro, stopIntro } from '../services/introSound';
+import { diveSound, playIntro, releaseIntro, stopIntro, wakeIntro } from '../services/introSound';
 import { SUN_WAIT_MS, SUN_WAIT_TV_MS, startSun, sunCandidate, type SunHandle } from '../services/sunIntro';
 
 /**
@@ -52,10 +52,22 @@ const WORD = 'SAHRAE';
 /**
  * The intro plays once per visit. A reload (a newer library from the cloud, a
  * language change, recovering from an error) does not play it again; opening
- * the app afresh does.
+ * the app afresh does. A browser that brings back yesterday's tabs brings back
+ * their notes too, so this one carries the time the page was last left, and a
+ * page left half an hour ago is a new visit.
  */
 const PLAYED_KEY = 'sahrae.introPlayed';
-const playedThisVisit = () => { try { return sessionStorage.getItem(PLAYED_KEY) === '1'; } catch { return false; } };
+const VISIT_MS = 30 * 60_000;
+const markPlayed = () => { try { sessionStorage.setItem(PLAYED_KEY, String(Date.now())); } catch { /* plays again next reload */ } };
+const playedBefore = (() => {
+  try {
+    const on = Date.now() - Number(sessionStorage.getItem(PLAYED_KEY) || 0) < VISIT_MS;
+    window.addEventListener('pagehide', () => { if (sessionStorage.getItem(PLAYED_KEY)) markPlayed(); });
+    return on;
+  } catch { return false; }
+})();
+let playedNow = false;
+const playedThisVisit = () => playedBefore || playedNow;
 
 /** One scene unit: a hundredth of the largest 16:9 frame that fits the screen's width. */
 const sceneUnit = () => {
@@ -149,7 +161,7 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
     const start = () => {
       if (started) return;
       started = true;
-      try { sessionStorage.setItem(PLAYED_KEY, '1'); } catch { /* plays again next reload */ }
+      playedNow = true; markPlayed();
       // The scene's clock starts here, the sound's with it.
       rootRef.current?.classList.add('hz-go');
       setGo(true);
@@ -188,6 +200,7 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
     };
     // The 3D sun first draws its opening frame in its worker; the clock starts once it has,
     // or, if this device cannot draw it sharp and smooth, the scene above starts instead.
+    if (!reduce) wakeIntro();
     if (sunWanted && canvasRef.current) {
       startSun(canvasRef.current, isTelevision() ? SUN_WAIT_TV_MS : SUN_WAIT_MS).then((h) => {
         if (gone) { h?.stop(); return; }

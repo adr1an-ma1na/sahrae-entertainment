@@ -22,8 +22,30 @@
 /** Stored per device: which detail the graphics chip keeps up with at full sharpness. */
 // v2 (2026-12-10): devices turned off under the old rules (TV boxes with 2 GB, a 0.7 s
 // start on a TV) are measured afresh.
-export const SUN_KEY = 'sahrae.introSun.v2';
-export type SunTier = 'full' | 'lite' | 'off';
+// v3 (2026-12-12): a few held-up frames while the home page loaded turned the sun off for a
+// week, on nearly every device after two launches. Everyone starts afresh under the new rule.
+export const SUN_KEY = 'sahrae.introSun.v3';
+/**
+ * full: every detail, up to 1080 lines. lite: less surface detail, the same pixels.
+ * low: lite at 720 lines. calm: low, drawn at a steady 30 a second (the name and the
+ * welcome stay at the screen's own rate). off: this device cannot draw it at all.
+ */
+export type SunTier = 'full' | 'lite' | 'low' | 'calm' | 'off';
+/** The tier for a device whose frames really were slow this time: one step down, never off. */
+export function stepDown(t: SunTier | undefined): SunTier {
+  return t === 'full' ? 'lite' : t === 'lite' ? 'low' : 'calm';
+}
+/**
+ * Whether a launch was slow because of the sun. Not a handful of late frames: the home
+ * page is being built during the opening and holds up a few on any device. Slow is one
+ * frame in five late, or an ordinary frame taking longer than a 40-a-second one.
+ */
+export function wasSlow(gaps: number[]): { slow: boolean; median: number; worst: number; missed: number } {
+  const g = [...gaps].sort((a, b) => a - b);
+  const median = g[Math.floor(g.length / 2)] ?? 0;
+  const missed = g.filter((x) => x > median * 1.7 && x > 20).length;
+  return { slow: g.length > 12 && (missed / g.length > 0.2 || median > 25), median, worst: g[g.length - 1] ?? 0, missed };
+}
 
 /** The sharpest the sun is drawn: 1080 lines (1920 × 1080 pixels at most). */
 export const MAX_LINES = 1080;
@@ -37,11 +59,11 @@ export const MIN_LINES = 720;
  * all; never below 720 lines unless the screen itself is smaller (drawing
  * more pixels than the screen has only wastes the graphics chip).
  */
-export function renderSize(cssW: number, cssH: number, dpr: number): { w: number; h: number } {
+export function renderSize(cssW: number, cssH: number, dpr: number, maxLines = MAX_LINES): { w: number; h: number } {
   const r = dpr > 0 && Number.isFinite(dpr) ? dpr : 1;
   const pw = Math.max(1, Math.round(cssW * r)), ph = Math.max(1, Math.round(cssH * r));
   const short = Math.min(pw, ph);
-  let k = Math.min(1, MAX_LINES / short);
+  let k = Math.min(1, maxLines / short);
   if (pw * ph * k * k > MAX_PIXELS) k = Math.sqrt(MAX_PIXELS / (pw * ph));
   k = Math.max(k, Math.min(1, MIN_LINES / short));
   return { w: Math.round(pw * k), h: Math.round(ph * k) };

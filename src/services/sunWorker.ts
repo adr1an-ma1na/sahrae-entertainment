@@ -8,11 +8,11 @@
  * welcome are page layers moved by the graphics chip alone, so they never wait
  * either.
  *
- * Messages in:  init {canvas, w, h, hz, tier}, go {at}, out {at}, tilt {x, y},
+ * Messages in:  init {canvas, w, h, low, hz, tier}, go {at}, out {at}, tilt {x, y},
  *               size {w, h, hz}, stop.
  * Messages out: ready {tier}, fail {why, tier?}, frames {median, worst, missed, count}, slow, lost.
  */
-import { DEFAULT_PALETTE, FS, HEAVY, VS, makeNoise, sunState, type SunPalette, type SunState, type SunTier } from './sunCore';
+import { DEFAULT_PALETTE, FS, HEAVY, VS, makeNoise, sunState, wasSlow, type SunPalette, type SunState, type SunTier } from './sunCore';
 
 type Scope = {
   postMessage(m: unknown): void;
@@ -22,7 +22,9 @@ type Scope = {
 const scope = self as unknown as Scope;
 
 /** Milliseconds a frame of the heaviest moment may take: room to spare within a 60 Hz frame (16.7 ms). */
-const FULL_MS = 8, LITE_MS = 10;
+const FULL_MS = 8, LITE_MS = 10, LOW_MS = 12;
+/** …and within a steady 30 a second (33 ms), on the weakest chips. */
+const CALM_MS = 28;
 
 let cv: OffscreenCanvas | null = null;
 let gl: WebGLRenderingContext | null = null;
@@ -36,6 +38,8 @@ let startAt = 0, outAt = -1, running = false;
 const aim = [0, 0], tilt = [0, 0];
 const gaps: number[] = [];
 let lastFrame = 0, judged = false;
+/** The calm tier draws every second frame: a steady 30, not an uneven 40. */
+let calm = false, odd = false;
 
 const clock = () => performance.timeOrigin + performance.now();
 const nextFrame = (cb: () => void) => (scope.requestAnimationFrame ? scope.requestAnimationFrame(() => cb()) : setTimeout(cb, 16));
@@ -126,18 +130,17 @@ function frame(): void {
   const t = Math.max(0, (now - startAt) / 1000);
   const o = outAt < 0 ? -1 : Math.max(0, (now - outAt) / 1000);
   tilt[0] += (aim[0] - tilt[0]) * 0.08; tilt[1] += (aim[1] - tilt[1]) * 0.08;
-  draw(sunState(t, o, hzY), t);
-  // Watching for missed frames while the scene arrives: if this device misses
-  // several, next time it draws less detail (or the CSS opening), never fewer pixels.
+  odd = !odd;
+  if (!calm || odd || o >= 0.7) draw(sunState(t, o, hzY), t);
+  // Watching how it keeps up while the scene arrives: a device that is really slow
+  // draws a lighter sun next time (sunCore wasSlow, stepDown); it is never turned off.
   if (lastFrame && t < 3) gaps.push(now - lastFrame);
   lastFrame = now;
   if (!judged && t >= 3 && gaps.length > 12) {
     judged = true;
-    const g = gaps.slice(3).sort((a, b) => a - b);
-    const base = g[Math.floor(g.length / 2)];
-    const missed = g.filter((x) => x > base * 1.7 && x > 20).length;
-    scope.postMessage({ type: 'frames', median: Math.round(base * 10) / 10, worst: Math.round(g[g.length - 1]), missed, count: g.length });
-    if (missed >= 3) scope.postMessage({ type: 'slow' });
+    const g = gaps.slice(3), r = wasSlow(g);
+    scope.postMessage({ type: 'frames', median: Math.round(r.median * 10) / 10, worst: Math.round(r.worst), missed: r.missed, count: g.length });
+    if (r.slow) scope.postMessage({ type: 'slow' });
   }
   if (o > 1.2) { running = false; return; }
   nextFrame(frame);
@@ -155,15 +158,24 @@ scope.onmessage = (e: MessageEvent) => {
         if (!gl) { scope.postMessage({ type: 'fail', why: 'no webgl' }); return; }
         (cv as unknown as EventTarget).addEventListener('webglcontextlost', () => { running = false; scope.postMessage({ type: 'lost' }); });
         setup();
-        let tier: SunTier = m.tier === 'full' || m.tier === 'lite' ? m.tier : 'full';
-        compile(tier === 'lite');
+        let tier: SunTier = m.tier && m.tier !== 'off' ? m.tier : 'full';
+        const small = () => { if (cv && m.low) { cv.width = m.low.w; cv.height = m.low.h; aspect(); } };
+        compile(tier !== 'full');
+        if (tier === 'low' || tier === 'calm') small();
         if (!m.tier) {
           // First time on this device: measure the heaviest frame at full sharpness.
           if (measure() > FULL_MS) {
             tier = 'lite'; compile(true);
-            if (measure() > LITE_MS) { scope.postMessage({ type: 'fail', why: 'slow', tier: 'off' }); return; }
+            if (measure() > LITE_MS) {
+              // 720 lines, then 720 lines at a steady 30. Only a chip that cannot do that goes without.
+              tier = 'low'; small();
+              const ms = measure();
+              if (ms > CALM_MS) { scope.postMessage({ type: 'fail', why: 'slow', tier: 'off' }); return; }
+              if (ms > LOW_MS) tier = 'calm';
+            }
           }
         }
+        calm = tier === 'calm';
         draw(sunState(0, -1, hzY), 0); // the first frame: the night before the dawn
         scope.postMessage({ type: 'ready', tier });
       } catch (err) {

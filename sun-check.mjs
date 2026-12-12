@@ -4,7 +4,7 @@
 // whatsoever"). The sharpness rule, the timeline, the surface texture, the drawing
 // program's safety on weak graphics chips, and how the opening uses it.
 import { readFileSync } from 'node:fs';
-import { DEFAULT_PALETTE, FS, HEAVY, MAX_LINES, MIN_LINES, SUN_REST, SUN_TIMES, VS, emissive, horizonY, makeNoise, renderSize, sunPalette, sunState } from './src/services/sunCore.ts';
+import { DEFAULT_PALETTE, FS, HEAVY, MAX_LINES, MIN_LINES, SUN_REST, SUN_TIMES, VS, emissive, horizonY, makeNoise, renderSize, stepDown, sunPalette, sunState, wasSlow } from './src/services/sunCore.ts';
 
 let pass = 0, fail = 0;
 const eq = (name, a, b) => { if (JSON.stringify(a) === JSON.stringify(b)) { pass++; console.log('  ok', name); } else { fail++; console.log('  FAIL', name, JSON.stringify(a), '!=', JSON.stringify(b)); } };
@@ -73,14 +73,20 @@ const wk = read('src/services/sunWorker.ts'), ctl = read('src/services/sunIntro.
 eq('the canvas is handed to a worker', ctl.includes('transferControlToOffscreen()') && ctl.includes("new Worker(new URL('./sunWorker.ts', import.meta.url)"), true);
 eq('only the worker draws', [wk.includes("getContext('webgl'"), /getContext\(/.test(tsx), /getContext\(/.test(ctl)], [true, false, false]);
 eq('it keeps its own frame clock', wk.includes('scope.requestAnimationFrame'), true);
-eq('each device measured once at full sharpness: full detail, less detail, or the CSS opening', wk.includes('measure() > FULL_MS') && wk.includes('measure() > LITE_MS') && wk.includes("tier: 'off'"), true);
-eq('missed frames lower the detail next time, never the sharpness', wk.includes("type: 'slow'") && ctl.includes("cur?.tier === 'lite' ? 'off' : 'lite'"), true);
+eq('each device measured once: full detail, less, 720 lines, a steady 30, and only then the CSS opening', ['measure() > FULL_MS', 'measure() > LITE_MS', 'ms > CALM_MS', 'ms > LOW_MS'].every((x) => wk.includes(x)) && wk.includes("tier: 'off'"), true);
+const steady = (n, late) => [...Array(n - late).fill(16.7), ...Array(late).fill(60)];
+eq('a few frames held up while the home page loads are not a slow device (the bug that turned the sun off)', [wasSlow(steady(176, 3)).slow, wasSlow([...steady(150, 5), 371]).slow, wasSlow(steady(176, 20)).slow], [false, false, false]);
+eq('a device that is really slow is', [wasSlow(steady(100, 30)).slow, wasSlow(Array(60).fill(34)).slow], [true, true]);
+eq('it then gets a lighter sun, never none, however many launches', ['full', 'lite', 'low', 'calm'].map(stepDown), ['lite', 'low', 'calm', 'calm']);
+eq('and the page uses that rule', ctl.includes('tier: stepDown(readStored()?.tier)') && wk.includes("if (r.slow) scope.postMessage({ type: 'slow' });"), true);
+eq('the lighter sun is still 720 lines', [short(renderSize(1920, 1080, 1, MIN_LINES)), short(renderSize(412, 915, 2.625, MIN_LINES))], [720, 720]);
+eq('an answer that came while the page was busy still counts', ctl.includes('window.setTimeout(() => window.setTimeout(giveUp, 60), waitMs)'), true);
 eq('the canvas is sized by the sharpness rule, not stretched', ctl.includes('renderSize(w, h, window.devicePixelRatio || 1)') && ctl.includes('canvas.width = size.w; canvas.height = size.h;'), true);
 eq('a device that cannot keeps the CSS opening', tsx.includes("setSun(h ? 'on' : 'off')") && tsx.includes("sun !== 'off' ? 'hz-sun3d' : ''"), true);
 eq('not when less motion is asked for; 2 GB (low-gfx, most TV boxes) does not rule it out (owner, 2026-12-10)', tsx.includes('!playedThisVisit() && !reduce && sunCandidate()') && !tsx.includes('!plain && !reduce && sunCandidate()'), true);
 eq('ruled out only by no graphics chip or a renderer that crashed', ctl.includes('if (safeGraphicsRequested() || gpuReport().software) return false;'), true);
-eq('a TV gets longer to start the worker', tsx.includes('isTelevision() ? SUN_WAIT_TV_MS : SUN_WAIT_MS') && /SUN_WAIT_TV_MS = 1800/.test(ctl), true);
-eq('a device that could not draw it tries again after a week; old measurements start afresh', ctl.includes('Date.now() - (s.at || 0) < SUN_RETRY_MS') && read('src/services/sunCore.ts').includes("SUN_KEY = 'sahrae.introSun.v2'"), true);
+eq('a TV gets longer to start the worker', tsx.includes('isTelevision() ? SUN_WAIT_TV_MS : SUN_WAIT_MS') && /SUN_WAIT_TV_MS = 3000/.test(ctl), true);
+eq('a device that could not draw it tries again the next day; old measurements start afresh', ctl.includes('Date.now() - (s.at || 0) < SUN_RETRY_MS') && read('src/services/sunCore.ts').includes("SUN_KEY = 'sahrae.introSun.v3'"), true);
 eq('the clock starts after its first frame is drawn, sound with it', tsx.includes("sunRef.current?.go();\n      if (!reduce) playIntro(performance.now());"), true);
 eq('the dive starts with the page\'s, and with a skip', tsx.includes("setPhase('out'); diveSound(); sunRef.current?.out();") && tsx.includes('stopIntro(0.35);\n      sunRef.current?.out();'), true);
 eq('the worker is let go once the app shows', tsx.includes("if (phase === 'done') { sunRef.current?.stop();"), true);
@@ -98,7 +104,7 @@ eq('no fixed colour left in the scene: sky, sun, corona, dunes and line are the 
 eq('the light is laid over the sky, never past white (a light sky stays light)', FS.includes('col = 1.0 - (1.0 - bg) * exp(-col * (1.25 - 0.55 * uLight));'), true);
 eq('the page reads the theme\'s colours and hands them to the scene', ctl.includes("read('--acc-rgb', true)") && ctl.includes("read('--logo-hi')") && ctl.includes('tier: known, pal }') && wk.includes('if (m.pal) pal = m.pal as SunPalette;') && wk.includes('  colours();'), true);
 eq('the canvas is shown at the screen\'s size, never scaled by the dive', css.includes('.hz-sun3d .hz-canvas { position: absolute; inset: 0; width: 100%; height: 100%;') && tsx.indexOf('className="hz-canvas"') < tsx.indexOf('className="hz-scene"'), true);
-eq('a launch out of sight (app swapped away, background tab) never marks the device too slow', ctl.includes("document.addEventListener('visibilitychange', onVis);") && ctl.includes('if (!wasHidden) {\n        const miss') && ctl.includes("if (m.type === 'slow') {\n        // Missed frames this time: next time, less detail (still full sharpness), then the CSS opening.\n        if (wasHidden) return;"), true);
+eq('a launch out of sight (app swapped away, background tab) never marks the device too slow', ctl.includes("document.addEventListener('visibilitychange', onVis);") && ctl.includes('if (!wasHidden) {\n        const miss') && ctl.includes('never none.\n        if (wasHidden) return;'), true);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

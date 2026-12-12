@@ -53,26 +53,39 @@ function room(c: Ctx, seconds = 2.6): AudioBuffer {
 const ramp = (p: AudioParam, at: number, v: number, kind: 'lin' | 'exp' = 'exp') => (kind === 'exp' ? p.exponentialRampToValueAtTime(Math.max(v, 0.0001), at) : p.linearRampToValueAtTime(v, at));
 
 /**
+ * Wakes the device's sound while the opening gets ready, so it is there on the
+ * first frame: on a phone or a TV box starting cold it takes longer than the
+ * opening could wait for it, and the launch was silent.
+ */
+export function wakeIntro(): void {
+  if (!introSoundOn() || ctx) return;
+  const AC: typeof AudioContext | undefined = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+  if (!AC) return;
+  try { ctx = new AC({ latencyHint: 'interactive' }); void ctx.resume().catch(() => {}); } catch { ctx = null; }
+}
+
+/** The latest the sound may join (seconds in): still before SAHRAE lands (HIT), on the scene's clock. */
+const LATEST = 0.9;
+
+/**
  * Starts the opening's sound, in time with a scene that started at `startedAt`
- * (performance.now()). The device's sound may take a moment to wake; up to
- * 0.4 s late it still starts, placed on the scene's clock; later than that,
- * or with no touch yet, the opening stays silent rather than out of step.
+ * (performance.now()). Should the device's sound still be waking it joins the
+ * scene where the scene is, up to LATEST; later than that, or with no touch
+ * yet in a browser, the opening stays silent rather than out of step.
  */
 export function playIntro(startedAt = performance.now()): void {
   if (!introSoundOn()) return;
-  const AC: typeof AudioContext | undefined = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-  if (!AC) return;
-  let c: Ctx;
-  try { c = new AC({ latencyHint: 'interactive' }); } catch { return; }
-  ctx = c;
+  wakeIntro();
+  const c = ctx;
+  if (!c) return;
   const go = () => {
     if (ctx !== c) return; // skipped meanwhile
     const late = (performance.now() - startedAt) / 1000;
-    if (late > 0.4) { stopIntro(0); return; }
+    if (late > LATEST) { stopIntro(0); return; }
     schedule(c, c.currentTime + 0.01 - late);
   };
   if (c.state === 'running') { go(); return; }
-  const giveUp = window.setTimeout(() => { if (ctx === c && c.state !== 'running') stopIntro(0); }, 400);
+  const giveUp = window.setTimeout(() => { if (ctx === c && c.state !== 'running') stopIntro(0); }, LATEST * 1000);
   c.resume().then(() => { clearTimeout(giveUp); if (c.state === 'running') go(); }).catch(() => {});
 }
 
