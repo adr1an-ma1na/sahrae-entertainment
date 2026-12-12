@@ -149,6 +149,9 @@ jobs:
       - name: Sync Capacitor
         run: npx cap sync android
 
+      - name: Stamp where this app finds its updates
+        run: node .github/scripts/update-stamp.mjs phone "${{ github.ref_name }}"
+
       - name: Make gradlew executable
         run: chmod +x android/gradlew
       - name: Fetch Gradle (patiently)
@@ -287,6 +290,16 @@ jobs:
 
           Built from ${{ github.sha }}." \
             --target "${{ github.sha }}"
+
+      # What installed apps update from (Updater.java): no more sending APK files.
+      - name: Publish the in-app update
+        if: steps.have_release_secrets.outputs.present == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: bash .github/scripts/publish-update.sh phone com.sahrae.entertainment ${{ github.run_number }} "${{ steps.locate_release.outputs.apk_path }}"
 
   # ------------------------------------------------------------------
   # Plain build: stock Capacitor, exactly the recipe that works in the

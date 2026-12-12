@@ -67,7 +67,9 @@ const playedBefore = (() => {
   } catch { return false; }
 })();
 let playedNow = false;
-const playedThisVisit = () => playedBefore || playedNow;
+/** Not under the update screen either: it plays on the new version. */
+const updating = () => typeof document !== 'undefined' && document.documentElement.classList.contains('update-open');
+const playedThisVisit = () => playedBefore || playedNow || updating();
 
 /** One scene unit: a hundredth of the largest 16:9 frame that fits the screen's width. */
 const sceneUnit = () => {
@@ -230,6 +232,7 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
     const onMove = (e: PointerEvent) => aim(e.clientX / window.innerWidth * 2 - 1, e.clientY / window.innerHeight * 2 - 1);
     const onTilt = (e: DeviceOrientationEvent) => { if (e.gamma == null || e.beta == null) return; aim(e.gamma / 30, (e.beta - 45) / 30); };
     const onKey = (e: KeyboardEvent) => {
+      if (updating()) return; // the update screen is in front
       const k = e.key;
       if (k === 'Enter' || k === ' ' || k === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); skipRef.current(); return; }
       const d: Record<string, [number, number]> = { ArrowLeft: [-0.6, 0], ArrowRight: [0.6, 0], ArrowUp: [0, -0.6], ArrowDown: [0, 0.6] };
@@ -242,7 +245,11 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
     window.addEventListener('pointermove', onMove, { passive: true });
     window.addEventListener('deviceorientation', onTilt);
     window.addEventListener('keydown', onKey, true);
+    // An update is offered first; the opening plays on the new version (UpdateGate).
+    const onUpdate = () => skipRef.current();
+    window.addEventListener('sahrae:update-open', onUpdate);
     return () => {
+      window.removeEventListener('sahrae:update-open', onUpdate);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('deviceorientation', onTilt);
       window.removeEventListener('keydown', onKey, true);

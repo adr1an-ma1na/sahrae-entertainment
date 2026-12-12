@@ -82,6 +82,10 @@
     <!-- The equaliser, on the phone's audio output (AudioFx.java). -->
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
 
+    <!-- Updates from inside the app: lets Sahrae hand a new version to Android's
+         installer (Updater.java). Android asks the viewer before installing. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+
     <!-- Run on phones, tablets, laptops (Chromebook) AND Android TV.
          Declaring these as NOT required keeps the app installable everywhere. -->
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />

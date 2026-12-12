@@ -4,6 +4,7 @@ installStorageGuard();
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import UpdateGate from './components/UpdateGate.tsx';
 import './index.css';
 import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { AuthProvider } from './hooks/useAuth.tsx';
@@ -51,6 +52,7 @@ createRoot(document.getElementById('root')!).render(
         <RadioProvider>
           <MusicProvider>
             <App />
+            <UpdateGate />
           </MusicProvider>
         </RadioProvider>
       </AuthProvider>

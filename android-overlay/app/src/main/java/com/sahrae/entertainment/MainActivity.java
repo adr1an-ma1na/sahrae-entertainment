@@ -1988,9 +1988,20 @@ public class MainActivity extends BridgeActivity {
     /** The renderer went while the app was in the background: reload on return. */
     private boolean reloadOnReturn = false;
 
+    static boolean onScreen() { return sOnScreen; }
+
+    /** Open other pages: a folder an update unpacked, or (null) the ones in the APK. */
+    void openPages(String dir) {
+        try {
+            if (dir == null) bridge.setServerAssetPath(Bridge.DEFAULT_WEB_ASSET_DIR);
+            else bridge.setServerBasePath(dir);
+        } catch (Throwable ignore) {}
+    }
+
     @Override
     public void onResume() {
         super.onResume();
+        Updater.onResume();
         sOnScreen = true;
         bgLog("Sahrae back on screen");
         tellPageAway(false);
@@ -2231,6 +2242,9 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         installCrashRecorder();
         collectLastExitReason();
+        // Pages an update brought (Updater.java); without one, the pages in the APK.
+        String pages = Updater.pagesAtStart(getApplicationContext());
+        if (pages != null) bridgeBuilder.setServerPath(new com.getcapacitor.ServerPath(com.getcapacitor.ServerPath.PathType.BASE_PATH, pages));
         try {
             super.onCreate(savedInstanceState);
         } catch (Throwable startupFailure) {
@@ -2408,6 +2422,9 @@ public class MainActivity extends BridgeActivity {
                         } else if (path.startsWith("/__embedhosts")) {
                             int n = addEmbedHosts(u.getQueryParameter("h"));
                             return DownloadStore.json("{\"ok\":true,\"added\":" + n + "}");
+                        } else if (path.startsWith("/__update")) {
+                            // Updates from inside the app (Updater.java, src/services/updates.ts).
+                            return DownloadStore.json(Updater.bridge(MainActivity.this, u));
                         } else if (path.startsWith("/__traffic")) {
                             // Bytes this app has received since the phone started: the page
                             // takes the difference over a viewing to show what it cost.

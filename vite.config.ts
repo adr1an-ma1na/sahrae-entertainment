@@ -12,6 +12,9 @@ export default defineConfig(() => {
   // via an env var that ONLY the Pages workflow sets.
   const base = process.env.GH_PAGES === '1' ? '/sahrae-entertainment/' : '/';
 
+  // Which build this is. Pages compares it with version.json to notice a newer one (services/updates.ts).
+  process.env.VITE_BUILD ||= (process.env.GITHUB_SHA || '').slice(0, 10) || 'dev';
+
   return {
     base,
     plugins: [
@@ -22,6 +25,7 @@ export default defineConfig(() => {
         name: 'publish-server-pool',
         generateBundle() {
           this.emitFile({ type: 'asset', fileName: 'servers.json', source: fs.readFileSync(path.resolve(__dirname, 'src/data/servers.json'), 'utf8') });
+          this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ build: process.env.VITE_BUILD }) });
           // Titles removed at a rights holder's request, the same way (services/removed.ts).
           this.emitFile({ type: 'asset', fileName: 'removed.json', source: fs.readFileSync(path.resolve(__dirname, 'src/data/removed.json'), 'utf8') });
         },
