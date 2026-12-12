@@ -1338,6 +1338,8 @@
 /* One ring that glides between controls (spatialNavigation.ts). A solid edge and
    a thin dark line so it reads on any artwork; no blur, so the TV has nothing
    heavy to redraw as it moves. */
+/* Never over the opening: the page under it already has its first selection (2026-12-12). */
+body:has(.hz) .tv-ring { visibility: hidden; }
 .tv-ring {
   position: fixed;
   left: 0;

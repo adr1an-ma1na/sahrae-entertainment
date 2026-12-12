@@ -26,6 +26,7 @@ eq('no mask, letter-spacing or background moving', /animation:[^;]*hz-(reveal|tr
 // The 3D sun (owner, 2026-12-09) is a canvas, but drawn by its worker off this thread (sun-check.mjs).
 eq('no film grain, nothing drawn each frame on the page\'s thread', [/hz-grain/.test(tsx), /getContext\(/.test(tsx), tsx.includes('<canvas ref={canvasRef} className="hz-canvas" />')], [false, false, true]);
 eq('nothing moves before the sound starts', block.includes('.hz:not(.hz-go), .hz:not(.hz-go) * { animation-play-state: paused !important; }') && tsx.includes("classList.add('hz-go')"), true);
+eq('the remote\'s ring never shows over the opening', readFileSync('src/index.css', 'utf8').includes('body:has(.hz) .tv-ring { visibility: hidden; }'), true);
 
 console.log('\nNetflix\'s pace, in time with the sound');
 const num = (re, s) => Number((re.exec(s) || [])[1]);
