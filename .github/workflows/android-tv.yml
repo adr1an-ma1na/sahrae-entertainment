@@ -170,7 +170,14 @@ jobs:
 
       - name: Build debug APK
         working-directory: android
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        # Tried again when a download is refused: one busy server (429, 2026-12-12)
+        # would otherwise leave everyone on this app without the update.
+        run: |
+          for attempt in 1 2 3; do
+            ./gradlew assembleDebug --no-daemon --stacktrace && exit 0
+            echo "Build attempt $attempt failed"; sleep $((attempt * 45))
+          done
+          exit 1
 
       - name: Locate debug APK
         id: locate_debug
@@ -225,11 +232,15 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          ./gradlew assembleRelease --no-daemon --stacktrace \
-            -Pandroid.injected.signing.store.file="$RUNNER_TEMP/sahrae-release.jks" \
-            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
-            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
-            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          for attempt in 1 2 3; do
+            ./gradlew assembleRelease --no-daemon --stacktrace \
+              -Pandroid.injected.signing.store.file="$RUNNER_TEMP/sahrae-release.jks" \
+              -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+              -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+              -Pandroid.injected.signing.key.password="$KEY_PASSWORD" && exit 0
+            echo "Build attempt $attempt failed"; sleep $((attempt * 45))
+          done
+          exit 1
 
       - name: Locate release APK
         if: steps.have_release_secrets.outputs.present == 'true'
