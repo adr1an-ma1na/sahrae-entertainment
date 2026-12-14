@@ -1,6 +1,6 @@
 {
   "version": 17,
-  "updated": "2026-12-09",
+  "updated": "2026-12-13",
   "about": "Movie and series servers, in the owner's order (2026-12-09): VidCore, VidFast, VidLink Pro, VidNest, then the 1080p servers as tested from Kenya on 2026-11-13: VidZee (1080p, 5.1), VidRock, VidSrc.su, VidSrc.to, 2Embed, VixSrc, AutoEmbed. CinemaOS and Mapple were removed at the owner's request (2026-12-09). Retired servers are listed below with the reason.",
   "servers": [
     {
@@ -152,8 +152,8 @@
       "coverage": 1,
       "events": false,
       "status": "active",
-      "failStreak": 0,
-      "checked": "2026-10-26",
+      "failStreak": 1,
+      "checked": "2026-12-13",
       "note": "Back second on 2026-10-26 (owner). On the Android emulators it handed its stream to Sahrae's player in 2-3 s and played 1920x1080 on Breaking Bad S1E1 and 1920x800 (widescreen 1080p) on Deadpool & Wolverine and The Dark Knight; the sharpest measured (1080p at 5 Mb/s). Refuses the web sandbox, so the web leaves it out while Ad Shield is on."
     },
     {
