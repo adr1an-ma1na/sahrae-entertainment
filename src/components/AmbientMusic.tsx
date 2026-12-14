@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useMusic, useMusicPosition } from '../hooks/useMusic';
 import { setTvAmbient } from '../tv/spatialNavigation';
 import { LevelBars } from './ui/SideNowPlaying';
-import { AMBIENT_IDLE_MS, DRIFT_MS, ambientDue, clockOf, shareOf, softArt, spotAt, timeOfDay, wakesAmbient } from '../services/ambientCore';
+import { AMBIENT_IDLE_MS, DRIFT_MS, ambientDue, isMusicRoute, keepAwake, clockOf, shareOf, softArt, spotAt, timeOfDay, wakesAmbient } from '../services/ambientCore';
 
 /**
  * The TV's resting screen while music plays (services/ambientCore.ts says why
@@ -45,7 +45,7 @@ export default function AmbientMusic() {
         if (!state.current.hasTrack || covered) { onRef.current = false; setOn(false); }
         return;
       }
-      if (ambientDue({ tv: true, ...state.current, covered, idleMs: Date.now() - lastInput.current })) { onRef.current = true; setOn(true); }
+      if (ambientDue({ tv: true, ...state.current, covered, onMusic: isMusicRoute(window.location.hash), idleMs: Date.now() - lastInput.current })) { onRef.current = true; setOn(true); }
     }, 1000);
     return () => {
       setTvAmbient(null);
@@ -55,6 +55,24 @@ export default function AmbientMusic() {
       window.clearInterval(tick);
     };
   }, []);
+
+  // The screen stays awake while music plays; the TV's own sleep would stop the song.
+  useEffect(() => {
+    if (!keepAwake({ tv: true, playing: isPlaying })) return;
+    type Lock = { release: () => Promise<void> };
+    const nav = navigator as Navigator & { wakeLock?: { request: (t: 'screen') => Promise<Lock> } };
+    if (!nav.wakeLock) return;
+    let lock: Lock | null = null, live = true;
+    const take = () => {
+      if (!live || document.visibilityState !== 'visible' || lock) return;
+      nav.wakeLock!.request('screen').then((l) => { if (live) lock = l; else void l.release().catch(() => {}); }).catch(() => { /* asked again on return */ });
+    };
+    // Android lets it go when Sahrae leaves the screen: taken again on return.
+    const onVis = () => { if (document.visibilityState === 'visible') { lock = null; take(); } };
+    take();
+    document.addEventListener('visibilitychange', onVis);
+    return () => { live = false; document.removeEventListener('visibilitychange', onVis); void lock?.release().catch(() => {}); };
+  }, [isPlaying]);
 
   if (!on || !current) return null;
   const next = queue[index + 1];

@@ -79,7 +79,8 @@ const tf = read('src/components/ui/TrailerFrame.tsx'), tvp = read('src/component
 eq('the video fades in only once playing', hp.includes("${playing ? 'opacity-100' : 'opacity-0'}") && hp.includes('onPlaying={() => setPlaying(true)}') && tf.includes('!isPlayingMessage(e.data)) return;'), true);
 eq('only messages from its own trailer count', tf.includes('if (e.source !== frame.current?.contentWindow'), true);
 eq('sound on by default; muting holds for the visit', hp.includes('let soundOn = true;'), true);
-eq('if the browser refuses sound before a click, it starts muted rather than not at all', tf.includes("send('mute');\n      send('playVideo');") && hp.includes('onMutedFallback={() => setSound(false)}'), true);
+eq('if the browser refuses sound before a click, it starts muted rather than not at all', tf.includes("if (soundRef.current) { send('mute'); onMutedFallback?.(); }") && hp.includes('onMutedFallback={() => setSound(false)}'), true);
+eq('once ready it is told to play, and told again until it does (owner, 2026-12-14)', [tf.includes('"onReady"'), /for \(const ms of \[250, 1200, 2400\]\) later\(ms, \(\) => send\('playVideo'\)\)/.test(tf)], [true, true]);
 eq('the sound button never reloads the video', tf.includes('const [src] = useState(() => trailerSrc(videoKey, sound));'), true);
 eq('Play, My List and More info, as on Netflix', ['openPlayer({ mediaId: item.id, mediaType: type, startInInfo: !!comingOn(item) })', 'toggleMyList(', "aria-label=\"More info\""].every((s) => hp.includes(s)), true);
 eq('scrolling, a key, leaving the window or opening a title closes it', ["addEventListener('scroll', close", "addEventListener('keydown', close, true)", "addEventListener('blur', close)", 'if (playerOpen) closeHoverPreview();'].every((s) => hp.includes(s)), true);

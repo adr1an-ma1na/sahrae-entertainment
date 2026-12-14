@@ -11,6 +11,11 @@ import { isPlayingMessage, trailerSrc } from '../../services/hoverPreviewCore';
  * a video with sound before the viewer has clicked anything on the site; then it
  * is started muted rather than not at all (`onMutedFallback` says so, for the
  * sound button). Its sound quiets the music, as a film does.
+ *
+ * YouTube's own autoplay is not to be relied on (owner, 2026-12-14: trailers did
+ * not play on the TV or the phone, and only at times on the laptop; measured, the
+ * player loaded and then sat unstarted). So once the player says it is ready it is
+ * told to play, and told again until it does.
  */
 export const SOUND_FALLBACK_MS = 3500;
 
@@ -32,10 +37,14 @@ export default function TrailerFrame({ videoKey, sound, title, className = '', o
     try { frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*'); } catch { /* gone */ }
   };
 
+  const ready = useRef(false);
   useEffect(() => {
     playing.current = false;
+    ready.current = false;
     const onMsg = (e: MessageEvent) => {
-      if (e.source !== frame.current?.contentWindow || playing.current || !isPlayingMessage(e.data)) return;
+      if (e.source !== frame.current?.contentWindow || playing.current) return;
+      if (!ready.current && typeof e.data === 'string' && e.data.includes('"onReady"')) { ready.current = true; startNudging(); }
+      if (!isPlayingMessage(e.data)) return;
       playing.current = true;
       if (soundRef.current) window.dispatchEvent(new CustomEvent('sahrae:audioclaim', { detail: 'video' }));
       onPlaying();
@@ -51,16 +60,26 @@ export default function TrailerFrame({ videoKey, sound, title, className = '', o
     if (sound) window.dispatchEvent(new CustomEvent('sahrae:audioclaim', { detail: 'video' }));
   }, [sound]);
 
-  const onLoad = () => {
-    try { frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'sahrae-preview', channel: 'widget' }), '*'); } catch { /* the picture stays */ }
-    if (!soundRef.current) return;
-    // Not started with sound by now: the browser wants a click first, so start it muted.
-    window.setTimeout(() => {
-      if (playing.current || !frame.current?.isConnected) return;
-      send('mute');
+  const timers = useRef<number[]>([]);
+  useEffect(() => () => timers.current.forEach((t) => window.clearTimeout(t)), []);
+  const later = (ms: number, f: () => void) => { timers.current.push(window.setTimeout(() => { if (!playing.current && frame.current?.isConnected) f(); }, ms)); };
+  // Ready but not playing: asked to play, then again; with sound refused, it starts muted.
+  const startNudging = () => {
+    for (const ms of [250, 1200, 2400]) later(ms, () => send('playVideo'));
+    later(SOUND_FALLBACK_MS, () => {
+      if (soundRef.current) { send('mute'); onMutedFallback?.(); }
       send('playVideo');
-      onMutedFallback?.();
-    }, SOUND_FALLBACK_MS);
+    });
+    for (const ms of [SOUND_FALLBACK_MS + 1500, SOUND_FALLBACK_MS + 3500]) later(ms, () => send('playVideo'));
+  };
+
+  const onLoad = () => {
+    // The player answers only once it is listening; it may not be ready for the first word.
+    const listen = () => { try { frame.current?.contentWindow?.postMessage(JSON.stringify({ event: 'listening', id: 'sahrae-preview', channel: 'widget' }), '*'); } catch { /* the picture stays */ } };
+    listen();
+    for (const ms of [400, 1000, 2000, 3500]) later(ms, () => { if (!ready.current) listen(); });
+    // Never said it was ready: asked to play all the same.
+    later(SOUND_FALLBACK_MS + 1000, () => { if (!ready.current) startNudging(); });
   };
 
   return (

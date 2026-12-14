@@ -1,7 +1,7 @@
 // The TV's resting screen while music plays and its menu along the top (owner, 2026-12-10).
 // node --experimental-strip-types ambient-check.mjs --offline
 import { readFileSync } from 'node:fs';
-import { ambientDue, AMBIENT_IDLE_MS, wakesAmbient, spotAt, SPOTS, softArt, clockOf, shareOf, timeOfDay } from './src/services/ambientCore.ts';
+import { ambientDue, isMusicRoute, keepAwake, AMBIENT_IDLE_MS, wakesAmbient, spotAt, SPOTS, softArt, clockOf, shareOf, timeOfDay } from './src/services/ambientCore.ts';
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => {
@@ -10,13 +10,16 @@ const eq = (name, got, want) => {
 };
 
 console.log('when the resting screen comes up');
-const base = { tv: true, hasTrack: true, playing: true, covered: false, idleMs: AMBIENT_IDLE_MS };
+const base = { tv: true, hasTrack: true, playing: true, covered: false, onMusic: true, idleMs: AMBIENT_IDLE_MS };
 eq('music playing, no press for 30 s, on a TV: up', ambientDue(base), true);
 eq('a moment sooner: not yet', ambientDue({ ...base, idleMs: AMBIENT_IDLE_MS - 1 }), false);
 eq('paused: not', ambientDue({ ...base, playing: false }), false);
 eq('nothing loaded: not', ambientDue({ ...base, hasTrack: false }), false);
 eq('a film, a match or the music video on screen: not', ambientDue({ ...base, covered: true }), false);
 eq('not a TV: not', ambientDue({ ...base, tv: false }), false);
+eq('music playing but on another screen: not (owner, 2026-12-14)', ambientDue({ ...base, onMusic: false }), false);
+eq('the Music screen is known by its address', ['#/music', '#/music/library', '#/music?x=1', '#/', '#/movies', '#/musicals', ''].map(isMusicRoute), [true, true, true, false, false, false, false]);
+eq('the TV stays awake while music plays, and only then', [keepAwake({ tv: true, playing: true }), keepAwake({ tv: true, playing: false }), keepAwake({ tv: false, playing: true })], [true, false, false]);
 
 console.log('\nwhat a press does');
 eq('the arrows, OK and Back put it away', ['ArrowUp', 'ArrowRight', 'Enter', 'Escape', 'Backspace'].map(wakesAmbient), [true, true, true, true, true]);

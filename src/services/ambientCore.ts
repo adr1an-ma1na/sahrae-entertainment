@@ -12,6 +12,13 @@
  * Pure, so it is testable alone (ambient-check.mjs).
  */
 
+/**
+ * While music plays on a TV the screen is kept awake (owner, 2026-12-14: on the TV
+ * songs stopped after half a minute or so; a TV box's own sleep or screensaver had
+ * taken over, which pauses the app). The resting screen is Sahrae's own instead.
+ */
+export const keepAwake = (s: { tv: boolean; playing: boolean }): boolean => s.tv && s.playing;
+
 /** No remote press for this long while music plays: the resting screen comes up. */
 export const AMBIENT_IDLE_MS = 30_000;
 /** How often the picture moves to its next place (burn-in). */
@@ -27,11 +34,16 @@ export interface AmbientInputs {
   covered: boolean;
   /** Since the last press, touch or pointer move. */
   idleMs: number;
+  /** On the Music screen (owner, 2026-12-14: the resting screen is for music, on the music section only). */
+  onMusic: boolean;
 }
+
+/** The Music screen's address. */
+export const isMusicRoute = (hash: string): boolean => /^#\/music(?:[/?]|$)/.test(hash || '');
 
 /** Whether the resting screen should come up now. */
 export function ambientDue(s: AmbientInputs): boolean {
-  return s.tv && s.hasTrack && s.playing && !s.covered && s.idleMs >= AMBIENT_IDLE_MS;
+  return s.tv && s.hasTrack && s.playing && s.onMusic && !s.covered && s.idleMs >= AMBIENT_IDLE_MS;
 }
 
 /** Keys that only steer the music pass through without waking the screen. */

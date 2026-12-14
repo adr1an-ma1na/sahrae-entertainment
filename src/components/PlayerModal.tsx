@@ -1,6 +1,8 @@
 import SoundtrackCard from './SoundtrackCard';
 import { useFocusTrap } from '../hooks/useFocusTrap';
-import { CalendarClock, SkipBack, SkipForward, Volume2, ChevronDown, X, ExternalLink, AlertCircle, Play, RefreshCw, Plus, Check, Maximize, Minimize, MousePointer2, ThumbsUp, ThumbsDown, Download, Server, Waves, ShieldCheck, AlertTriangle, Gauge, Star, Subtitles, RotateCcw, RotateCw } from 'lucide-react';
+import { CalendarClock, SkipBack, SkipForward, Volume2, ChevronDown, X, ExternalLink, AlertCircle, Play, RefreshCw, Plus, Check, Maximize, Minimize, MousePointer2, ThumbsUp, ThumbsDown, Download, Server, Waves, ShieldCheck, AlertTriangle, Gauge, Star, Subtitles, RotateCcw, RotateCw, VolumeX } from 'lucide-react';
+import TrailerFrame from './ui/TrailerFrame';
+import { trailerAllowed } from '../services/hoverPreviewCore';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
@@ -100,6 +102,11 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
     if (isPlaying && comingOn(details)) setIsPlaying(false);
   }, [isPlaying, details]);
   const [playingTrailer, setPlayingTrailer] = useState<string | null>(null);
+  // The trailer plays on the picture as a title opens, on phones and computers (owner,
+  // 2026-12-14: "if I select something on home ... let's just have it pop up play").
+  // A TV has its own, behind the rows (TvFocusPreview).
+  const [heroPlayingKey, setHeroPlayingKey] = useState<string | null>(null);
+  const [heroSound, setHeroSound] = useState(true);
   // Trailers play full screen (owner, 2026-12-09: "when playing trailers on series and movies,
   // let it go into full screen"): their own stage over everything, the browser's real full
   // screen where it allows it, landscape on a phone. Back, Esc or the close button return to
@@ -1524,6 +1531,12 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
     || videos.find(v => v.site === 'YouTube' && v.iso_639_1 === 'en')
     || videos.find(v => v.site === 'YouTube');
 
+  const heroTrailerKey = trailer && !isTelevision() && trailerAllowed({
+    dataSaver: dataSaver,
+    reduceMotion: typeof window !== 'undefined' && (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false),
+    lowGfx: false,
+  }) ? trailer.key : null;
+
   const trailerStage = playingTrailer && typeof document !== 'undefined' ? createPortal(
     <div ref={trailerStageRef} role="dialog" aria-label="Trailer" data-tv-layer className="trailer-stage fixed inset-0 z-[160] bg-black flex items-center justify-center">
       <iframe
@@ -2069,10 +2082,22 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
               </div>
             </div>
           ) : (
-            <div className="relative w-full aspect-[4/5] sm:aspect-video md:aspect-[2.2/1] bg-black">
+            <div className="relative w-full aspect-[4/5] sm:aspect-video md:aspect-[2.2/1] bg-black overflow-hidden">
               <>
                 <img decoding="async" src={getImageUrl(details.poster_path || details.backdrop_path, 'w780')} alt="" className="sm:hidden w-full h-full object-cover object-top opacity-90" />
                 <img decoding="async" src={getImageUrl(details.backdrop_path, 'original')} alt="" className="hidden sm:block w-full h-full object-cover opacity-80" />
+                {heroTrailerKey && (
+                  // Covers the picture, as the picture does: wider than a phone's tall frame, cut at the sides.
+                  <TrailerFrame key={heroTrailerKey} videoKey={heroTrailerKey} sound={heroSound} title={`${details.title || details.name || ''} trailer`}
+                    onPlaying={() => setHeroPlayingKey(heroTrailerKey)} onMutedFallback={() => setHeroSound(false)}
+                    className={`absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 h-[118%] aspect-video min-w-[118%] transition-opacity duration-700 ${heroPlayingKey === heroTrailerKey ? 'opacity-100' : 'opacity-0'}`} />
+                )}
+                {heroTrailerKey && heroPlayingKey === heroTrailerKey && (
+                  <button type="button" onClick={() => setHeroSound((s) => !s)} aria-label={heroSound ? 'Mute trailer' : 'Turn trailer sound on'}
+                    className="absolute top-4 right-16 z-20 grid place-items-center w-10 h-10 rounded-full ring-1 ring-white/40 bg-black/50 text-white hover:bg-black/70">
+                    {heroSound ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
+                  </button>
+                )}
                 {/* Tint drawn from the artwork itself, so every title feels
                     like its own page instead of the same grey chrome. Fades in
                     only once the colour resolves, and stays absent entirely if

@@ -1269,8 +1269,13 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   // standby player. Not on Data Saver, nor while Sahrae is in the background.
   const preloadTrack = (t: Track, now = false) => {
     warmPlayerRef.current();
-    // Not on a weak device either (two YouTube players are too much for it): it switches in place instead.
-    if (!t || t.audioUrl || t.scStream || t.isPodcast || isDataSaver() || isAway() || document.documentElement.classList.contains('low-gfx')) return;
+    if (!t || t.audioUrl || t.scStream || t.isPodcast || isDataSaver() || isAway()) return;
+    // A weak device (most TV boxes) has no second player, but the song is still matched now,
+    // so pressing Play only has to start it (owner, 2026-12-14: "clicking play should be instant").
+    if (document.documentElement.classList.contains('low-gfx')) {
+      if (t.id.startsWith('dz:')) { window.clearTimeout(preloadTimerRef.current); preloadTimerRef.current = window.setTimeout(() => { void resolveYt(t).catch(() => null); }, 200); }
+      return;
+    }
     window.clearTimeout(preloadTimerRef.current);
     preloadTimerRef.current = window.setTimeout(async () => {
       const id = t.id.startsWith('dz:') ? await resolveYt(t).catch(() => null) : t.id;
