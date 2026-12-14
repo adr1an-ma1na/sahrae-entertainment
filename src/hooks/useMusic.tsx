@@ -668,8 +668,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     B.addEventListener('load', onFrameLoad);
     // Warmed as Sahrae opens, not at the first Play (owner, 2026-12-14: the first song after
     // opening the app took long; YouTube's player had to download first). A few seconds in,
-    // once the opening is done; not on Data Saver, nor while Sahrae is in the background.
-    const warmSoon = window.setTimeout(() => { if (!isDataSaver() && !isAway()) warmPlayerRef.current(); }, 4000);
+    // once the opening is done, on Data Saver too (owner, 2026-12-14); not while Sahrae is in the background.
+    const warmSoon = window.setTimeout(() => { if (!isAway()) warmPlayerRef.current(); }, 4000);
 
     const onMsg = (e: MessageEvent) => {
       if (typeof e.data !== 'string' || e.origin.indexOf('youtube') < 0) return;
