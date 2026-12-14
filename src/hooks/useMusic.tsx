@@ -666,6 +666,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     };
     A.addEventListener('load', onFrameLoad);
     B.addEventListener('load', onFrameLoad);
+    // Warmed as Sahrae opens, not at the first Play (owner, 2026-12-14: the first song after
+    // opening the app took long; YouTube's player had to download first). A few seconds in,
+    // once the opening is done; not on Data Saver, nor while Sahrae is in the background.
+    const warmSoon = window.setTimeout(() => { if (!isDataSaver() && !isAway()) warmPlayerRef.current(); }, 4000);
 
     const onMsg = (e: MessageEvent) => {
       if (typeof e.data !== 'string' || e.origin.indexOf('youtube') < 0) return;
@@ -745,7 +749,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
     if (pendingRef.current) { playerRef.current.loadVideoById(pendingRef.current, takeStartAt(pendingRef.current) || undefined); pendingRef.current = null; }
 
-    return () => { window.removeEventListener('message', onMsg); A.removeEventListener('load', onFrameLoad); B.removeEventListener('load', onFrameLoad); };
+    return () => { window.clearTimeout(warmSoon); window.removeEventListener('message', onMsg); A.removeEventListener('load', onFrameLoad); B.removeEventListener('load', onFrameLoad); };
   }, []);
 
   // A song that sits unstarted, loading or paused while Sahrae is away (and the
