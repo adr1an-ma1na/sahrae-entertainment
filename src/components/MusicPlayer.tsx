@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo, Fragment, memo } from 'react';
-import { Play, Pause, SkipForward, SkipBack, ChevronDown, Heart, Shuffle, Repeat, Repeat1, Music2, Plus, X, ListMusic, Mic2, SlidersHorizontal, RotateCcw, RotateCw, Gauge, Moon, Radio, ArrowUp, ArrowDown, Disc3, Clapperboard, PartyPopper } from 'lucide-react';
+import { Play, Pause, SkipForward, SkipBack, ChevronDown, Heart, Shuffle, Repeat, Repeat1, Music2, Plus, X, ListMusic, Mic2, RotateCcw, Radio, ArrowUp, ArrowDown, Disc3, Clapperboard, PartyPopper } from 'lucide-react';
 import { startParty, useHostParty } from '../services/party';
 import { useMusic, useMusicPosition } from '../hooks/useMusic';
 import { Track, ytmusic } from '../services/ytmusic';
@@ -196,6 +196,10 @@ export default function MusicPlayer() {
     setSleepTimer(opts[((at < 0 ? 0 : at) + 1) % opts.length] * 60);
   };
 
+  // The timer is for episodes and books: music has none (owner, 2026-12-18), so one left
+  // running from a podcast must not stop the songs after it with nothing on screen to say why.
+  useEffect(() => { if (current && rKind === 'song' && !isPodcast && sleepTimer > 0) setSleepTimer(0); }, [current, rKind, isPodcast, sleepTimer, setSleepTimer]);
+
   // Load "Related" when its tab is opened for the current track (cached per id).
   useEffect(() => {
     if (!showQueue || qTab !== 'related' || !current) return;
@@ -357,14 +361,14 @@ export default function MusicPlayer() {
           {/* No moving lights behind a playing song (owner, 2026-12-05). The visualiser in
               Video mode keeps its own (SongVideoStage). */}
 
-          <div className="relative z-10 min-h-full flex flex-col px-5 md:px-8 pt-[calc(env(safe-area-inset-top)+1rem)] pb-[calc(env(safe-area-inset-bottom)+1.5rem)] max-w-xl lg:max-w-6xl mx-auto justify-between">
+          <div className="np-screen relative z-10 flex flex-col px-5 md:px-8 pt-[calc(env(safe-area-inset-top)+1rem)] pb-[calc(env(safe-area-inset-bottom)+1rem)] max-w-xl lg:max-w-6xl mx-auto">
             {/* Top bar */}
-            <div className="flex items-center justify-between shrink-0">
+            <div className="grid grid-cols-[1fr_auto_1fr] items-center shrink-0">
               <button onClick={() => setExpanded(false)} data-tv-close tabIndex={0} data-tv-focusable className="w-11 h-11 rounded-full glass-liquid flex items-center justify-center text-white" aria-label="Minimize">
                 <ChevronDown className="w-6 h-6" />
               </button>
-              <p className="overline truncate px-3">{queueSource ? `Playing from ${queueSource}` : 'Now Playing'}</p>
-              <div className="flex items-center gap-2">
+              <p className="overline truncate px-3 min-w-0 text-center">{queueSource ? `Playing from ${queueSource}` : 'Now Playing'}</p>
+              <div className="flex items-center justify-end gap-2">
               {/* Party Mode: friends add songs from their phones (PartyHost, PartyGuest). */}
               <button onClick={() => startParty()} tabIndex={0} data-tv-focusable className={`h-11 px-4 rounded-full glass-liquid flex items-center gap-2 text-sm font-semibold ${party.code ? 'text-sauti' : 'text-white'}`} aria-label={party.code ? 'Party on: show the code' : 'Start a party'}>
                 <PartyPopper className="w-5 h-5" /><span className="hidden sm:inline">{party.code ? 'Party on' : 'Party'}</span>
@@ -382,12 +386,12 @@ export default function MusicPlayer() {
                 the controls' foot. It used to be a small cover over a frosted
                 box of controls beside a taller box of lyrics: two boxes at two
                 heights (owner, 2026-11-01: "not well balanced"). */}
-            <div className="np-grid flex-1 flex flex-col lg:flex-none lg:grid lg:grid-cols-2 lg:gap-16 lg:items-stretch lg:my-auto lg:py-4">
-            <div className="np-left flex flex-col min-w-0 lg:justify-center">
+            <div className="np-grid flex-1 min-h-0 flex flex-col lg:grid lg:grid-cols-2 lg:grid-rows-[minmax(0,1fr)] lg:gap-16 lg:my-auto lg:w-full">
+            <div className="np-left flex-1 flex flex-col min-w-0 min-h-0">
             {/* Song / Video — the same switch YouTube Music puts above its art. Video
                 opens full screen: the music video, or a visualiser where there is none. */}
             {(
-              <div className="flex justify-center mt-4 lg:mt-0 shrink-0">
+              <div className="flex justify-center mt-3 shrink-0">
                 <div role="tablist" aria-label="Song or video" className="lux-seg">
                   {([['song', isPodcast ? 'Listen' : 'Song', Disc3], ['video', isPodcast ? 'Watch' : 'Video', Clapperboard]] as const).map(([key, label, Icon]) => {
                     const on = (key === 'video') === songVideo;
@@ -403,21 +407,21 @@ export default function MusicPlayer() {
             )}
 
             {/* Album art (lyrics live in the Up next / Lyrics / Related panel) */}
-            <div className="flex-1 lg:flex-none flex items-center justify-center py-6 lg:pt-8 lg:pb-6 min-h-0 shrink-0">
+            <div className="np-cover my-4">
               {current.artworkLarge || current.artwork ? (
-                <div className="relative w-[min(80vw,42vh)] lg:w-full max-w-[480px] lg:max-w-none"
+                <div className="np-cover-box"
                   style={{ transform: isPlaying ? 'scale(1)' : 'scale(0.94)', transition: 'transform 420ms cubic-bezier(0.22,1,0.36,1)' }}>
                   <div aria-hidden className="absolute -inset-8 rounded-[3rem] blur-3xl opacity-60 pointer-events-none" style={{ background: `radial-gradient(closest-side, ${current.dominantColor || 'rgb(var(--acc-rgb))'}, transparent)` }} />
                   <CoverArt imageUrl={hdArt || current.artworkLarge || current.artwork} fallbackUrl={current.artwork} dominantColor={current.dominantColor} rounded="rounded-3xl"
                     className="np-art relative w-full aspect-square shadow-[0_40px_80px_-30px_rgba(0,0,0,0.9),0_0_0_1px_rgba(255,255,255,0.10)]" />
                 </div>
               ) : (
-                <div className="w-[78vw] max-w-[360px] aspect-square rounded-2xl bg-zinc-800 flex items-center justify-center"><Music2 className="w-20 h-20 text-zinc-600" /></div>
+                <div className="np-cover-box rounded-3xl bg-zinc-800 flex items-center justify-center"><Music2 className="w-20 h-20 text-zinc-600" /></div>
               )}
             </div>
 
             {/* Title + quick actions */}
-            <div className="flex items-center gap-3 mb-5 px-1 shrink-0 mt-4">
+            <div className="flex items-center gap-1 mb-3 shrink-0">
               <div className="min-w-0 flex-1">
                 <h2 className="np-title lux-title text-3xl md:text-4xl truncate pb-0.5">{current.title}</h2>
                 <p className="text-zinc-300 truncate font-medium">{current.artist}</p>
@@ -428,104 +432,40 @@ export default function MusicPlayer() {
             </div>
 
             {/* Control deck — scrubber + transport on frosted glass */}
-            <div className="control-deck np-deck p-4 md:p-5 lg:p-0 mb-4 shrink-0">
-              <div className="mb-4">
+            <div className="control-deck np-deck p-4 lg:p-0 shrink-0">
+              <div className="mb-2">
                 <input type="range" min={0} max={duration || 0} value={position} step={1} onChange={(e) => seek(Number(e.target.value))} className="scrub w-full" aria-label="Seek" />
-                <div className="flex justify-between text-[11px] text-zinc-400 tabular mt-2"><span>{fmt(position)}</span><span>{fmt(duration)}</span></div>
+                <div className="flex justify-between text-[11px] text-zinc-400 tabular mt-1"><span>{fmt(position)}</span><span>{fmt(duration)}</span></div>
               </div>
 
-              {/* Transport — podcasts get skip-back-15 / skip-forward-30 instead
-                  of shuffle/repeat; music keeps shuffle/repeat. */}
+              {/* Transport */}
               <div className="flex items-center justify-between">
-                {isPodcast ? (
-                  <button onClick={() => seek(Math.max(0, position - 15))} tabIndex={0} data-tv-focusable className="relative w-11 h-11 flex items-center justify-center rounded-full text-zinc-300 hover:text-white" aria-label="Back 15s"><RotateCcw className="w-6 h-6" /><span className="absolute text-[8px] font-bold">15</span></button>
-                ) : (
-                  <button onClick={toggleShuffle} tabIndex={0} data-tv-focusable className={`w-11 h-11 flex items-center justify-center rounded-full ${shuffle ? 'text-sauti' : 'text-zinc-400 hover:text-white'}`} aria-label="Shuffle" aria-pressed={shuffle}><Shuffle className="w-5 h-5" /></button>
-                )}
+                <button onClick={toggleShuffle} tabIndex={0} data-tv-focusable className={`w-11 h-11 flex items-center justify-center rounded-full ${shuffle ? 'text-sauti' : 'text-zinc-400 hover:text-white'}`} aria-label="Shuffle" aria-pressed={shuffle}><Shuffle className="w-5 h-5" /></button>
                 <button onClick={prev} tabIndex={0} data-tv-focusable className="w-12 h-12 flex items-center justify-center text-white" aria-label="Previous"><SkipBack className="w-7 h-7 fill-current" /></button>
                 <button onClick={toggle} tabIndex={0} data-tv-focusable data-tv-autofocus className="lux-btn w-[72px] h-[72px]" aria-label={isPlaying ? 'Pause' : 'Play'}>
                   {isPlaying ? <Pause className="w-8 h-8 fill-current" /> : <Play className="w-8 h-8 fill-current ml-1" />}
                 </button>
                 <button onClick={next} tabIndex={0} data-tv-focusable className="w-12 h-12 flex items-center justify-center text-white" aria-label="Next"><SkipForward className="w-7 h-7 fill-current" /></button>
-                {isPodcast ? (
-                  <button onClick={() => seek(Math.min(duration || position + 30, position + 30))} tabIndex={0} data-tv-focusable className="relative w-11 h-11 flex items-center justify-center rounded-full text-zinc-300 hover:text-white" aria-label="Forward 30s"><RotateCw className="w-6 h-6" /><span className="absolute text-[8px] font-bold">30</span></button>
-                ) : (
-                  <button onClick={cycleRepeat} tabIndex={0} data-tv-focusable className={`w-11 h-11 flex items-center justify-center rounded-full ${repeat !== 'off' ? 'text-sauti' : 'text-zinc-400 hover:text-white'}`} aria-label={repeat === "one" ? "Repeat one" : repeat === "all" ? "Repeat all" : "Repeat off"} aria-pressed={repeat !== "off"}>
-                    {repeat === 'one' ? <Repeat1 className="w-5 h-5" /> : <Repeat className="w-5 h-5" />}
-                  </button>
-                )}
+                <button onClick={cycleRepeat} tabIndex={0} data-tv-focusable className={`w-11 h-11 flex items-center justify-center rounded-full ${repeat !== 'off' ? 'text-sauti' : 'text-zinc-400 hover:text-white'}`} aria-label={repeat === "one" ? "Repeat one" : repeat === "all" ? "Repeat all" : "Repeat off"} aria-pressed={repeat !== "off"}>
+                  {repeat === 'one' ? <Repeat1 className="w-5 h-5" /> : <Repeat className="w-5 h-5" />}
+                </button>
               </div>
             </div>
 
-            {/* Secondary controls — podcasts: Speed + Sleep; music: Lyrics. EQ + Queue always. */}
             {/* Sauti DJ: the run playing and why, while the DJ plays (SautiDj.tsx). */}
             <DjStrip />
-            {/* Bass + and Treble +: one tap each, kept together on a line of their own (QuickBoost). */}
-            <div className="flex justify-center mt-5 shrink-0"><QuickBoost /></div>
-            <div className="flex items-center justify-center gap-2 mt-3 flex-wrap shrink-0">
-              {isPodcast ? (
-                <>
-                  <button onClick={cycleSpeed} tabIndex={0} data-tv-focusable className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition-colors ${speed !== 1 ? 'bg-sauti text-amber-950' : 'glass-liquid text-white'}`}><Gauge className="w-4 h-4" /> {speed}×</button>
-                  <button onClick={cycleSleep} tabIndex={0} data-tv-focusable className={`flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold transition-colors ${sleepMin > 0 ? 'bg-sauti text-amber-950' : 'glass-liquid text-white'}`}><Moon className="w-4 h-4" /> {sleepMin > 0 ? `${sleepMin}m` : 'Sleep'}</button>
-                </>
-              ) : (
-                <button onClick={() => { setQTab('lyrics'); setShowQueue(true); }} tabIndex={0} data-tv-focusable className="lg:hidden flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold glass-liquid text-white"><Mic2 className="w-4 h-4" /> Lyrics</button>
-              )}
-              <button onClick={() => setShowEq(true)} tabIndex={0} data-tv-focusable className="flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold glass-liquid text-white" aria-label="Equalizer"><SlidersHorizontal className="w-4 h-4" /> EQ</button>
-              <button onClick={() => { setQTab('next'); setShowQueue(true); }} tabIndex={0} data-tv-focusable className="lg:hidden flex items-center gap-2 px-4 py-2 rounded-full text-sm font-semibold glass-liquid text-white"><ListMusic className="w-4 h-4" /> Up next</button>
+            {/* One row for the sound, in three equal parts: Bass +, Treble +, and the full panel. */}
+            <div className="mt-3 shrink-0"><QuickBoost onEq={() => setShowEq(true)} /></div>
+            {/* Wide screens keep these beside the player. */}
+            <div className="np-row glass-liquid mt-2 shrink-0 lg:hidden">
+              <button onClick={() => { setQTab('lyrics'); setShowQueue(true); }} tabIndex={0} data-tv-focusable className="text-white hover:bg-white/10"><Mic2 className="w-4 h-4" /> Lyrics</button>
+              <button onClick={() => { setQTab('next'); setShowQueue(true); }} tabIndex={0} data-tv-focusable className="text-white hover:bg-white/10"><ListMusic className="w-4 h-4" /> Up next</button>
             </div>
 
-            {/* Spotify-style Live Scrolling Lyrics Card */}
-            {lyricsState !== 'none' && (
-              <div 
-                onClick={() => { setQTab('lyrics'); setShowQueue(true); }}
-                className="lg:hidden mt-6 p-5 rounded-2xl cursor-pointer hover:scale-[1.01] active:scale-[0.99] transition-transform text-left relative overflow-hidden shadow-lg group shrink-0"
-                style={{ backgroundColor: `${current.dominantColor || '#34343a'}ee`, border: '1px solid rgba(255,255,255,0.08)' }}
-              >
-                <div className="absolute inset-0 bg-black/10 opacity-0 group-hover:opacity-100 transition-opacity" />
-                <div className="flex items-center justify-between mb-3 text-white/90 relative z-10">
-                  <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 font-display">
-                    <Mic2 className="w-3.5 h-3.5" /> Lyrics
-                  </span>
-                  <span className="text-[9px] bg-white/20 px-2 py-0.5 rounded-full font-bold uppercase tracking-wide">
-                    {lyricsState === 'synced' ? 'Synced' : 'Full Lyrics'}
-                  </span>
-                </div>
-                
-                <div className="space-y-2 select-none relative z-10">
-                  {lyricsState === 'loading' ? (
-                    <p className="text-white/60 text-sm animate-pulse">Searching lyrics…</p>
-                  ) : lyricsState === 'plain' ? (
-                    <p className="text-white font-bold text-lg leading-snug line-clamp-3 font-sans tracking-tight">
-                      {plainLyrics.split('\n').slice(0, 3).join('\n')}
-                    </p>
-                  ) : (
-                    <div className="min-h-[64px] flex flex-col justify-center">
-                      {activeLyricIdx >= 0 ? (
-                        <>
-                          <p className="text-white font-extrabold text-xl leading-snug font-sans tracking-tight animate-in fade-in duration-300">
-                            {syncedLyrics[activeLyricIdx].text || '♪'}
-                          </p>
-                          {activeLyricIdx + 1 < syncedLyrics.length && (
-                            <p className="text-white/40 font-bold text-base leading-snug font-sans tracking-tight mt-1 line-clamp-1">
-                              {syncedLyrics[activeLyricIdx + 1].text || '♪'}
-                            </p>
-                          )}
-                        </>
-                      ) : (
-                        <p className="text-white/80 font-bold text-lg leading-snug font-sans tracking-tight">
-                          {syncedLyrics.slice(0, 2).map(l => l.text).filter(Boolean).join(' / ') || '♪ Instrumentals ♪'}
-                        </p>
-                      )}
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
             </div>
             {/* Wide screens: lyrics and Up next stay in view beside the player. */}
             <aside className="np-side hidden lg:flex flex-col min-h-0 min-w-0">
-              <div className="flex items-center gap-2 pb-3">
+              <div className="flex justify-center mt-3 pb-3 shrink-0">
                 <div className="lux-seg">
                   {(['lyrics', 'next'] as const).map((t) => (
                     <button key={t} aria-pressed={sideTab === t} onClick={() => setSideTab(t)} tabIndex={0} data-tv-focusable>
@@ -554,6 +494,54 @@ export default function MusicPlayer() {
             </aside>
             </div>
           </div>
+
+          {/* Spotify-style Live Scrolling Lyrics Card */}
+          {lyricsState !== 'none' && (
+            <div 
+              onClick={() => { setQTab('lyrics'); setShowQueue(true); }}
+              className="lg:hidden mx-5 md:mx-auto md:max-w-lg mb-[calc(env(safe-area-inset-bottom)+1.5rem)] p-5 rounded-2xl cursor-pointer hover:scale-[1.01] active:scale-[0.99] transition-transform text-left relative overflow-hidden shadow-lg group"
+              style={{ backgroundColor: `${current.dominantColor || '#34343a'}ee`, border: '1px solid rgba(255,255,255,0.08)' }}
+            >
+              <div className="absolute inset-0 bg-black/10 opacity-0 group-hover:opacity-100 transition-opacity" />
+              <div className="flex items-center justify-between mb-3 text-white/90 relative z-10">
+                <span className="text-xs font-bold uppercase tracking-wider flex items-center gap-1.5 font-display">
+                  <Mic2 className="w-3.5 h-3.5" /> Lyrics
+                </span>
+                <span className="text-[9px] bg-white/20 px-2 py-0.5 rounded-full font-bold uppercase tracking-wide">
+                  {lyricsState === 'synced' ? 'Synced' : 'Full Lyrics'}
+                </span>
+              </div>
+              
+              <div className="space-y-2 select-none relative z-10">
+                {lyricsState === 'loading' ? (
+                  <p className="text-white/60 text-sm animate-pulse">Searching lyrics…</p>
+                ) : lyricsState === 'plain' ? (
+                  <p className="text-white font-bold text-lg leading-snug line-clamp-3 font-sans tracking-tight">
+                    {plainLyrics.split('\n').slice(0, 3).join('\n')}
+                  </p>
+                ) : (
+                  <div className="min-h-[64px] flex flex-col justify-center">
+                    {activeLyricIdx >= 0 ? (
+                      <>
+                        <p className="text-white font-extrabold text-xl leading-snug font-sans tracking-tight animate-in fade-in duration-300">
+                          {syncedLyrics[activeLyricIdx].text || '♪'}
+                        </p>
+                        {activeLyricIdx + 1 < syncedLyrics.length && (
+                          <p className="text-white/40 font-bold text-base leading-snug font-sans tracking-tight mt-1 line-clamp-1">
+                            {syncedLyrics[activeLyricIdx + 1].text || '♪'}
+                          </p>
+                        )}
+                      </>
+                    ) : (
+                      <p className="text-white/80 font-bold text-lg leading-snug font-sans tracking-tight">
+                        {syncedLyrics.slice(0, 2).map(l => l.text).filter(Boolean).join(' / ') || '♪ Instrumentals ♪'}
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

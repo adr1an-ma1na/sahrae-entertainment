@@ -45,7 +45,7 @@ import { onRecovery } from './firebase';
 const DiscoveryView = lazyView(() => import('./components/DiscoveryView'));
 const TalentExplorer = lazyView(() => import('./components/TalentExplorer'));
 import TvTopNav from './components/TvTopNav';
-import AmbientMusic from './components/AmbientMusic';
+import MusicKeepAwake from './components/MusicKeepAwake';
 import BottomTabBar from './components/BottomTabBar';
 import PodcastProgressTracker from './components/PodcastProgressTracker';
 const MusicView = lazyView(() => import('./components/MusicView'));
@@ -1012,7 +1012,7 @@ export default function App() {
         <PlayerHost />
         
         {isTelevision() ? <TvFocusPreview /> : <HoverPreview />}
-        {isTelevision() && <AmbientMusic />}
+        {isTelevision() && <MusicKeepAwake />}
         <GlobalAudioPlayer />
         <MusicPlayer />
         <PodcastProgressTracker />

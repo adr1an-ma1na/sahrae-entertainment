@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { AudioWaveform, Waves } from 'lucide-react';
+import { AudioWaveform, SlidersHorizontal, Waves } from 'lucide-react';
 import { EQ_SAVED, loadEq, nativeEqActive, quickOn, saveEq, toggleQuick } from '../../services/eq';
 import { haptics } from '../../services/haptics';
 import { hifiAvailable } from '../../services/hifiAudio';
@@ -9,8 +9,9 @@ import { useMusic } from '../../hooks/useMusic';
  * Bass + and Treble +, one tap each and each on its own (owner, 2026-12-06), beside the
  * equaliser in Now Playing. Tap again to put the sound back as it was. They follow the
  * equaliser's own settings, so the panel and these always agree.
+ * With `onEq` (the music player) the panel's own button joins them: three equal parts.
  */
-export default function QuickBoost() {
+export default function QuickBoost({ onEq }: { onEq?: () => void } = {}) {
   const { active, eqReachable } = useMusic();
   const [eq, setEq] = useState(() => loadEq());
   useEffect(() => {
@@ -28,7 +29,7 @@ export default function QuickBoost() {
 
   const pill = (which: 'bass' | 'treble', label: string, Icon: typeof Waves) => {
     const on = quickOn(eq, which);
-    const cls = `flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-semibold transition-colors ${on ? 'bg-sauti text-amber-950 shadow' : 'text-white hover:bg-white/10'}`;
+    const cls = `${onEq ? '' : 'flex items-center gap-1.5 px-4 py-1.5 rounded-full text-sm font-semibold transition-colors '}${on ? 'bg-sauti text-amber-950 shadow' : 'text-white hover:bg-white/10'}`;
     return (
       <button key={which} onClick={() => tap(which)} tabIndex={0} data-tv-focusable aria-pressed={on} className={cls}
         aria-label={`${label}: ${on ? 'on, tap to turn off' : 'off, tap to turn on'}`}>
@@ -46,10 +47,11 @@ export default function QuickBoost() {
   // One control, two halves: each half is its own switch.
   return (
     <div className="flex flex-col items-center gap-2">
-      <div role="group" aria-label="Quick sound" className="inline-flex items-center gap-1 p-1 rounded-full glass-liquid">
+      <div role="group" aria-label="Quick sound" className={onEq ? 'np-row glass-liquid' : 'inline-flex items-center gap-1 p-1 rounded-full glass-liquid'}>
         {pill('bass', 'Bass +', Waves)}
-        <span aria-hidden className="w-px h-5 bg-white/15" />
+        {!onEq && <span aria-hidden className="w-px h-5 bg-white/15" />}
         {pill('treble', 'Treble +', AudioWaveform)}
+        {onEq && <button onClick={onEq} tabIndex={0} data-tv-focusable className="text-white hover:bg-white/10" aria-label="Equalizer and volume boost"><SlidersHorizontal className="w-4 h-4" /> Equalizer</button>}
       </div>
       {outOfReach && anyOn && (
         <p role="status" className="max-w-xs text-center text-[11px] leading-snug text-amber-200/90">

@@ -195,13 +195,6 @@ let backHandler: (() => boolean) | null = null;
 export function setTvBackHandler(fn: (() => boolean) | null) { backHandler = fn; }
 
 /**
- * The TV's resting screen while music plays (AmbientMusic.tsx) sees every press first:
- * it notes the press, and while it is up, a press only puts it away (returns true).
- * Called with no event for the Android Back button.
- */
-let ambient: ((e?: KeyboardEvent) => boolean) | null = null;
-export function setTvAmbient(fn: ((e?: KeyboardEvent) => boolean) | null) { ambient = fn; }
-/**
  * A screen whose first press only wakes it (a player whose buttons are hidden) says so
  * here: it is asked before the remote moves anything (QA, 2026-12-10: its own listener came
  * after this one, so the press had already moved focus behind hidden buttons). True: used.
@@ -221,8 +214,7 @@ export function tvBackFirst(): boolean {
   return !!(backHandler && backHandler());
 }
 
-function closeTopLayer(e?: KeyboardEvent): boolean {
-  if (!e && ambient && ambient()) return true;
+function closeTopLayer(_e?: KeyboardEvent): boolean {
   if (pointerOut()) { window.dispatchEvent(new Event('sahrae:pointer-exit')); return true; }
   if (backHandler && backHandler()) return true;
   const layers = Array.from(document.querySelectorAll<HTMLElement>('[data-tv-layer]')).filter(isElementVisible);
@@ -865,8 +857,6 @@ export function initSpatialNavigation() {
   window.addEventListener(
     'keydown',
     (e: KeyboardEvent) => {
-      // The resting screen while music plays: a press only puts it away.
-      if (ambient && ambient(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       if (keyGate && e.key !== 'Escape' && keyGate(e)) { e.preventDefault(); e.stopImmediatePropagation(); return; }
       if (pointerOut()) return;
       // The opening takes the arrows (it turns) and OK (it enters): SplashIntro.
