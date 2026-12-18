@@ -109,8 +109,8 @@ const HOST = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z
  * tolerate it first on the web).
  */
 // The owner's order (2026-12-09: VidCore, VidFast, VidLink Pro, VidNest; CinemaOS and Mapple
-// removed), then the 1080p servers measured on 2026-11-13.
-export const OWNER_LEADS = ['vidcore', 'vidfast', 'vidlink', 'vidnest', 'vidzee', 'vidrock', 'vidsrcsu', 'vidsrcto', '2embed', 'vixsrc'];
+// removed), then the 1080p servers measured on 2026-11-13. VidZee, VidRock and AutoEmbed removed 2026-12-18 (owner).
+export const OWNER_LEADS = ['vidcore', 'vidfast', 'vidlink', 'vidnest', 'vidsrcsu', 'vidsrcto', '2embed', 'vixsrc'];
 /**
  * How many of a pickServers list's first entries are working leads. The file
  * lists the leads first and pickServers keeps the working ones in file order,

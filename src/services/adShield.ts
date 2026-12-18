@@ -68,8 +68,8 @@ export function playerSandbox(shieldOn: boolean, url?: string): string | undefin
 /**
  * Players that will not run sandboxed at all: they show the red "Remove
  * sandbox attributes on the iframe tag" screen instead of the stream. Every
- * Live Sports feed is on embed.st, and of the film servers only VidZee runs
- * sandboxed (all checked 2026-10-25). With the shield on
+ * Live Sports feed is on embed.st, and of the film servers only VidZee ran
+ * sandboxed (all checked 2026-10-25; VidZee was removed on 2026-12-18). With the shield on
  * by default no match and three of four film servers could play on the web,
  * which is what "every server fails" was on the web. These load unsandboxed; the shield
  * cannot protect them, and the toggle is not offered for them.

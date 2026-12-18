@@ -22,7 +22,7 @@ const ids = (list) => list.map((s) => s.id);
 const NOW = Date.parse('2026-10-22T12:00:00Z');
 const ago = (h) => new Date(NOW - h * 3600_000).toISOString();
 // What played when tested from Kenya on 2026-11-13 first; VidLove, VidSrc.pm and VidSrc.io taken out (not working).
-const FILE = ['vidcore', 'vidfast', 'vidlink', 'vidnest', 'vidzee', 'vidrock', 'vidsrcsu', 'vidsrcto', '2embed', 'vixsrc', 'autoembed'];
+const FILE = ['vidcore', 'vidfast', 'vidlink', 'vidnest', 'vidsrcsu', 'vidsrcto', '2embed', 'vixsrc'];
 // The daily check marks servers down and up again in the shipped file, so the
 // expected order follows their state: the working ones in file order, then the
 // ones marked down (still offered).
@@ -35,10 +35,11 @@ eq("films: the owner's five newest picks, then the 1080p servers that played, th
 eq('series: the same order', ids(pickServers(pool, 'tv')), ORDER);
 eq('the order does not change in a browser', ids(pickServers(pool, 'movie', [], Date.now(), undefined, false)), ORDER);
 eq('no server id appears twice', new Set(pool.servers.map((s) => s.id)).size, pool.servers.length);
-eq('eleven servers', pool.servers.length, 11);
+eq('eight servers', pool.servers.length, 8);
 eq("the file keeps the owner's order", ids(pool.servers), FILE);
-eq("the owner's servers that still work are all offered, whatever the daily check says", ['vidlink', 'vidsrcto', 'autoembed', 'vidsrcsu', '2embed'].every((id) => ids(pickServers(pool, 'tv')).includes(id)), true);
+eq("the owner's servers that still work are all offered, whatever the daily check says", ['vidlink', 'vidsrcto', 'vidsrcsu', '2embed'].every((id) => ids(pickServers(pool, 'tv')).includes(id)), true);
 eq('the ones taken out are recorded with the reason', ['vidlove', 'vidsrcpm', 'vidsrcio'].every((id) => pool.retired.some((r) => r.id === id && r.why.includes('2026-11-13'))), true);
+eq('VidZee, VidRock and AutoEmbed are gone and recorded (owner, 2026-12-18)', ['vidzee', 'vidrock', 'autoembed'].every((id) => !ids(pool.servers).includes(id) && pool.retired.some((r) => r.id === id)), true);
 eq('every server is listed at up to 1080p', pool.servers.every((s) => s.visual.maxHeight >= 1080), true);
 
 console.log('\nthe quality score (kept for reference; it no longer reorders)');
@@ -49,8 +50,8 @@ eq('with the same picture, 5.1 sound wins', score(v({ audio: { channels: 6 } }))
 
 console.log('\nwhen a server fails');
 const fresh = { ...pool, servers: pool.servers.map((s) => ({ ...s, status: 'active' })) };
-const down = { ...fresh, servers: fresh.servers.map((s) => (s.id === 'vidrock' ? { ...s, status: 'down' } : s)) };
-eq('a server marked down moves to the back, still offered; the rest keep their order', ids(pickServers(down, 'movie')), [...FILE.filter((x) => x !== 'vidrock'), 'vidrock']);
+const down = { ...fresh, servers: fresh.servers.map((s) => (s.id === 'vidsrcto' ? { ...s, status: 'down' } : s)) };
+eq('a server marked down moves to the back, still offered; the rest keep their order', ids(pickServers(down, 'movie')), [...FILE.filter((x) => x !== 'vidsrcto'), 'vidsrcto']);
 const failing = [{ server_id: 'vidcore', ok: 1, fail: 20, last_ok: ago(60), last_fail: ago(1) }];
 eq('a server viewers keep failing on moves back too, and the next leads', ids(pickServers(fresh, 'movie', failing, NOW))[0], 'vidfast');
 eq('...still offered, at the back', ids(pickServers(fresh, 'movie', failing, NOW)).slice(-1)[0], 'vidcore');
@@ -62,7 +63,7 @@ eq('if every server is marked down, all are still offered in the file order', id
 
 console.log('\na published pool is only trusted when it is sound');
 eq('a URL on someone else\'s host is refused', validPool({ ...pool, servers: [{ ...pool.servers[0], movie: 'https://evil.example/{id}' }] }), false);
-eq('plain http is refused', validPool({ ...pool, servers: [{ ...pool.servers[0], movie: 'http://player.vidzee.wtf/embed/movie/{id}' }] }), false);
+eq('plain http is refused', validPool({ ...pool, servers: [{ ...pool.servers[0], movie: 'http://vidcore.io/movie/{id}' }] }), false);
 eq('an unknown status is refused', validPool({ ...pool, servers: [{ ...pool.servers[0], status: 'maybe' }] }), false);
 eq('an empty pool is refused', validPool({ ...pool, servers: [] }), false);
 eq('junk is refused', [validPool(null), validPool('x'), validPool({})], [false, false, false]);
@@ -70,21 +71,20 @@ eq('junk is refused', [validPool(null), validPool('x'), validPool({})], [false, 
 console.log("\nthe owner's leads keep their places");
 {
   const all = ids(pickServers(fresh, 'movie'));
-  eq('all ten leads working: ten leads', leadCount(pickServers(fresh, 'movie')), 10);
-  eq('...in order', all.slice(0, 10), ['vidcore', 'vidfast', 'vidlink', 'vidnest', 'vidzee', 'vidrock', 'vidsrcsu', 'vidsrcto', '2embed', 'vixsrc']);
-  const rockDown = { ...fresh, servers: fresh.servers.map((x) => (x.id === 'vidrock' ? { ...x, status: 'down' } : x)) };
-  const list = pickServers(rockDown, 'movie');
-  eq('VidRock down: the other nine lead, VidRock waits at the back', [leadCount(list), ids(list).slice(4, 6), ids(list).slice(-1)[0]], [9, ['vidzee', 'vidsrcsu'], 'vidrock']);
-  eq('no leads: none kept', leadCount([{ id: 'autoembed' }, { id: 'vidzee' }]), 0);
+  eq('all eight leads working: eight leads', leadCount(pickServers(fresh, 'movie')), 8);
+  eq('...in order', all.slice(0, 8), ['vidcore', 'vidfast', 'vidlink', 'vidnest', 'vidsrcsu', 'vidsrcto', '2embed', 'vixsrc']);
+  const oneDown = { ...fresh, servers: fresh.servers.map((x) => (x.id === 'vidsrcto' ? { ...x, status: 'down' } : x)) };
+  const list = pickServers(oneDown, 'movie');
+  eq('VidSrc.to down: it waits at the back, the rest keep their order (every server is a lead now)', [leadCount(list), ids(list).slice(4, 6), ids(list).slice(-1)[0]], [8, ['vidsrcsu', '2embed'], 'vidsrcto']);
+  eq('no leads: none kept', leadCount([{ id: 'other' }, { id: 'vidcore' }]), 0);
 }
 
 console.log('\nurls and names');
 const by = (id) => pool.servers.find((s) => s.id === id);
 eq('VidLink Pro episode (Matlock S2E16)', fill(by('vidlink').tv, 226174, 2, 16, 'x'), 'https://vidlink.pro/tv/226174/2/16?primaryColor=f59e0b');
 eq('VidFast film (Dune: Part Two)', fill(by('vidfast').movie, 693134, 1, 1, 'x'), 'https://vidfast.vc/movie/693134?autoPlay=true');
-eq('AutoEmbed episode, at its new address', fill(by('autoembed').tv, 1396, 1, 1, 'x'), 'https://autoembed.me/tv/tmdb/1396-1-1');
 eq('VidNest episode', fill(by('vidnest').tv, 1396, 1, 1, 'x'), 'https://vidnest.fun/tv/1396/1/1');
-eq('names, in the owner order (2026-12-09), CinemaOS and Mapple gone', pool.servers.map(label), ['VidCore', 'VidFast · 4K', 'VidLink Pro · 1080p', 'VidNest · 1080p', 'VidZee · 1080p · 5.1', 'VidRock · 1080p · sharpest', 'VidSrc.su · 1080p', 'VidSrc.to · 1080p', '2Embed · 1080p', 'VixSrc · 1080p · subtitles', 'AutoEmbed']);
+eq('names, in the owner order (2026-12-09), CinemaOS and Mapple gone', pool.servers.map(label), ['VidCore', 'VidFast · 4K', 'VidLink Pro · 1080p', 'VidNest · 1080p', 'VidSrc.su · 1080p', 'VidSrc.to · 1080p', '2Embed · 1080p', 'VixSrc · 1080p · subtitles']);
 eq('VidSrc.to film', fill(by('vidsrcto').movie, 693134, 1, 1, 'x'), 'https://vidsrc.to/embed/movie/693134');
 eq('2Embed episode', fill(by('2embed').tv, 1396, 1, 1, 'x'), 'https://www.2embed.cc/embedtv/1396&s=1&e=1');
 eq('every server is offered on the website too (VidNest since 2026-11-13, owner)', pool.servers.filter((s) => s.web === false).map((s) => s.id), []);

@@ -693,7 +693,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   const leadsShown = leadCount(shown);
   const shielded = shown
     .map((p, i) => ({ p, i }))
-    // The owner's leads (VidFast, VidLink Pro, VidLove, VidZee) keep their places even where they refuse the shield.
+    // The owner's leads (OWNER_LEADS) keep their places even where they refuse the shield.
     .sort((a, b) => {
       const la = a.i < leadsShown, lb = b.i < leadsShown;
       if (la || lb) return la && lb ? a.i - b.i : la ? -1 : 1;
@@ -2288,7 +2288,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                     <ShieldCheck className="w-5 h-5 shrink-0 mt-0.5 text-zinc-500" />
                     <p className="text-xs text-zinc-400 leading-snug">
                       <span className="block text-sm font-bold text-white">Ad Shield does not work on this server</span>
-                      It will not play with the shield on, so it plays without it. If an advert opens, close it and you are back here. VidZee plays with the shield.
+                      It will not play with the shield on, so it plays without it. If an advert opens, close it and you are back here.
                     </p>
                   </div>
                 )}
