@@ -159,7 +159,7 @@ export default function MusicPlayer() {
     queue, index, queueSource, jumpTo, removeFromQueue, playQueue, startRadio,
     toggle, stop, next, prev, seek, setRate, toggleShuffle, cycleRepeat, toggleLike, isLiked, setExpanded, openAddSheet,
     autoplay, toggleAutoplay, reorderQueue, clearQueue, recentlyPlayed,
-    videoMode, setVideoMode, sleepTimer, setSleepTimer,
+    videoMode, setVideoMode, sleepTimer, setSleepTimer, buffering, playbackError,
   } = useMusic();
   // Songs only: episodes and chapters have their own Continue listening (QA, 2026-12-10).
   const recentSongs = useMemo(() => recentlyPlayed.filter((t) => rateKind(t) === 'song'), [recentlyPlayed]);
@@ -421,6 +421,7 @@ export default function MusicPlayer() {
               <div className="min-w-0 flex-1">
                 <h2 className="np-title lux-title text-3xl md:text-4xl truncate pb-0.5">{current.title}</h2>
                 <p className="text-zinc-300 truncate font-medium">{current.artist}</p>
+                {playbackError && <p className="text-sm text-amber-400" role="status">{playbackError}</p>}
               </div>
               <button onClick={() => openAddSheet(current)} tabIndex={0} data-tv-focusable className="w-10 h-10 rounded-full flex items-center justify-center text-zinc-300 hover:text-white shrink-0" aria-label="Add to playlist"><Plus className="w-5 h-5" /></button>
               <button onClick={() => toggleLike(current)} tabIndex={0} data-tv-focusable className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${isLiked(current) ? 'text-sauti' : 'text-zinc-300 hover:text-white'}`} aria-label={isLiked(current) ? "Unlike" : "Like"} aria-pressed={isLiked(current)}><Heart className={`w-6 h-6 ${isLiked(current) ? 'fill-current' : ''}`} /></button>
@@ -704,7 +705,7 @@ export default function MusicPlayer() {
                 <CoverArt imageUrl={current.artwork} dominantColor={current.dominantColor} className="w-11 h-11 shrink-0" />
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-white truncate">{current.title}</p>
-                  <p className="text-xs text-zinc-400 truncate">{current.artist}</p>
+                  <p className={`text-xs truncate ${playbackError ? 'text-amber-400' : 'text-zinc-400'}`} role="status">{playbackError || (buffering ? 'Loading…' : current.artist)}</p>
                 </div>
               </button>
               

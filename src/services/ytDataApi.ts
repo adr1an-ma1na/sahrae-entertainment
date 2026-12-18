@@ -35,6 +35,7 @@ import { cleanArtist, cleanTrackText, decodeEntities } from './trackText.ts';
 
 import firebaseConfig from '../../firebase-applet-config.json';
 import { supabase } from '../supabase';
+import { within } from './playRace';
 
 /**
  * A key of YouTube's own, when one is configured.
@@ -127,8 +128,12 @@ function cacheGet<T>(key: string, ttl: number): T | null {
 async function sharedGet<T>(key: string, ttl: number): Promise<T | null> {
   if (!supabase) return null;
   try {
-    const { data, error } = await supabase
-      .from('search_cache').select('payload, created_at').eq('cache_key', key).maybeSingle();
+    // A saving, never worth waiting for: the database call has no time limit of its own,
+    // and waits for the sign-in to be renewed first.
+    const res = await within(supabase
+      .from('search_cache').select('payload, created_at').eq('cache_key', key).maybeSingle(), 2500);
+    if (!res) return null;
+    const { data, error } = res;
     if (error || !data) return null;
     if (Date.now() - Date.parse(data.created_at) > ttl) return null;
     return data.payload as T;

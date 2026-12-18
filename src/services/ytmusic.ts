@@ -2,6 +2,7 @@ import { isMusicTrack } from './musicFilter';
 import { tryFetch } from './http.ts';
 import { ytDataApi } from './ytDataApi';
 import { cleanTrackText } from './trackText.ts';
+import { raceLanes } from './playRace.ts';
 
 // The current year, for search queries. Hardcoding it meant every shelf
 // quietly became last year's music on 1 January.
@@ -221,6 +222,29 @@ async function pipedGet(path: string): Promise<any | null> {
   }
 }
 
+/**
+ * The same question for a song someone just pressed Play on. It does not stand in
+ * the queue above behind the shelves, and it does not wait out a slow server: the
+ * last good one is asked, all the others 0.9 s later, and the first answer is used.
+ * Null when nobody answered in time, which is not the same as "no such song".
+ */
+async function pipedNow(path: string): Promise<any | null> {
+  const first = working || INSTANCES[0];
+  const ask = async (base: string) => {
+    const j = await fetchDirect(base + path, 4500);
+    if (!j || !Array.isArray(j.items)) throw new Error('no answer');
+    return { base, j };
+  };
+  const others = () => new Promise<{ base: string; j: any } | null>((resolve) => {
+    const rest = INSTANCES.filter((b) => b !== first);
+    let pending = rest.length;
+    for (const b of rest) ask(b).then(resolve, () => { if (--pending === 0) resolve(null); });
+  });
+  const { hit } = await raceLanes([() => ask(first), others], (a) => a, { headStartMs: 900, capMs: 5500 });
+  if (hit) working = hit.base;
+  return hit ? hit.j : null;
+}
+
 const vId = (u: string) => (u || '').match(/[?&]v=([^&]+)/)?.[1] || '';
 const listId = (u: string) => (u || '').match(/[?&]list=([^&]+)/)?.[1] || '';
 const chanId = (u: string) => (u || '').match(/\/channel\/([^/?&]+)/)?.[1] || '';
@@ -306,6 +330,15 @@ export const ytmusic = {
   // be matched to its audio without spending the day's Data API allowance
   // (resolveYt.ts). Empty when Piped cannot answer.
   searchSongsFree: (q: string): Promise<Track[]> => searchRaw(q, 'music_songs').then(mapItems).catch(() => [] as Track[]),
+
+  /** The same search for a song about to play: no queue, and null when no server answered. */
+  searchSongsNow: (q: string): Promise<Track[] | null> =>
+    pipedNow(`/search?q=${encodeURIComponent(q)}&filter=music_songs`).then((j) => (j ? mapItems(j.items) : null)).catch(() => null),
+  /** Other uploads of it (official and lyric videos), when the song's own one will not play here. */
+  searchVideosNow: (q: string): Promise<Track[] | null> =>
+    pipedNow(`/search?q=${encodeURIComponent(q)}&filter=videos`).then((j) => (j ? mapItems(j.items) : null)).catch(() => null),
+  /** The official search for a song about to play: null when it could not answer. */
+  searchSongsOfficial: (q: string): Promise<Track[] | null> => ytDataApi.search(q, 'song').catch(() => null),
 
   // Video search — used for Podcasts (which live as videos on YouTube). Returns
   // the same Track shape (id = videoId) so it plays through the music engine for

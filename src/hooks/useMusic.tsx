@@ -11,7 +11,8 @@ import { loadEq, EQ_CHANGE } from '../services/eq';
 import { cleanTrackText } from '../services/trackText.ts';
 import { songKey } from '../services/tasteHome';
 import { sameTrack, uniqueTracks } from '../services/sameTrack';
-import { resolveYt, prefetchMatches, asTrack } from '../services/resolveYt';
+import { resolveYt, resolveForPlay, isRefused, noteRefused, prefetchMatches, asTrack } from '../services/resolveYt';
+import { stuckStep, saysRefused } from '../services/playRace';
 import { afterSkip, wasSkipped } from '../services/stationCore';
 import { isDataSaver } from '../services/dataSaver';
 import { artistKey } from '../services/taste';
@@ -536,6 +537,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   // The song last told to play after it sat unstarted (once per song).
   const nudgedRef = useRef<string | null>(null);
   const ytStateRef = useRef(-1);
+  const refusedAheadRef = useRef<(id: string) => void>(() => {});
   const ytStateAtRef = useRef(0);
   const undoneRef = useRef(0);
   const titleRef = useRef('');
@@ -570,8 +572,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       else sb.src = `https://www.youtube.com/embed/${id}?enablejsapi=1&autoplay=1&mute=1&playsinline=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&cc_load_policy=0`;
     };
     const fromStandby = (raw: string) => {
-      let d: { event?: string; info?: { playerState?: number; videoData?: { video_id?: string } } };
+      let d: { event?: string; info?: { playerState?: number; videoData?: { video_id?: string; errorCode?: string | null } } };
       try { d = JSON.parse(raw); } catch { return; }
+      // The next song will not play outside YouTube: found out now, so another upload of it is ready in time.
+      if (standby.id && saysRefused(d, standby.id)) { const id = standby.id; standby.id = null; refusedAheadRef.current(id); return; }
       const info = d?.info as unknown;
       // onStateChange sends the state alone; infoDelivery an object.
       const s = typeof info === 'number' ? info : d?.info?.playerState, vid = d?.info?.videoData?.video_id;
@@ -678,6 +682,23 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       let d: { event?: string; info?: { currentTime?: number; duration?: number; playerState?: number } };
       try { d = JSON.parse(e.data); } catch { return; }
       if (!d || !d.event) return;
+      // The next song is still being looked up: what the player says is about the last one.
+      // Heeded, it showed the new song as playing, and the old one ending skipped the new one.
+      if (loadedIdRef.current?.startsWith('dz:')) return;
+      if (usingLocalRef.current && d.event === 'onError') return;
+      // The uploader does not let this one play outside YouTube. Given to a player already
+      // loaded, it sends no error: it only notes "auth" and sits silent for good (owner,
+      // 2026-12-15: "took 5 mins"). Another upload of the same song is found and played.
+      const id = ytIdRef.current;
+      if (id && loadedIdRef.current === id && !usingLocalRef.current) {
+        if (isRefused(id)) return; // already being replaced
+        if (saysRefused(d, id)) {
+          noteRefused(id);
+          loadedIdRef.current = null;
+          setQueue((q) => [...q]);
+          return;
+        }
+      }
       if (d.event === 'onError') {
         // 101 and 150 both mean the uploader disallowed playback outside
         // YouTube. That is a property of the video, not a fault in the app, and
@@ -738,7 +759,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
             captionsOffRef.current = ytIdRef.current;
             cmd('unloadModule', ['captions']); cmd('unloadModule', ['cc']);
           }
-          if (s === 1) { setIsPlaying(true); setBuffering(false); setActive(true); window.dispatchEvent(new CustomEvent('sahrae:audioclaim', { detail: 'music' })); }
+          if (s === 1) { setIsPlaying(true); setBuffering(false); setPlaybackError(null); restoredRef.current = null; setActive(true); window.dispatchEvent(new CustomEvent('sahrae:audioclaim', { detail: 'music' })); }
           else if (s === 2) { setIsPlaying(false); }
           else if (s === 3) { setBuffering(true); }
           else if (s === 0) { endedRef.current(); }
@@ -777,6 +798,30 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       }
     }, 4000);
     return () => { clearInterval(iv); window.removeEventListener('sahrae:away', onAway); };
+  }, []);
+
+  // The same on screen, website and apps: YouTube's player can load and then just sit there,
+  // and nothing noticed. Told to play again, then its page reloaded, then the listener is told.
+  useEffect(() => {
+    let song = '', reloads = 0, nudgedAt = 0;
+    const iv = setInterval(() => {
+      const id = ytIdRef.current;
+      if (isAway() || !wantPlayRef.current || usingLocalRef.current || !id || loadedIdRef.current !== id) return;
+      if (song !== id) { song = id; reloads = 0; }
+      const at = ytStateAtRef.current;
+      const step = stuckStep({ state: ytStateRef.current, stuckMs: Date.now() - at, nudged: nudgedAt === at, reloads });
+      if (step === 'nudge') { nudgedAt = at; playerRef.current?.playVideo?.(); }
+      else if (step === 'reload') {
+        reloads++;
+        frameReadyRef.current = false; // its whole page, not another song into a stuck player
+        playerRef.current?.loadVideoById?.(id, liveRef.current.position);
+      } else if (step === 'giveup') {
+        wantPlayRef.current = false; restoredRef.current = id;
+        setBuffering(false); setIsPlaying(false);
+        setPlaybackError('This song did not start. Press Play to try again.');
+      }
+    }, 1000);
+    return () => clearInterval(iv);
   }, []);
 
   // ── the offline <audio> element (downloaded tracks play here) ──
@@ -930,15 +975,27 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     hush();
     // A catalogue song (Deezer) is matched to its YouTube audio as it comes up,
     // then put in its place; the next few are matched quietly ahead of time.
-    if (c.id.startsWith('dz:')) {
+    // So is a song whose upload YouTube refuses to play here: another one takes its place.
+    if (c.id.startsWith('dz:') || (!c.audioUrl && !c.isPodcast && isRefused(c.id) && !downloads.has(c.id))) {
       loadedIdRef.current = c.id;
       setBuffering(true);
       // The song before's clock is no use to anyone. Left running while this one is
       // matched, it read as "nearly over" and the crossfade skipped this song too.
       setPosition(0); setDuration(0);
       const at = index;
-      void resolveYt(c, true).then((yt) => {
+      setPlaybackError(null);
+      void resolveForPlay(c).then(({ id: yt, answered }) => {
         if (loadedIdRef.current !== c.id) return; // moved on meanwhile
+        if (!yt && !answered) {
+          // No server could say. The song stays, Play tries again: dropping it went through
+          // a whole mix in silence, one wait after another (owner, 2026-12-15: "took 5 mins").
+          restoredRef.current = c.id;
+          wantPlayRef.current = false;
+          try { playerRef.current?.pauseVideo?.(); } catch { /* no player yet */ }
+          setBuffering(false); setIsPlaying(false);
+          setPlaybackError('Could not reach the music service. Press Play to try again.');
+          return;
+        }
         if (yt) {
           loadedIdRef.current = null;
           setQueue((prev) => prev.map((t, k) => (k === at && t.id === c.id ? { ...t, id: yt } : t)));
@@ -993,6 +1050,15 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [index, queue]);
+
+  refusedAheadRef.current = (id) => {
+    noteRefused(id);
+    const t = queue.find((x) => x.id === id);
+    if (!t || t.isPodcast || id === queue[index]?.id) return;
+    void resolveForPlay(t).then(({ id: other }) => {
+      if (other) setQueue((prev) => prev.map((x, k) => (x.id === id && k !== index ? { ...x, id: other } : x)));
+    });
+  };
 
   // ── Autoplay radio: as the queue nears its end, extend it with songs related
   //    to what's playing (YouTube-Music-style "Up Next") so music NEVER stops. ──
@@ -1498,6 +1564,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     if (restoredRef.current && restoredRef.current === current.id) {
       // The queue put back after a reload: its song loads (and plays) now.
       restoredRef.current = null; loadedIdRef.current = null;
+      setPlaybackError(null); setBuffering(true);
       setQueue((q) => [...q]);
       return;
     }

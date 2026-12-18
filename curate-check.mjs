@@ -6,6 +6,9 @@
  */
 import { interleave, buildMix, clusterArtists, mixSubtitle, matchScore, bestMatch, songBase, isVersion, onePerSong, splitReleases, dealQueue, shuffled, onePerPlay, blendMood } from './src/services/curate.ts';
 
+import { readFileSync } from 'node:fs';
+import { raceLanes, within, stuckStep, saysRefused } from './src/services/playRace.ts';
+
 let pass = 0, fail = 0;
 const eq = (name, got, want) => {
   const ok = JSON.stringify(got) === JSON.stringify(want);
@@ -113,6 +116,35 @@ eq('each album once, most popular first', albums.map((r) => r.title), ['BADLANDS
 eq('the live edition of an album is that album', albums.some((r) => /Live/.test(r.title)), false);
 eq('singles and EPs apart, most popular first', singles.map((r) => r.title), ['Eastside', 'Room 93', 'Alone', 'safeword']);
 eq('no remix packages', [...albums, ...singles].some((r) => /remix/i.test(r.title)), false);
+
+console.log('\npressing Play never waits on a slow server (owner, 2026-12-18)');
+{
+  const later = (v, ms) => () => new Promise((r) => setTimeout(() => r(v), ms));
+  const never = () => new Promise(() => {});
+  const timed = async (p) => { const t = performance.now(); const r = await p; return [r, performance.now() - t]; };
+  const any = (a) => a || null, o = { headStartMs: 60, capMs: 300 };
+  let asked = 0;
+  eq('the first source answers: the second is not asked', [await raceLanes([later('a', 5), async () => { asked++; return 'b'; }], any, o), asked], [{ hit: 'a', answered: true }, 0]);
+  const [r1, t1] = await timed(raceLanes([never, later('b', 5)], any, o));
+  eq('the first hangs: the second is asked after its head start', [r1, t1 < 250], [{ hit: 'b', answered: true }, true]);
+  const [r2, t2] = await timed(raceLanes([async () => { throw new Error('x'); }, later('b', 1)], any, { headStartMs: 5000, capMs: 9000 }));
+  eq('the first fails: the second is asked at once', [r2, t2 < 1000], [{ hit: 'b', answered: true }, true]);
+  const [r3, t3] = await timed(raceLanes([never, never], any, o));
+  eq('nobody answers: over at the limit, and said to be unanswered', [r3, t3 < 1000], [{ hit: null, answered: false }, true]);
+  eq('answered, but no such song', await raceLanes([later('', 1), later('', 1)], any, o), { hit: null, answered: true });
+  eq('a late first answer still counts', await raceLanes([later('a', 100), never], any, o), { hit: 'a', answered: true });
+  eq('a database call that hangs is given up', [await within(never(), 20), await within(Promise.resolve(3), 20), await within(Promise.reject(new Error('x')), 20)], [null, 3, null]);
+  const st = (x) => stuckStep({ state: -1, stuckMs: 9000, nudged: true, reloads: 0, ...x });
+  eq('a song that sits unstarted: nudged, reloaded twice, then said', [st({ stuckMs: 1000, nudged: false }), st({ stuckMs: 4000, nudged: false }), st({ stuckMs: 4000 }), st({}), st({ reloads: 2 })], ['wait', 'nudge', 'wait', 'reload', 'giveup']);
+  eq('playing, paused, ended or downloading is left alone', [1, 2, 0, 3].map((state) => st({ state })), ['wait', 'wait', 'wait', 'wait']);
+  const src = (f) => readFileSync(new URL(f, import.meta.url), 'utf8');
+  eq('a song nobody could look up is kept, and said on screen', [/if \(!yt && !answered\)/.test(src('./src/hooks/useMusic.tsx')), src('./src/components/MusicPlayer.tsx').includes('{playbackError ||')], [true, true]);
+  eq('the last song has no say while the next is looked up', src('./src/hooks/useMusic.tsx').includes("if (loadedIdRef.current?.startsWith('dz:')) return;"), true);
+  const info = (o) => ({ event: 'infoDelivery', info: { playerState: -1, videoData: { video_id: 'x', ...o } } });
+  eq('YouTube refusing a song is noticed, with an error or without', [saysRefused({ event: 'onError', info: 150 }, 'x'), saysRefused(info({ errorCode: 'auth' }), 'x')], [true, true]);
+  eq('other news is not a refusal', [saysRefused(info({ errorCode: null }), 'x'), saysRefused(info({ errorCode: 'auth' }), 'y'), saysRefused({ event: 'onError', info: 5 }, 'x'), saysRefused({ event: 'onReady', info: null }, 'x'), saysRefused(null, 'x')], [false, false, false, false, false]);
+  eq('an outage is not remembered as a missing song', src('./src/services/resolveYt.ts').includes('if (hit || answered) remember('), true);
+}
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
