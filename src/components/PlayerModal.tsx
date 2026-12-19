@@ -41,7 +41,7 @@ import { useDataSaver, usePicture, announcePlayerSource, canCapVideo, estimateTe
 import { isUhdLabel, crowdUhd, localUhd, keepUhd, uhdKeys, uhdMarker, seriesKey } from '../services/uhd';
 import { isBigScreen } from '../services/deviceTier';
 import { SUB_PARAM_SERVERS } from '../services/trackPrefs';
-import { readFrameOptions, languageLabel } from '../services/playerChoices';
+import { readFrameOptions, qualityNote, languageLabel } from '../services/playerChoices';
 import { NO_CROWD, crowdChoice, fetchProof, fetchSeasonPlayable, nextServerRanked, reportPlay, titleKey, warmUp, type CrowdChoice, type ProofRow } from '../services/playProof';
 import { NO_CC, keepCaptionsOff } from '../services/ytCaptions';
 import { fetchSubFiles, subsUrl, type SubFile } from '../services/openSubs';
@@ -1437,7 +1437,8 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   const appliedRef = useRef('');
   useEffect(() => {
     const c = liveChoices;
-    if (!c || appliedRef.current === streamKey) return;
+    // A report of the picture's size alone has no sound or subtitles to set yet.
+    if (!hasChoices(c) || appliedRef.current === streamKey) return;
     appliedRef.current = streamKey;
     const prefs = readTrackPrefs();
     const aud = c.audio.length > 1 ? trackFor(c.audio, prefs.audio) : null;
@@ -1839,6 +1840,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                   onSize={pickSize}
                   boost={trackReach ? { value: boost, ok: boostOk, onPick: setBoost } : undefined}
                   picture={trackReach ? { value: sharp, note: sharpNote, onPick: setSharp } : undefined}
+                  qualityNote={trackReach ? qualityNote(choices, videoLoaded) : undefined}
                   subsNote={trackReach ? (videoLoaded ? 'This server lists no subtitles for this title. Another server may.' : 'The subtitles appear here once the film starts.') : undefined}
                   onDone={strip.close}
                   onPick={(i) => { pickServer(i); strip.close(); }}>

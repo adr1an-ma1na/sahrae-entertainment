@@ -101,7 +101,7 @@ function ChoiceRow({ title, icon, items, on, onPick, onDone, min = 2 }: { title:
   );
 }
 
-export function TvServerStrip({ servers, active, onPick, onFocusServer, onDone, choices, original, subSize, onSubs, onAudio, onSize, boost, picture, subsNote, children }: {
+export function TvServerStrip({ servers, active, onPick, onFocusServer, onDone, choices, original, subSize, onSubs, onAudio, onSize, boost, picture, qualityNote, subsNote, children }: {
   servers: StripServer[];
   /** Index in `servers` of the one playing. */
   active: number;
@@ -129,6 +129,8 @@ export function TvServerStrip({ servers, active, onPick, onFocusServer, onDone, 
    * 'slow' (this box dropped frames, so it stepped down) or 'hd' (over 720p, left as it is).
    */
   picture?: { value: SharpLevel; note: SharpWhy | null; onPick: (l: SharpLevel) => void };
+  /** Said in the Quality row when there is no size to pick (services/playerChoices.qualityNote). */
+  qualityNote?: string;
   /** Said in the Subtitles row when the server lists none (Sahrae reaches the player but found none). */
   subsNote?: string;
   /** Anything else offered on the strip, after the servers. */
@@ -157,6 +159,12 @@ export function TvServerStrip({ servers, active, onPick, onFocusServer, onDone, 
       </div>
       </div>
       {choices && <ChoiceRow title={choices.real ? `Quality · now ${honestQuality(choices).label}` : "Quality"} icon={<Gauge className="w-4 h-4" />} items={choices.quality} on={choices.qualityOn} onPick={choices.pickQuality} onDone={onDone} />}
+      {qualityNote && !(choices && choices.quality.length > 1) && (
+        <div className="mt-2">
+          <p className="flex items-center gap-2 mb-1 text-xs font-bold uppercase tracking-[0.2em] text-zinc-300"><Gauge className="w-4 h-4" /> Quality</p>
+          <p className="py-2 px-1 text-base text-zinc-300">{qualityNote}</p>
+        </div>
+      )}
       {choices && <ChoiceRow title="Sound" icon={<Volume2 className="w-4 h-4" />}
         items={choices.audio.map((c) => (isOriginal(c.label, original) ? { ...c, label: `${c.label} · Original` } : c))}
         on={choices.audioOn} onPick={onAudio || choices.pickAudio} onDone={onDone} />}

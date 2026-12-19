@@ -61,6 +61,21 @@
       }
     } catch (e) {}
 
+    // VidCore and VidFast pack hls.js inside their own code, so window.Hls is never set
+    // and their sizes (4K to 480p) could not be listed (owner, 2026-12-19: "that button is
+    // no longer there"). Every hls.js player keeps its parts in `coreComponents`, so the
+    // player is noted as it sets that. Anything else that sets the name is left alone.
+    try {
+      if (!('coreComponents' in Object.prototype)) Object.defineProperty(Object.prototype, 'coreComponents', {
+        configurable: true, enumerable: false,
+        get: function () { return undefined; },
+        set: function (v) {
+          Object.defineProperty(this, 'coreComponents', { value: v, writable: true, configurable: true, enumerable: true });
+          try { if (typeof this.loadSource === 'function' && typeof this.attachMedia === 'function' && instances.indexOf(this) < 0) instances.push(this); } catch (e) {}
+        },
+      });
+    } catch (e) {}
+
     function hlsNow() {
       var c = instances.filter(function (h) { return h.media; });
       if (c.length) return c[c.length - 1];
@@ -400,7 +415,7 @@
       var o;
       try { o = read(); } catch (e) { o = null; }
       var mv0 = main();
-      if (!o && !(mv0 && extraSubs().length)) return;
+      if (!o && !mv0) return;
       o = o || { quality: [], qOn: -1, audio: [], aOn: -1, subs: [], sOn: -1 };
       o.subs = o.subs || [];
       usingOwn = false;
@@ -410,13 +425,18 @@
         o.sOn = ownOn;
       }
       try { var mv = main(); o.real = mv && mv.videoHeight > 0 ? mv.videoHeight : 0; } catch (e) { o.real = 0; }
-      if (o.quality.length < 2 && o.audio.length < 2 && !o.subs.length) return;
+      // One size and nothing else is still said (`real`), so Sahrae can name it.
+      if (o.quality.length < 2 && o.audio.length < 2 && !o.subs.length && !o.real) return;
       var s = JSON.stringify(o);
       if (s === sent) return;
       sent = s;
       up({ sahrae: 'frame-options', o: o });
     }
     setInterval(report, 2000);
+    // And as soon as the film has a picture, or its size changes: no wait for the next look.
+    ['loadedmetadata', 'playing', 'resize'].forEach(function (t) {
+      document.addEventListener(t, function (e) { if (e.target && e.target.tagName === 'VIDEO') setTimeout(report, 60); }, true);
+    });
 
     // ── The clock ──
     var lastT = -1;

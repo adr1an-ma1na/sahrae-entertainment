@@ -1,7 +1,7 @@
 // node --experimental-strip-types playerchoices-check.mjs
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { qualityList, audioList, readFrameOptions, hasChoices } from './src/services/playerChoices.ts';
+import { qualityList, audioList, readFrameOptions, hasChoices, qualityNote } from './src/services/playerChoices.ts';
 
 let pass = 0, fail = 0;
 const eq = (name, a, b) => {
@@ -40,7 +40,7 @@ function frame({ name = '', hls = null, jw = null, parent = 'other', href = 'emb
     hls,
     setInterval: (f) => intervals.push(f),
     setTimeout: (f) => f(),
-    Promise, JSON, Object, String, Math, Infinity,
+    Promise, JSON, String, Math, Infinity,
   };
   win.window = win;
   doc.querySelectorAll = () => [video];
@@ -220,6 +220,34 @@ console.log('\nwaiting out of sight');
   const f = frame({ href: 'www.youtube.com' });
   f.tick();
   eq('YouTube is left alone', f.sent.length, 0);
+}
+
+console.log('\na player that keeps hls.js to itself (VidCore, VidFast)');
+{
+  const f = frame({ vid: { duration: 9948, videoHeight: 1080 } });
+  f.win.eval = undefined;
+  // Run in the page's own world, as the server's code is: a class like hls.js, never put on window.
+  const hls = vm.runInNewContext(`(function () {
+    class aD { constructor() { this.levels = [{ height: 480 }, { height: 1080 }, { height: 2160 }]; this.currentLevel = 1; this.autoLevelEnabled = false; this.audioTracks = []; this.media = {}; this.coreComponents = [1]; }
+      loadSource() {} attachMedia() {} set nextLevel(v) { this.currentLevel = v; this.autoLevelEnabled = v === -1; } get nextLevel() { return this.currentLevel; } }
+    return new aD(); })()`, f.win);
+  eq('the player keeps its own parts', hls.coreComponents.length, 1);
+  f.tick();
+  eq('its sizes are listed', readFrameOptions(f.sent.at(-1)?.o)?.quality.map((q) => q.label), ['Auto', '2160p', '1080p', '480p']);
+  f.fromParent({ sahrae: 'set-quality', id: 2 });
+  eq('and can be changed', hls.currentLevel, 2);
+  eq('other objects that use the name are left alone', vm.runInNewContext('(function () { var o = {}; o.coreComponents = 5; return [o.coreComponents, Object.keys(o).length, Object.keys({}).length]; })()', f.win), [5, 1, 0]);
+}
+{
+  const f = frame({ vid: { duration: 3500, videoHeight: 480 } });
+  f.doc.onloadedmetadata({ target: f.video });
+  eq('a server with one size names it at once, without waiting for the next look', f.sent[0]?.o.real, 480);
+  const c = readFrameOptions(f.sent[0]?.o);
+  eq('that is no choice', hasChoices(c), false);
+  eq('the TV row says so', qualityNote(c, true).startsWith('480p · the only size'), true);
+  eq('before the film starts', qualityNote(null, false), 'The sizes appear here once the film starts.');
+  const pm = readFileSync('src/components/PlayerModal.tsx', 'utf8');
+  eq('the TV strip always has a Quality row', pm.includes('qualityNote={trackReach ? qualityNote(choices, videoLoaded) : undefined}'), true);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

@@ -101,7 +101,8 @@ export function readFrameOptions(raw: unknown): ChoiceLists | null {
   const quality = Array.isArray(o.quality) ? qualityList(o.quality as RawLevel[]) : [];
   const audio = Array.isArray(o.audio) ? audioList(o.audio as RawLevel[]) : [];
   const subs = Array.isArray(o.subs) ? subsList(o.subs as RawLevel[]) : [];
-  if (quality.length < 2 && audio.length < 2 && !subs.length) return null;
+  const real = typeof o.real === 'number' && o.real > 0 && o.real < 5000 ? Math.round(o.real) : 0;
+  if (quality.length < 2 && audio.length < 2 && !subs.length && !real) return null;
   return {
     quality,
     qualityOn: typeof o.qOn === 'number' ? o.qOn : -1,
@@ -109,7 +110,7 @@ export function readFrameOptions(raw: unknown): ChoiceLists | null {
     audioOn: typeof o.aOn === 'number' ? o.aOn : -1,
     subs,
     subsOn: typeof o.sOn === 'number' ? o.sOn : -1,
-    real: typeof o.real === 'number' && o.real > 0 && o.real < 5000 ? Math.round(o.real) : 0,
+    real,
   };
 }
 
@@ -132,6 +133,15 @@ export function honestQuality(c: Pick<PlayerChoices, 'quality' | 'qualityOn' | '
   if (!want) return { label: `${named} · ${hLabel(real)}`, note: named === 'Auto' && real < 720 ? `Playing at ${hLabel(real)} for now: the connection or this server is holding it back. Another server may be sharper.` : null };
   if (real < want * 0.9) return { label: hLabel(real), note: `This server lists ${named} but is sending ${hLabel(real)}. Another server may have the sharper copy.` };
   return { label: named, note: null };
+}
+
+/**
+ * What the TV's Quality row says when there is nothing to pick. The row is always there
+ * (owner, 2026-12-19: every server should have it), and a server with one size says so.
+ */
+export function qualityNote(c: Pick<PlayerChoices, 'real'> | null | undefined, started: boolean): string {
+  if (c?.real) return `${hLabel(step(c.real))} · the only size this server has for this title. Another server may offer more.`;
+  return started ? 'This server does not say which sizes it has. Another server may offer a choice.' : 'The sizes appear here once the film starts.';
 }
 
 export const hasChoices = (c: PlayerChoices | null | undefined): c is PlayerChoices =>

@@ -95,14 +95,14 @@ console.log('\nfound wherever the player keeps them');
   const p = page({ answers: { '/q': { ct: 'application/json', body: JSON.stringify({ sources: [{ file: 'https://cdn.example/1080.m3u8', label: '1080p' }], poster: 'https://x/p.jpg' }) } } });
   await p.win.fetch('https://player.example/q');
   await p.run();
-  eq('qualities and posters are not taken for subtitles', p.sent.length, 0);
+  eq('qualities and posters are not taken for subtitles', p.last()?.subs?.length || 0, 0);
 }
 
 console.log('\nSahrae\'s own, when a server has none');
 {
   const p = page();
   await p.run();
-  eq('nothing to offer at first', p.sent.length, 0);
+  eq('nothing to offer at first', p.last()?.subs?.length || 0, 0);
   p.fromParent({ sahrae: 'sub-files', list: [{ label: 'English', url: 'https://subs5.strem.io/a' }, { label: 'Swahili', url: 'https://subs5.strem.io/b' }, { label: 'Bad', url: 'javascript:alert(1)' }] });
   await p.run();
   eq('offered (only web addresses)', p.last()?.subs.map((s) => s.label), ['English', 'Swahili']);
