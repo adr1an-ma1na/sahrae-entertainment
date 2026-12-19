@@ -139,9 +139,9 @@ export function honestQuality(c: Pick<PlayerChoices, 'quality' | 'qualityOn' | '
  * What the TV's Quality row says when there is nothing to pick. The row is always there
  * (owner, 2026-12-19: every server should have it), and a server with one size says so.
  */
-export function qualityNote(c: Pick<PlayerChoices, 'real'> | null | undefined, started: boolean): string {
+export function qualityNote(c: Pick<PlayerChoices, 'real'> | null | undefined): string {
   if (c?.real) return `${hLabel(step(c.real))} · the only size this server has for this title. Another server may offer more.`;
-  return started ? 'This server does not say which sizes it has. Another server may offer a choice.' : 'The sizes appear here once the film starts.';
+  return 'The sizes appear here once the film is playing. If none do, this server does not share them.';
 }
 
 export const hasChoices = (c: PlayerChoices | null | undefined): c is PlayerChoices =>

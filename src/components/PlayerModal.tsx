@@ -1840,7 +1840,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                   onSize={pickSize}
                   boost={trackReach ? { value: boost, ok: boostOk, onPick: setBoost } : undefined}
                   picture={trackReach ? { value: sharp, note: sharpNote, onPick: setSharp } : undefined}
-                  qualityNote={trackReach ? qualityNote(choices, videoLoaded) : undefined}
+                  qualityNote={trackReach ? qualityNote(choices) : undefined}
                   subsNote={trackReach ? (videoLoaded ? 'This server lists no subtitles for this title. Another server may.' : 'The subtitles appear here once the film starts.') : undefined}
                   onDone={strip.close}
                   onPick={(i) => { pickServer(i); strip.close(); }}>

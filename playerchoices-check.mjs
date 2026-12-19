@@ -246,10 +246,10 @@ console.log('\na player that keeps hls.js to itself (VidCore, VidFast)');
   eq('a server with one size names it at once, without waiting for the next look', f.sent[0]?.o.real, 480);
   const c = readFrameOptions(f.sent[0]?.o);
   eq('that is no choice', hasChoices(c), false);
-  eq('the TV row says so', qualityNote(c, true).startsWith('480p · the only size'), true);
-  eq('before the film starts', qualityNote(null, false), 'The sizes appear here once the film starts.');
+  eq('the TV row says so', qualityNote(c).startsWith('480p · the only size'), true);
+  eq('before the film starts', qualityNote(null).startsWith('The sizes appear here once the film is playing'), true);
   const pm = readFileSync('src/components/PlayerModal.tsx', 'utf8');
-  eq('the TV strip always has a Quality row', pm.includes('qualityNote={trackReach ? qualityNote(choices, videoLoaded) : undefined}'), true);
+  eq('the TV strip always has a Quality row', pm.includes('qualityNote={trackReach ? qualityNote(choices) : undefined}'), true);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);
