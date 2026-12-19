@@ -306,7 +306,8 @@
       if (h) {
         return {
           quality: [{ id: -1, label: 'Auto', height: 0 }].concat(list(h.levels).map(function (l, i) { return { id: i, label: String(l.name || ''), height: l.height || 0 }; })),
-          qOn: h.autoLevelEnabled ? -1 : h.currentLevel,
+          // loadLevel is the size asked for; currentLevel only follows once it is on screen.
+          qOn: h.autoLevelEnabled ? -1 : h.loadLevel >= 0 ? h.loadLevel : h.currentLevel,
           audio: list(h.audioTracks).map(function (t, i) { return { id: i, label: String(t.name || t.lang || '') }; }),
           aOn: h.audioTrack,
           subs: h.subtitleTracks && h.subtitleTracks.length
@@ -396,7 +397,8 @@
       var p = jw();
       if (p) { p.setCurrentQuality(id); return; }
       var h = hlsNow();
-      // nextLevel changes at the next segment: no pause and no flushed picture.
+      // nextLevel: the film plays on while the new size comes in. Measured on VidCore
+      // (2026-12-19): currentLevel froze the film 3-16 s a pick and was hardly sooner.
       if (h) { h.nextLevel = id; return; }
       var v = vjs();
       if (v) list(v.qualityLevels()).forEach(function (l, i) { l.enabled = id === -1 || i === id; });

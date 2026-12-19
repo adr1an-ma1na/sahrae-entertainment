@@ -236,6 +236,8 @@ console.log('\na player that keeps hls.js to itself (VidCore, VidFast)');
   eq('its sizes are listed', readFrameOptions(f.sent.at(-1)?.o)?.quality.map((q) => q.label), ['Auto', '2160p', '1080p', '480p']);
   f.fromParent({ sahrae: 'set-quality', id: 2 });
   eq('and can be changed', hls.currentLevel, 2);
+  hls.currentLevel = 1; hls.loadLevel = 2; f.tick();
+  eq('the size picked is marked at once, before its picture arrives', f.sent.at(-1).o.qOn, 2);
   eq('other objects that use the name are left alone', vm.runInNewContext('(function () { var o = {}; o.coreComponents = 5; return [o.coreComponents, Object.keys(o).length, Object.keys({}).length]; })()', f.win), [5, 1, 0]);
 }
 {
