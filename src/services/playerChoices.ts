@@ -1,6 +1,6 @@
 /**
  * Quality and sound for whatever is playing: Sahrae's own player, or a server's
- * player reached through the helper in its frame (assets/frame-options.js).
+ * player reached through the helper in its frame (public/frame-options.js).
  * On a TV the server's own settings are out of the remote's reach (owner,
  * 2026-11-08). Each server offers what it offers; a list of one is no choice.
  */

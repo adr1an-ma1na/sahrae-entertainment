@@ -19,7 +19,7 @@ eq('the frame\'s report carries the real height', readFrameOptions({ quality: [{
 eq('nonsense heights are dropped', readFrameOptions({ quality: [{ id: 0, label: '720p' }, { id: 1, label: '480p' }], qOn: 0, real: -3 }).real, 0);
 
 console.log('\nthe server\'s frame');
-const fo = read('./android-overlay/app/src/main/assets/frame-options.js');
+const fo = read('./public/frame-options.js');
 eq('reports the decoded height', /o\.real = mv && mv\.videoHeight > 0/.test(fo), true);
 eq('only a person keeps the bar awake (no synthetic or still "moves")', /e\.isTrusted === false/.test(fo) && /Math\.abs\(e\.clientX - px\) < 4/.test(fo), true);
 

@@ -7,7 +7,7 @@ import { SHARP, sharpKernel, stepDown, SHARP_DROP_LIMIT, SHARP_MAX_ROWS, sharpWa
 
 let pass = 0, fail = 0;
 const eq = (name, a, b) => { if (JSON.stringify(a) === JSON.stringify(b)) { pass++; console.log('  ok', name); } else { fail++; console.log('  FAIL', name, JSON.stringify(a), '!=', JSON.stringify(b)); } };
-const code = readFileSync('./android-overlay/app/src/main/assets/frame-options.js', 'utf8');
+const code = readFileSync('./public/frame-options.js', 'utf8');
 
 /** A server's page with one film; `drop` frames lost per 2 s tick of 50 shown. */
 function page({ width = 1280, height = 720, drop = 0 } = {}) {
@@ -56,7 +56,7 @@ console.log('\nthe mask');
 eq('Off, Sharp, Sharper', SHARP, [0, 0.2, 0.45]);
 eq('Sharp: the pixel lifted, its four neighbours taken away, brightness kept', sharpKernel(0.2), '0 -0.2 0 -0.2 1.8 -0.2 0 -0.2 0');
 eq('every kernel sums to 1 (no brighter, no darker)', SHARP.map((a) => +sharpKernel(a).split(' ').reduce((s, x) => s + Number(x), 0).toFixed(6)), [1, 1, 1]);
-const fo = readFileSync('./android-overlay/app/src/main/assets/frame-options.js', 'utf8');
+const fo = readFileSync('./public/frame-options.js', 'utf8');
 eq('the frame copy has the same numbers', fo.includes('var SHARP = [0, 0.2, 0.45]') && fo.includes(`lost / total > ${SHARP_DROP_LIMIT}`) && fo.includes(`* 9 / 16)) <= ${SHARP_MAX_ROWS}`), true);
 
 console.log('\non a server\'s film');

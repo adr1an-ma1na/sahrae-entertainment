@@ -9,7 +9,7 @@ import { NO_CC } from './src/services/ytCaptions.ts';
 
 let pass = 0, fail = 0;
 const eq = (name, a, b) => { if (JSON.stringify(a) === JSON.stringify(b)) { pass++; console.log('  ok', name); } else { fail++; console.log('  FAIL', name, JSON.stringify(a), '!=', JSON.stringify(b)); } };
-const code = readFileSync('./android-overlay/app/src/main/assets/frame-options.js', 'utf8');
+const code = readFileSync('./public/frame-options.js', 'utf8');
 const flush = () => new Promise((r) => setTimeout(r, 0));
 
 /** A page with one film, `jw` optional, `scripts` inline, and network answers by address. */

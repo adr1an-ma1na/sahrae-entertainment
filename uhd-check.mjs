@@ -39,7 +39,7 @@ eq('one episode in 4K: the series starts there', localUhd(uhdKeys('tv', 1396, 't
 
 console.log('\nwired in');
 const pm = readFileSync('src/components/PlayerModal.tsx', 'utf8');
-const fo = readFileSync('android-overlay/app/src/main/assets/frame-options.js', 'utf8');
+const fo = readFileSync('public/frame-options.js', 'utf8');
 const cp = readFileSync('src/components/CleanPlayer.tsx', 'utf8');
 eq('opens on the 4K server it knows (not on Data Saver, not over the viewer\'s own)', pm.includes('savedIdx < 0 && !dataSaverRef.current') && pm.includes("if (uhd && !dataSaverRef.current && !failedServersRef.current.includes(uhd)) return ids.indexOf(uhd);"), true);
 eq('learns from any player listing 4K, and tells everyone once', pm.includes('liveChoices?.quality.some((q) => isUhdLabel(q.label))') && pm.includes('if (keepUhd(keys, id)) keys.forEach((k) => reportPlay(k, uhdMarker(id), true));'), true);

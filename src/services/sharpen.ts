@@ -15,7 +15,7 @@
  * says so, and Sahrae steps the setting down for next time.
  *
  * The same filter runs inside servers' frames in the apps
- * (android-overlay/.../frame-options.js, {sahrae:'sharpen'}); keep the numbers equal.
+ * (public/frame-options.js, {sahrae:'sharpen'}); keep the numbers equal.
  */
 export type SharpLevel = 0 | 1 | 2;
 export type SharpWhy = 'slow' | 'hd';

@@ -80,7 +80,7 @@ eq('the floor is measured against what hls.js compares it with (maxBitrate)', cp
 eq('the note when the line dips and when it recovers', cp.includes('Slower connection') && cp.includes('Sharper again'), true);
 
 console.log('\nthe servers\' own players, in the Android apps');
-const fo = fs.readFileSync('android-overlay/app/src/main/assets/frame-options.js', 'utf8');
+const fo = fs.readFileSync('public/frame-options.js', 'utf8');
 const ma = fs.readFileSync('android-overlay/app/src/main/java/com/sahrae/entertainment/MainActivity.java', 'utf8');
 const hc = fs.readFileSync('android-overlay/app/src/main/java/com/sahrae/entertainment/HlsCap.java', 'utf8');
 eq('Best edits their menu to the ladder, not 1080p-and-up (which could not step down)', ma.includes('int floor = sQualityFloor == 1080 ? HlsCap.ladderFloor(text) : sQualityFloor;') && hc.includes('return top >= 2000 ? 1080 : 720;'), true);

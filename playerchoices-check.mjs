@@ -46,7 +46,7 @@ function frame({ name = '', hls = null, jw = null, parent = 'other', href = 'emb
   doc.querySelectorAll = () => [video];
   doc.addEventListener = (t, f) => { const was = doc['on' + t]; doc['on' + t] = was ? (e) => { was(e); f(e); } : f; };
   win.document = doc;
-  const code = readFileSync('android-overlay/app/src/main/assets/frame-options.js', 'utf8');
+  const code = readFileSync('public/frame-options.js', 'utf8');
   vm.runInNewContext(code, win);
   return {
     win, video, sent, clocks, doc, proto,
@@ -250,6 +250,13 @@ console.log('\na player that keeps hls.js to itself (VidCore, VidFast)');
   eq('before the film starts', qualityNote(null).startsWith('The sizes appear here once the film is playing'), true);
   const pm = readFileSync('src/components/PlayerModal.tsx', 'utf8');
   eq('the TV strip always has a Quality row', pm.includes('qualityNote={trackReach ? qualityNote(choices) : undefined}'), true);
+}
+
+console.log('\nthe helper updates with the pages, not the app');
+{
+  const ma = readFileSync('android-overlay/app/src/main/java/com/sahrae/entertainment/MainActivity.java', 'utf8');
+  eq('it lives in the pages', ma.includes('new java.io.File(pagesDir, "frame-options.js")') && ma.includes('getAssets().open("public/frame-options.js")'), true);
+  eq('a pages update brings its own helper', ma.includes('if (sFrameHelper) installPlayerHelper(bridge.getWebView(), dir);'), true);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

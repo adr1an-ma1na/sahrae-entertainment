@@ -96,7 +96,12 @@ final class Updater {
      * The folder of downloaded pages to open, or null for the ones in the APK.
      * Called once per start, before the page loads.
      */
-    static String pagesAtStart(Context c) {
+    /** What pagesAtStart answered this run (it counts trial starts, so it runs once). */
+    private static volatile String sPagesAtStart;
+    static String pagesAtStartCached() { return sPagesAtStart; }
+
+    static String pagesAtStart(Context c) { return sPagesAtStart = pagesAtStart0(c); }
+    private static String pagesAtStart0(Context c) {
         try {
             SharedPreferences p = prefs(c);
             int web = p.getInt("web", 0);

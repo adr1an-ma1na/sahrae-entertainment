@@ -12,7 +12,7 @@ const eq = (name, a, b) => {
 const read = (f) => readFileSync(f, 'utf8').replace(/\r\n/g, '\n');
 const pm = read('src/components/PlayerModal.tsx');
 const strip = read('src/components/ui/TvServerStrip.tsx');
-const fo = read('android-overlay/app/src/main/assets/frame-options.js');
+const fo = read('public/frame-options.js');
 const app = read('src/App.tsx');
 const css = read('src/index.css');
 const sn = read('src/tv/spatialNavigation.ts');

@@ -1416,19 +1416,43 @@ public class MainActivity extends BridgeActivity {
     private static final String FRAME_HELPER = "(function(){try{if(window===window.top)return;if(/(^|[.])youtube(-nocookie)?[.]com$/.test(location.hostname))return;var ao=location.ancestorOrigins;if(!ao||!ao.length||ao[ao.length-1]!=='https://localhost')return;var said=false,tries=0;function vids(){return [].slice.call(document.querySelectorAll('video'));}function on(v){return !v.paused&&!v.ended&&v.readyState>2&&v.currentTime>0;}function up(m){try{parent.postMessage(m,'*');}catch(e){}}function report(){if(!said){said=true;up({sahrae:'frame-playing'});}}function jw(){try{return window.jwplayer?window.jwplayer():null;}catch(e){return null;}}function play(){var p=jw();try{if(p&&p.play)p.play(true);}catch(e){}vids().forEach(function(v){if(!v.currentSrc&&!v.src&&!v.querySelector('source'))return;try{var r=v.play();if(r&&r.catch)r.catch(function(x){if(x&&x.name==='NotAllowedError'){v.muted=true;v.play().catch(function(){});}});}catch(e){}});}function pause(){var p=jw();try{if(p&&p.pause)p.pause(true);}catch(e){}vids().forEach(function(v){try{v.pause();}catch(e){}});}function kids(m){[].slice.call(document.querySelectorAll('iframe')).forEach(function(f){try{f.contentWindow.postMessage(m,'*');}catch(e){}});}function kick(){tries++;if(vids().some(on)){report();return;}play();if(tries===9||tries===18){var b=document.querySelector('.jw-display-icon-display,.jw-icon-display,.vjs-big-play-button,.plyr__control--overlaid,.play-button,[aria-label=Play]');if(b){try{b.click();}catch(e){}}}if(tries<45)setTimeout(kick,tries<18?300:1600);}window.addEventListener('message',function(e){var d=e.data;if(!d||typeof d!=='object'||typeof d.sahrae!=='string')return;if(e.source===parent){if(d.sahrae==='play'){said=false;tries=0;kick();}else if(d.sahrae==='toggle'){var v=vids();if(v.length){if(v.some(on)){held=true;pause();}else{held=false;play();}}}kids(d);}else if(d.sahrae==='frame-playing'){report();}else if(d.sahrae==='frame-stalled'){up({sahrae:'frame-stalled'});}});var last=-1,still=0,told=false,had=false,held=false,touched=0;['pointerdown','keydown','touchstart'].forEach(function(t){document.addEventListener(t,function(){touched=Date.now();},true);});document.addEventListener('pause',function(e){if(e.target&&e.target.tagName==='VIDEO'&&Date.now()-touched<1500)held=true;},true);document.addEventListener('play',function(e){if(e.target&&e.target.tagName==='VIDEO')held=false;},true);setInterval(function(){if(!said||held||document.hidden)return;var all=vids();if(all.some(on))had=true;if(!had)return;var v=all.filter(function(x){return !x.paused&&!x.ended;})[0];if(v&&Math.abs(v.currentTime-last)>0.2){last=v.currentTime;still=0;told=false;return;}still+=2;if(still>=8&&!told){told=true;up({sahrae:'frame-stalled'});}},2000);document.addEventListener('playing',function(e){if(e.target&&e.target.tagName==='VIDEO')report();},true);if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(kick,150);});else setTimeout(kick,150);}catch(e){}})();";
     private static volatile boolean sFrameHelper = false;
 
+    /**
+     * Quality, sound and the feed waiting out of sight: public/frame-options.js. It comes
+     * with the app's pages (owner, 2026-12-24: updates without installing the app again),
+     * so a change to it arrives with a pages update. From the downloaded pages when the
+     * app runs on them, otherwise from the pages inside the APK.
+     */
+    private static androidx.webkit.ScriptHandler sPlayerHelper;
+    static void installPlayerHelper(WebView wv, String pagesDir) {
+        try {
+            byte[] code = null;
+            if (pagesDir != null) {
+                java.io.File f = new java.io.File(pagesDir, "frame-options.js");
+                if (f.isFile()) code = readAll(new java.io.FileInputStream(f));
+            }
+            if (code == null) code = readAll(wv.getContext().getAssets().open("public/frame-options.js"));
+            if (sPlayerHelper != null) { try { sPlayerHelper.remove(); } catch (Throwable ignore) {} }
+            java.util.Set<String> anyOrigin = new java.util.HashSet<>();
+            anyOrigin.add("*");
+            sPlayerHelper = androidx.webkit.WebViewCompat.addDocumentStartJavaScript(wv, new String(code, "UTF-8"), anyOrigin);
+        } catch (Throwable ignore) {}
+    }
+    private static byte[] readAll(java.io.InputStream in) throws java.io.IOException {
+        try (java.io.InputStream i = in) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            for (int n; (n = i.read(buf)) > 0; ) out.write(buf, 0, n);
+            return out.toByteArray();
+        }
+    }
+
     private static void installFrameHelper(WebView wv) {
         try {
             if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
                 java.util.Set<String> anyOrigin = new java.util.HashSet<>();
                 anyOrigin.add("*");
                 androidx.webkit.WebViewCompat.addDocumentStartJavaScript(wv, FRAME_HELPER, anyOrigin);
-                // Quality, sound and the feed waiting out of sight: assets/frame-options.js.
-                try (java.io.InputStream in = wv.getContext().getAssets().open("frame-options.js")) {
-                    java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-                    byte[] buf = new byte[8192];
-                    for (int n; (n = in.read(buf)) > 0; ) out.write(buf, 0, n);
-                    androidx.webkit.WebViewCompat.addDocumentStartJavaScript(wv, out.toString("UTF-8"), anyOrigin);
-                } catch (Throwable ignore) {}
+                installPlayerHelper(wv, Updater.pagesAtStartCached());
                 sFrameHelper = true;
                 java.util.Set<String> youtube = new java.util.HashSet<>(Arrays.asList(
                     "https://www.youtube.com", "https://youtube.com", "https://www.youtube-nocookie.com"));
@@ -1998,6 +2022,8 @@ public class MainActivity extends BridgeActivity {
         sSwapping = true;
         bridge.getWebView().postDelayed(() -> sSwapping = false, 15000);
         try {
+            // The player helper of the pages being opened, before they load.
+            if (sFrameHelper) installPlayerHelper(bridge.getWebView(), dir);
             if (dir == null) bridge.setServerAssetPath(Bridge.DEFAULT_WEB_ASSET_DIR);
             else bridge.setServerBasePath(dir);
         } catch (Throwable ignore) {}

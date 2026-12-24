@@ -21,6 +21,9 @@ after opening, or while something plays: it is offered the next time Sahrae open
 
 ## Good to know
 
+- The player helper (quality, sound, subtitles inside the servers' players) is `public/frame-options.js`.
+  It ships with the pages, so changing it is an ordinary pages update, not a new app. Keep it there.
+
 - "The native part" is `android-overlay/`, `assets/`, `capacitor.config.ts`, the app's own workflow
   file and the Capacitor version. Changing any of them makes that release a whole-APK update.
 - The note is signed with the key that signs the APK, so losing or changing that key would strand every installed app.
