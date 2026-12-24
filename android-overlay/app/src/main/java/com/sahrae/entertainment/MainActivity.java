@@ -1428,24 +1428,15 @@ public class MainActivity extends BridgeActivity {
             byte[] code = null;
             if (pagesDir != null) {
                 java.io.File f = new java.io.File(pagesDir, "frame-options.js");
-                if (f.isFile()) code = readAll(new java.io.FileInputStream(f));
+                if (f.isFile()) try (java.io.InputStream in = new java.io.FileInputStream(f)) { code = readAll(in); }
             }
-            if (code == null) code = readAll(wv.getContext().getAssets().open("public/frame-options.js"));
+            if (code == null) try (java.io.InputStream in = wv.getContext().getAssets().open("public/frame-options.js")) { code = readAll(in); }
             if (sPlayerHelper != null) { try { sPlayerHelper.remove(); } catch (Throwable ignore) {} }
             java.util.Set<String> anyOrigin = new java.util.HashSet<>();
             anyOrigin.add("*");
             sPlayerHelper = androidx.webkit.WebViewCompat.addDocumentStartJavaScript(wv, new String(code, "UTF-8"), anyOrigin);
         } catch (Throwable ignore) {}
     }
-    private static byte[] readAll(java.io.InputStream in) throws java.io.IOException {
-        try (java.io.InputStream i = in) {
-            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            for (int n; (n = i.read(buf)) > 0; ) out.write(buf, 0, n);
-            return out.toByteArray();
-        }
-    }
-
     private static void installFrameHelper(WebView wv) {
         try {
             if (androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
