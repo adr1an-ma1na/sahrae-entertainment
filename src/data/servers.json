@@ -1,6 +1,6 @@
 {
   "version": 18,
-  "updated": "2026-12-18",
+  "updated": "2026-12-25",
   "about": "Movie and series servers, in the owner's order: VidCore, VidFast, VidLink Pro, VidNest, VidSrc.su, VidSrc.to, 2Embed, VixSrc. VidZee, VidRock and AutoEmbed were removed at the owner's request (2026-12-18), CinemaOS and Mapple on 2026-12-09. Retired servers are listed below with the reason.",
   "servers": [
     {
@@ -25,8 +25,8 @@
       "coverage": 1,
       "events": false,
       "status": "active",
-      "failStreak": 0,
-      "checked": "2026-11-14",
+      "failStreak": 1,
+      "checked": "2026-12-25",
       "note": "Added at the owner's request (2026-11-14). The same kind of player as VidFast. The owner opened it in an ordinary browser that day and it played perfectly, with no challenge. In Claude's test browsers (the desktop app's pane, and Chrome driven by an automation tool) it stayed on \"Fetching your content...\" and then showed \"(500) Oops\", as VidFast does there: those players appear to refuse automated or unusual browsers, so that result says nothing about viewers. Not yet seen playing inside Sahrae's player."
     },
     {
