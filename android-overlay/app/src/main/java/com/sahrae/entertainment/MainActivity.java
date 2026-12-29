@@ -1431,6 +1431,9 @@ public class MainActivity extends BridgeActivity {
      * app runs on them, otherwise from the pages inside the APK.
      */
     private static androidx.webkit.ScriptHandler sPlayerHelper;
+    /** The web view it was planted in. Taking it out of one already destroyed crashes the whole
+     *  app in native code, which no catch stops (after Android closed the page, 2026-12-29). */
+    private static java.lang.ref.WeakReference<WebView> sPlayerHelperIn;
     static void installPlayerHelper(WebView wv, String pagesDir) {
         try {
             byte[] code = null;
@@ -1439,10 +1442,11 @@ public class MainActivity extends BridgeActivity {
                 if (f.isFile()) try (java.io.InputStream in = new java.io.FileInputStream(f)) { code = readAll(in); }
             }
             if (code == null) try (java.io.InputStream in = wv.getContext().getAssets().open("public/frame-options.js")) { code = readAll(in); }
-            if (sPlayerHelper != null) { try { sPlayerHelper.remove(); } catch (Throwable ignore) {} }
+            if (sPlayerHelper != null && sPlayerHelperIn != null && sPlayerHelperIn.get() == wv) { try { sPlayerHelper.remove(); } catch (Throwable ignore) {} }
             java.util.Set<String> anyOrigin = new java.util.HashSet<>();
             anyOrigin.add("*");
             sPlayerHelper = androidx.webkit.WebViewCompat.addDocumentStartJavaScript(wv, new String(code, "UTF-8"), anyOrigin);
+            sPlayerHelperIn = new java.lang.ref.WeakReference<>(wv);
         } catch (Throwable ignore) {}
     }
     private static void installFrameHelper(WebView wv) {
