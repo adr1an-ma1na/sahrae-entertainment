@@ -200,6 +200,8 @@ const isAway = () => !!(window as unknown as { __sahraeAway?: boolean }).__sahra
 const weakDevice = () => document.documentElement.classList.contains('low-gfx');
 /** Under about 2 GB: one player only, whatever is open. */
 const tinyMemory = () => ((navigator as unknown as { deviceMemory?: number }).deviceMemory ?? 4) < 2;
+/** Room for a third player while Now Playing is open: the song, the next song, and this song's other version. */
+const roomy = () => !weakDevice() && ((navigator as unknown as { deviceMemory?: number }).deviceMemory ?? 4) >= 4;
 const bgLog = (s: string) => {
   if (Capacitor.isNativePlatform()) fetch(`https://localhost/__bglog?add=${encodeURIComponent(s)}`).catch(() => {});
 };
@@ -569,6 +571,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const twoPlayersRef = useRef(false);
   const freeStandbyRef = useRef<() => void>(() => {});
   const followRef = useRef<() => void>(() => {});
+  const preloadOtherRef = useRef<(id: string) => void>(() => {});
+  const freeOtherRef = useRef<() => void>(() => {});
   /** The version in the standby belongs to the song playing: it waits at the moment being heard, not the start. */
   const standbyAtRef = useRef<string | null>(null);
   const refusedAheadRef = useRef<(id: string) => void>(() => {});
@@ -587,10 +591,17 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const A = document.getElementById('sahrae-yt') as HTMLIFrameElement | null;
     const B = document.getElementById('sahrae-yt2') as HTMLIFrameElement | null;
-    if (!A || !B) return;
+    const C = document.getElementById('sahrae-yt3') as HTMLIFrameElement | null;
+    if (!A || !B || !C) return;
     // `f` is the player that plays; `sb` the standby. They swap (preloaded song chosen).
     let f: HTMLIFrameElement = A, sb: HTMLIFrameElement = B;
     let standby: { id: string | null; ready: boolean; loaded: boolean } = { id: null, ready: false, loaded: false };
+    // The third player (owner, 2026-12-29: song to video in a second): `sb` keeps the next song, so
+    // Next stays instant, and `alt` this song's other version. `turn` changes the two about; all
+    // that is written for the standby then serves either.
+    let alt: HTMLIFrameElement = C, altState: typeof standby = { id: null, ready: false, loaded: false };
+    const turn = () => { const e = sb, s = standby; sb = alt; standby = altState; alt = e; altState = s; };
+    const bring = (id: string, loading = false) => { if (!hand && standby.id !== id && altState.id === id && (altState.loaded || loading)) turn(); };
     framesRef.current = { active: () => f, standby: () => sb };
     const postTo = (fr: HTMLIFrameElement, msg: unknown) => { try { fr.contentWindow?.postMessage(JSON.stringify(msg), '*'); } catch { /* ignore */ } };
     const post = (msg: unknown) => postTo(f, msg);
@@ -608,13 +619,23 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     const emptyStandby = (fr: HTMLIFrameElement) => { fr.removeAttribute('src'); try { fr.contentWindow?.location.replace('about:blank'); } catch { /* another origin */ } fr.src = 'about:blank'; standby = { id: null, ready: false, loaded: false }; };
     // The other version of the song playing waits near the moment being heard, so it has that part ready.
     followRef.current = () => {
+      if (!hand && standbyAtRef.current && altState.id === standbyAtRef.current) { turn(); followNow(); turn(); } else followNow();
+    };
+    const followNow = () => {
       if (hand || !standby.id || !standby.ready || standbyAtRef.current !== standby.id || !heardNow()) return;
       cmdTo(sb, 'mute'); cmdTo(sb, 'seekTo', [heardAt() + 4, true]); cmdTo(sb, 'pauseVideo');
     };
     freeStandbyRef.current = () => { if (!hand && standby.loaded) emptyStandby(sb); };
+    // Now Playing closed: the third player's memory is given back, the next song stays ready.
+    freeOtherRef.current = () => {
+      if (hand) return;
+      if (standby.id && standby.id === standbyAtRef.current && altState.id) turn();
+      if (altState.id || altState.loaded) { turn(); emptyStandby(sb); turn(); }
+    };
     dropHandoverRef.current = () => { if (!hand) return; const id = hand.id; dropHand(); cmdTo(sb, 'mute'); cmdTo(sb, 'pauseVideo'); if (standby.id === id) standby.ready = true; };
     handoverRef.current = (id, done, picture = false) => {
       dropHand();
+      bring(id, true);
       const at = Math.max(0, heardAt());
       const mine = { id, done, aligned: false, at: Date.now(), timer: 0, nudge: 0, from: 0, fromT: 0, picture };
       hand = mine;
@@ -625,9 +646,11 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         sb.style.width = `${Math.round(w)}px`; sb.style.height = `${Math.round((w * 9) / 16)}px`;
       }
       const here = standby.id === id && standby.loaded;
+      // Still on its way: waited for, not started over.
+      const coming = standby.id === id && !standby.loaded && (sb.getAttribute('src') || '').includes(`/${id}?`);
       cmdTo(sb, 'mute');
       if (here) { cmdTo(sb, 'seekTo', [at + 0.8, true]); cmdTo(sb, 'playVideo'); }
-      else {
+      else if (!coming) {
         standby = { id, ready: false, loaded: standby.loaded };
         if (standby.loaded) cmdTo(sb, 'loadVideoById', [{ videoId: id, startSeconds: at + 0.8 }]);
         else sb.src = embed(id, `&mute=1&start=${Math.floor(at + 1)}`);
@@ -681,11 +704,22 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
     // The standby: load a song muted; when it plays, pause it at its start (buffered).
     preloadRef.current = (id: string) => {
-      if (!id || id.startsWith('dz:') || id === ytIdRef.current || standby.id === id || hand) return;
+      if (!id || id.startsWith('dz:') || id === ytIdRef.current || standby.id === id || altState.id === id || hand) return;
+      // The standby has this song's other version since the last change-over: that one is kept.
+      if (roomy() && standby.id && standby.id === standbyAtRef.current) turn();
       standby = { id, ready: false, loaded: standby.loaded };
       // A player that was paused does not start a song it is given: told to play (muted) as well.
-      if (standby.loaded) { cmdTo(sb, 'mute'); cmdTo(sb, 'loadVideoById', [{ videoId: id, startSeconds: 0 }]); window.setTimeout(() => { if (standby.id === id && !standby.ready) cmdTo(sb, 'playVideo'); }, 300); }
+      if (standby.loaded) { cmdTo(sb, 'mute'); cmdTo(sb, 'loadVideoById', [{ videoId: id, startSeconds: 0 }]); const fr = sb, st = standby; window.setTimeout(() => { if (st.id === id && !st.ready && (st === standby || st === altState)) cmdTo(fr, 'playVideo'); }, 300); }
       else sb.src = `https://www.youtube.com/embed/${id}?enablejsapi=1&autoplay=1&mute=1&playsinline=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&cc_load_policy=0`;
+    };
+    preloadOtherRef.current = (id: string) => {
+      standbyAtRef.current = id;
+      if (hand || standby.id === id || altState.id === id) return;
+      if (!roomy()) { preloadRef.current(id); return; }
+      turn();
+      if (standby.id === id) { turn(); return; }
+      standbyAtRef.current = null; preloadRef.current(id); standbyAtRef.current = id;
+      turn();
     };
     let handPlaying: unknown = null, handSeen = '';
     const fromStandby = (raw: string) => {
@@ -751,6 +785,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         if (isAway()) bgLog(`Loading "${titleRef.current}"`);
         window.clearTimeout(switchTimerRef.current);
         // The standby has this song: swap the players and play what is buffered.
+        bring(id);
         if (standby.id === id && standby.loaded) {
           const old = f; f = sb; sb = old;
           standby = { id: null, ready: false, loaded: true };
@@ -797,6 +832,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     const onFrameLoad = (e: Event) => {
       const fr = e.currentTarget as HTMLIFrameElement;
       postTo(fr, { event: 'listening', id: 1, channel: 'widget' });
+      if (fr === alt) { altState.loaded = !!fr.getAttribute('src') && fr.getAttribute('src') !== 'about:blank'; if (altState.loaded) cmdTo(fr, 'mute'); return; }
       if (fr === sb) { standby.loaded = !!fr.getAttribute('src') && fr.getAttribute('src') !== 'about:blank'; if (standby.loaded) { cmdTo(fr, 'mute'); if (hand) cmdTo(fr, 'playVideo'); } return; }
       frameReadyRef.current = !!f.getAttribute('src');
       if (isAway()) bgLog('Song page loaded');
@@ -808,6 +844,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     };
     A.addEventListener('load', onFrameLoad);
     B.addEventListener('load', onFrameLoad);
+    C.addEventListener('load', onFrameLoad);
     // Warmed as Sahrae opens, not at the first Play (owner, 2026-12-14: the first song after
     // opening the app took long; YouTube's player had to download first). A few seconds in,
     // once the opening is done, on Data Saver too (owner, 2026-12-14); not while Sahrae is in the background.
@@ -816,6 +853,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     const onMsg = (e: MessageEvent) => {
       if (typeof e.data !== 'string' || e.origin.indexOf('youtube') < 0) return;
       if (e.source === sb.contentWindow) { fromStandby(e.data); return; }
+      if (e.source === alt.contentWindow) { turn(); fromStandby(e.data); turn(); return; }
       if (e.source && e.source !== f.contentWindow) return;
       let d: { event?: string; info?: { currentTime?: number; duration?: number; playerState?: number } };
       try { d = JSON.parse(e.data); } catch { return; }
@@ -933,7 +971,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
     if (pendingRef.current) { playerRef.current.loadVideoById(pendingRef.current, takeStartAt(pendingRef.current) || undefined); pendingRef.current = null; }
 
-    return () => { window.clearTimeout(warmSoon); window.removeEventListener('message', onMsg); A.removeEventListener('load', onFrameLoad); B.removeEventListener('load', onFrameLoad); };
+    return () => { window.clearTimeout(warmSoon); window.removeEventListener('message', onMsg); A.removeEventListener('load', onFrameLoad); B.removeEventListener('load', onFrameLoad); C.removeEventListener('load', onFrameLoad); };
   }, []);
 
   // A song that sits unstarted, loading or paused while Sahrae is away (and the
@@ -2030,27 +2068,29 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   // Now Playing closes or Sahrae is left; never on the smallest devices.
   useEffect(() => {
     const c = curForMv;
-    if (!weakDevice() || tinyMemory() || !expanded) { twoPlayersRef.current = false; return; }
-    twoPlayersRef.current = true;
-    const free = () => { if (isAway()) freeStandbyRef.current(); };
+    const weak = weakDevice();
+    if (!expanded || (weak ? tinyMemory() : !roomy())) { twoPlayersRef.current = false; return; }
+    twoPlayersRef.current = weak;
+    const free = () => { if (isAway()) { if (weak) freeStandbyRef.current(); else freeOtherRef.current(); } };
     window.addEventListener('sahrae:away', free);
     let live = true;
     const t = window.setTimeout(async () => {
       if (!c || !isPlaying || c.isPodcast || c.audioUrl || c.scStream || c.id.startsWith('dz:') || isDataSaver() || isAway()) return;
       const other = videoMode ? c.id : await musicVideoFor(c.id, c, [(q) => ytmusic.searchVideosRaw(q)], notWatchable).catch(() => null);
-      if (live && other && other !== ytIdRef.current) { standbyAtRef.current = other; preloadRef.current(other); }
+      if (live && other && other !== ytIdRef.current) preloadOtherRef.current(other);
     }, 300); // at once: YouTube's player itself takes seconds to load on a slow phone
     const near = window.setInterval(() => followRef.current(), 8000);
     return () => { live = false; window.clearTimeout(t); window.clearInterval(near); window.removeEventListener('sahrae:away', free); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [curForMv?.id, expanded, isPlaying, videoMode]);
   useEffect(() => { if (!expanded && weakDevice()) { const t = window.setTimeout(() => { if (!twoPlayersRef.current) freeStandbyRef.current(); }, 1500); return () => window.clearTimeout(t); } }, [expanded]);
+  useEffect(() => { if (!expanded && !weakDevice()) { const t = window.setTimeout(() => freeOtherRef.current(), 1500); return () => window.clearTimeout(t); } }, [expanded]);
   /** The switch is pointed at or focused: the other version waits in the standby player. */
   const warmVideo = () => {
     const c = curForMv;
     if (!c || c.isPodcast || videoModeRef.current || isDataSaver() || isAway() || document.documentElement.classList.contains('low-gfx')) return;
     const mv = knownVideo(c.id, notWatchable);
-    if (mv && mv !== c.id) preloadRef.current(mv);
+    if (mv && mv !== c.id) preloadOtherRef.current(mv);
   };
 
   // Position the one YouTube player over the Now Playing slot, or park it back
@@ -2147,6 +2187,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       <div ref={playerHostRef} aria-hidden style={{ position: 'fixed', right: 0, bottom: 0, width: 1, height: 1, opacity: 0, pointerEvents: 'none', zIndex: -1, background: '#000', transition: 'border-radius .2s' }}>
         <iframe id="sahrae-yt" title="Sauti audio" allow="autoplay; encrypted-media" style={{ border: 0, width: '1px', height: '1px', position: 'absolute', left: 0, top: 0 }} />
         <iframe id="sahrae-yt2" title="Sauti audio, next" allow="autoplay; encrypted-media" style={{ border: 0, width: '1px', height: '1px', position: 'absolute', left: 0, top: 0 }} />
+        <iframe id="sahrae-yt3" title="Sauti audio, other version" allow="autoplay; encrypted-media" style={{ border: 0, width: '1px', height: '1px', position: 'absolute', left: 0, top: 0 }} />
       </div>
     </Ctx.Provider>
   );

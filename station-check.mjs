@@ -63,7 +63,8 @@ eq('the player is warmed when Music opens; songs matched before the tap', mv.inc
 eq('a likely song waits in a second player, buffered; choosing it swaps them', um.includes('<iframe id="sahrae-yt2"') && um.includes('if (standby.id === id && standby.loaded) {') && um.includes("cmd('unMute'); cmd('setVolume', [100]); cmd('playVideo');"), true);
 eq('the next song and the one pointed at are preloaded; not on Data Saver or a weak device', um.includes('if (nx) preloadTrack(nx); }, 3000);') && um.includes('isDataSaver() || isAway()') && um.includes("classList.contains('low-gfx')"), true);
 eq('only the playing player is listened to', um.includes('if (e.source === sb.contentWindow) { fromStandby(e.data); return; }'), true);
-eq('a paused player given a song is told to play it (muted for the standby)', um.includes("if (standby.id === id && !standby.ready) cmdTo(sb, 'playVideo');") && um.includes("cmd('playVideo'); }, 300);"), true);
+eq('a paused player given a song is told to play it (muted for the standby)', um.includes("if (st.id === id && !st.ready && (st === standby || st === altState)) cmdTo(fr, 'playVideo');") && um.includes("cmd('playVideo'); }, 300);"), true);
+eq('the other version of a song has a third player, given back when Now Playing closes; the next song keeps its own', um.includes('<iframe id="sahrae-yt3"') && um.includes('if (!expanded && !weakDevice()) { const t = window.setTimeout(() => freeOtherRef.current(), 1500);') && um.includes('bring(id, true);'), true);
 
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
