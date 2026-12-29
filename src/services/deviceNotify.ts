@@ -14,8 +14,9 @@
  *   Android TV          Nothing: a TV has no notification shade for apps.
  *                       The bell in Settings still fills.
  *
- * Off until the viewer turns it on (Settings); the system's permission
- * question is only asked then.
+ * On where the system already allows it (Android 12 and older); otherwise Sahrae asks once
+ * there is something to tell (NotifyAsk), and the system's own question follows a yes
+ * (owner, 2026-12-29: it was off until found in Settings, so nothing ever arrived).
  */
 import { Capacitor } from '@capacitor/core';
 import { deviceId, type Note } from './notifyCore';
@@ -33,6 +34,31 @@ export function deviceCanNotify(): boolean { return native() || (!isTv() && webC
 
 export function deviceNotifyOn(): boolean {
   try { return localStorage.getItem(PREF_KEY) === 'on'; } catch { return false; }
+}
+
+const chosen = () => { try { return localStorage.getItem(PREF_KEY); } catch { return 'off'; } };
+/** Never chosen, and the system already allows it: on. */
+export async function settleDeviceNotify(): Promise<void> {
+  if (chosen() !== null || !deviceCanNotify()) return;
+  try {
+    const p = await plugin();
+    const ok = p ? (await p.checkPermissions()).display === 'granted' : webCapable() && Notification.permission === 'granted';
+    if (ok) localStorage.setItem(PREF_KEY, 'on');
+  } catch { /* asked another time */ }
+}
+
+const ASKED_KEY = 'sahrae.notif.asked.v1';
+const asked = (): { n: number; at: number } => { try { const v = JSON.parse(localStorage.getItem(ASKED_KEY) || 'null'); return v && typeof v.n === 'number' ? v : { n: 0, at: 0 }; } catch { return { n: 0, at: 0 }; } };
+export function noteNotifyAsked(): void { try { localStorage.setItem(ASKED_KEY, JSON.stringify({ n: asked().n + 1, at: Date.now() })); } catch { /* asked again */ } }
+/** Is it time to ask? Something is worth telling, never answered, and not asked lately. */
+export async function notifyAskDue(now = Date.now()): Promise<boolean> {
+  await settleDeviceNotify();
+  if (!deviceCanNotify() || chosen() !== null) return false;
+  if (!native() && Notification.permission !== 'default') return false;
+  const a = asked();
+  if (a.n >= 2 || (a.n && now - a.at < 14 * 86_400_000)) return false;
+  // Not to someone who has watched nothing yet.
+  try { return JSON.parse(localStorage.getItem('sahrae.notif.scheduled.v1') || '[]').length > 0 || JSON.parse(localStorage.getItem('sahrae_notifications') || '[]').length > 0; } catch { return false; }
 }
 
 type Plugin = typeof import('@capacitor/local-notifications').LocalNotifications;

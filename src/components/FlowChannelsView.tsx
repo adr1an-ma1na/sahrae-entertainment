@@ -10,6 +10,11 @@ import { LiveMeta, LuxChapter, RailHeader } from './ui/Lux';
 import { useRail } from '../hooks/useRail';
 import { NO_CC, keepCaptionsOff } from '../services/ytCaptions';
 
+import QuickPick from './QuickPick';
+import { useMusic } from '../hooks/useMusic';
+import { useRadio } from '../hooks/useRadio';
+import { takeConcierge } from '../services/conciergeOpen';
+
 const FLOW_MUTED_KEY = 'sahrae.flow.muted.v1';
 
 /**
@@ -33,7 +38,20 @@ const CHANNELS: { id: string; name: string; icon: typeof Play; genreId?: number;
   { id: '12', name: 'Romance Retreat', icon: Heart, genreId: 10749, color: 'from-pink-500 to-rose-600', tag: 'Romance' }
 ];
 
-export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (id: number, type: 'movie' | 'tv') => void; paused?: boolean }) {
+/**
+ * "Don't know what to watch?" (owner, 2026-12-29; it was called Flow Channels): the page for
+ * someone undecided. Trailers playing by themselves, then the Concierge, which asks four
+ * questions and answers with one title (it lived on Home), then the channels by genre.
+ */
+export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (id: number, type: 'movie' | 'tv', startInInfo?: boolean) => void; paused?: boolean }) {
+  const conciergeRef = useRef<HTMLDivElement>(null);
+  const toConcierge = () => {
+    const el = conciergeRef.current;
+    if (!el) return;
+    window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 90, behavior: 'smooth' });
+    window.setTimeout(() => el.querySelector<HTMLElement>('.concierge button')?.focus({ preventScroll: true }), 450);
+  };
+  useEffect(() => { if (takeConcierge()) { const t = setTimeout(toConcierge, 350); return () => clearTimeout(t); } }, []);
   const [activeChannelId, setActiveChannelId] = useState(FOR_YOU);
   const { progress } = useWatchProgress();
   const { myList, toggleMyList, isInMyList } = useMyList();
@@ -48,7 +66,12 @@ export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (
   const [error, setError] = useState(false);
   // Sound on (owner, 2026-11-19: "on flow channels lets have it unmute"); a viewer who mutes it keeps that.
   // The embed still starts muted (a browser blocks a video starting with sound) and is unmuted as it plays.
-  const [muted, setMuted] = useState(() => { try { return localStorage.getItem(FLOW_MUTED_KEY) === '1'; } catch { return false; } });
+  // A song already playing is never talked over: the trailer runs silent until its own
+  // sound button is pressed, which pauses the song (2026-12-29: both were heard at once).
+  const music = useMusic(), radio = useRadio();
+  const musicOn = music.isPlaying || !!radio.playingUrl;
+  const [mutedByChoice, setMuted] = useState(() => { try { return localStorage.getItem(FLOW_MUTED_KEY) === '1'; } catch { return false; } });
+  const muted = mutedByChoice || musicOn;
   const [isActuallyPlaying, setIsActuallyPlaying] = useState(false);
   
   const [playlist, setPlaylist] = useState<MediaDetails[]>([]);
@@ -200,7 +223,7 @@ export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (
   const post = (func: string, args: unknown[] = []) => {
     try { ytFrameRef.current?.contentWindow?.postMessage(JSON.stringify({ event: 'command', func, args }), '*'); } catch { /* ignore */ }
   };
-  const toggleMute = () => { const n = !muted; setMuted(n); post(n ? 'mute' : 'unMute'); try { localStorage.setItem(FLOW_MUTED_KEY, n ? '1' : '0'); } catch { /* this visit only */ } };
+  const toggleMute = () => { const n = !muted; if (!n && musicOn) window.dispatchEvent(new CustomEvent('sahrae:audioclaim', { detail: 'trailer' })); setMuted(n); post(n ? 'mute' : 'unMute'); try { localStorage.setItem(FLOW_MUTED_KEY, n ? '1' : '0'); } catch { /* this visit only */ } };
 
   // While a film is open over the channel (Watch the film, or any title opened
   // from elsewhere), the trailer is paused and silent: two soundtracks at once
@@ -211,6 +234,11 @@ export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (
   const mutedRef = useRef(muted);
   mutedRef.current = muted;
   const hush = () => { post('pauseVideo'); post('mute'); };
+  // A song starts, or stops, while a trailer runs.
+  useEffect(() => {
+    if (!pausedRef.current) post(muted ? 'mute' : 'unMute');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [muted]);
   useEffect(() => {
     if (!videoUrl) return;
     if (paused) { hush(); return; }
@@ -300,7 +328,7 @@ export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (
               key={ytId}
               ref={ytFrameRef}
               src={`https://www.youtube.com/embed/${ytId}?autoplay=1&mute=1&controls=0&playsinline=1&enablejsapi=1&rel=0&modestbranding=1&iv_load_policy=3&disablekb=1&fs=0&${NO_CC}`}
-              title="Flow Channel"
+              title="Trailer"
               className="flow-cover-frame border-none bg-black"
               allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
               onLoad={() => { keepCaptionsOff(ytFrameRef.current); if (pausedRef.current) hush(); else if (!muted) post('unMute'); }}
@@ -329,9 +357,9 @@ export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (
 
           {playingMedia && (
             <div key={playingMedia.id} className="max-w-2xl lux-enter">
-              <div className="flex flex-wrap items-center gap-3 mb-3">
+              <div className="flex items-center gap-3 mb-3">
                 {activeChannel?.icon && <activeChannel.icon className="w-4 h-4 text-amber-400" />}
-                <span className="lux-kicker">{forYou && reason ? reason : `${activeChannel?.name} · Flow`}</span>
+                <span className="lux-kicker">{forYou && reason ? reason : activeChannel?.name}</span>
               </div>
               <h1 className="tv-hero-title lux-title text-4xl md:text-6xl pb-1 mb-3 line-clamp-2">{nameOf(playingMedia)}</h1>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-semibold text-zinc-200 mb-3">
@@ -361,6 +389,9 @@ export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (
                     Next trailer
                   </button>
                 )}
+                <button onClick={toConcierge} data-tv-focusable className="hidden md:flex btn-glass px-5 py-3 font-bold rounded-full text-sm md:text-base items-center gap-2">
+                  <Sparkles className="w-4 h-4" /> Help me choose
+                </button>
               </div>
             </div>
           )}
@@ -368,6 +399,10 @@ export default function FlowChannelsView({ onPlay, paused = false }: { onPlay: (
       </section>
 
       <div className="-mt-16 relative z-10">
+        <div ref={conciergeRef} className="pb-6">
+          <LuxChapter kicker="We will find it" title="Don't know what to watch?" note="Four quick questions, one good answer. Or tune in to a channel below." />
+          <QuickPick onPlay={(id, type, info) => { hush(); onPlay(id, type, info); }} />
+        </div>
         <ChannelGuide
           active={activeChannelId}
           playing={isActuallyPlaying}

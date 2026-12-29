@@ -159,7 +159,7 @@ export default function MusicPlayer() {
     queue, index, queueSource, jumpTo, removeFromQueue, playQueue, startRadio,
     toggle, stop, next, prev, seek, setRate, toggleShuffle, cycleRepeat, toggleLike, isLiked, setExpanded, openAddSheet,
     autoplay, toggleAutoplay, reorderQueue, clearQueue, recentlyPlayed,
-    videoMode, setVideoMode, sleepTimer, setSleepTimer, buffering, playbackError,
+    videoMode, setVideoMode, warmVideo, sleepTimer, setSleepTimer, buffering, playbackError,
   } = useMusic();
   // Songs only: episodes and chapters have their own Continue listening (QA, 2026-12-10).
   const recentSongs = useMemo(() => recentlyPlayed.filter((t) => rateKind(t) === 'song'), [recentlyPlayed]);
@@ -397,6 +397,7 @@ export default function MusicPlayer() {
                     const on = (key === 'video') === songVideo;
                     return (
                       <button key={key} role="tab" aria-selected={on} aria-pressed={on} tabIndex={0} data-tv-focusable
+                        onPointerEnter={key === 'video' && !isPodcast ? warmVideo : undefined} onFocus={key === 'video' && !isPodcast ? warmVideo : undefined}
                         onClick={() => setVideoMode(key === 'video')}>
                         <Icon className="w-4 h-4" /> {label}
                       </button>

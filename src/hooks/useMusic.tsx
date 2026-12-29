@@ -12,7 +12,7 @@ import { cleanTrackText } from '../services/trackText.ts';
 import { songKey } from '../services/tasteHome';
 import { sameTrack, uniqueTracks } from '../services/sameTrack';
 import { resolveYt, resolveForPlay, isRefused, noteRefused, prefetchMatches, asTrack } from '../services/resolveYt';
-import { stuckStep, saysRefused } from '../services/playRace';
+import { stuckStep, stallStep, saysRefused } from '../services/playRace';
 import { afterSkip, wasSkipped } from '../services/stationCore';
 import { isDataSaver } from '../services/dataSaver';
 import { artistKey } from '../services/taste';
@@ -22,12 +22,15 @@ import { hifiWanted, hifiSrc, hifiState, prefetchHifi, hifiAvailable } from '../
 /** How long a song waits for Sahrae's own engine before starting in YouTube's player instead. */
 export const HIFI_WAIT_MS = 1200;
 import { Capacitor } from '@capacitor/core';
-import { musicVideoFor } from '../services/musicVideo.ts';
+import { musicVideoFor, knownVideo } from '../services/musicVideo.ts';
 import { logPlay, readLog } from '../services/recap.ts';
 import { LIBRARY_SYNCED } from '../services/cloudSync';
 import { indexLibrary, nextSegment, newDjState, noteResult, topArtists, djKey, type DjKind, type DjState, type DjSong, type DjFresh, type DjSegment, type DjStyle } from '../services/djCore';
 import { djDiscoveries, djWorldDiscoveries, djStyleNow, saveDjStyle, djSay, djQuiet, djVoiceOn } from '../services/dj';
 import { loadPicks } from '../services/sautiMixes';
+
+/** How a handover ended: 'still' is a "video" that is only the song's cover. */
+type Handed = 'ok' | 'refused' | 'late' | 'dropped' | 'still';
 
 type Repeat = 'off' | 'one' | 'all';
 
@@ -96,6 +99,8 @@ interface MusicCtx {
   /** Load this song in the standby player, muted and buffered, so choosing it starts it at once.
    *  `now`: start straight away (a finger is on it) rather than after the pointer settles. */
   preloadTrack: (t: Track, now?: boolean) => void;
+  /** The Video switch is about to be pressed: its video waits, buffered. */
+  warmVideo: () => void;
   setVideoCovered: (covered: boolean) => void;
   /** Sauti DJ (djCore.ts): the run playing now and why, while the DJ plays. */
   dj: { title: string; line: string; kind: DjKind } | null;
@@ -300,9 +305,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     videoModeRef.current = v;
     videoOnceRef.current = v && !remember;
     if (remember) { try { localStorage.setItem('sahrae.music.videoMode.v1', v ? '1' : '0'); } catch { /* storage unavailable */ } }
-    // The video lives only in YouTube's player: a song playing through Sahrae's
-    // own engine moves over to it (and back, for listening) at the same moment.
-    if (hifiWanted()) reloadCurrentRef.current();
+    // The change itself is made in the Song / Video effect below, for either engine: the
+    // sound playing now goes on until the other one is really playing at the same moment.
   };
   // Play the current song again through whichever engine now applies, from where it was.
   const reloadCurrentRef = useRef<() => void>(() => {});
@@ -531,6 +535,25 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const preloadRef = useRef<(id: string) => void>(() => {});
   const preloadTimerRef = useRef<number>(0);
   const framesRef = useRef<{ active: () => HTMLIFrameElement; standby: () => HTMLIFrameElement } | null>(null);
+  // Song to video and back with no gap (owner, 2026-12-29: "there should be no delay the
+  // song can still be playing"): the other version loads muted in the standby player while
+  // this one plays on, is brought to the same moment, and only then do they change places.
+  const handoverRef = useRef<(id: string, done: (how: Handed) => void, picture?: boolean) => void>(() => {});
+  // Uploads found to be only the song's cover: right to listen to, wrong to watch.
+  const stillsRef = useRef(new Set<string>());
+  // The song whose sound is in an engine now (loadedIdRef is set before it gets there).
+  const engineRef = useRef('');
+  const dropHandoverRef = useRef<() => void>(() => {});
+  // When the song's clock last moved, and what was tried since (playRace stallStep).
+  const stallRef = useRef<{ pos: number; at: number; tries: number; id: string; moved?: number }>({ pos: -1, at: 0, tries: 0, id: '' });
+  const cmdStall = (pos: number) => { playerRef.current?.seekTo?.(pos + 0.1); playerRef.current?.playVideo?.(); };
+  // Another upload taking over a song part-way: from where it was, and not the one that stopped.
+  const resumeAtRef = useRef(0);
+  const lateRef = useRef('');
+  const lateNextRef = useRef<() => void>(() => {});
+  const skipUploadRef = useRef<string | null>(null);
+  // A video YouTube would not play here, after it was given to the player: the song goes on.
+  const videoRefusedRef = useRef<(id: string) => void>(() => {});
   const [frameSwap, setFrameSwap] = useState(0);
   // Quick skips this session, per artist (stationCore: the station learns).
   const sessionSkipsRef = useRef(new Map<string, number>());
@@ -562,23 +585,115 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     const post = (msg: unknown) => postTo(f, msg);
     const cmd = (func: string, args: unknown[] = []) => post({ event: 'command', func, args });
     const cmdTo = (fr: HTMLIFrameElement, func: string, args: unknown[] = []) => postTo(fr, { event: 'command', func, args });
+    const embed = (id: string, extra = '') => `https://www.youtube.com/embed/${id}?enablejsapi=1&autoplay=1&playsinline=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&cc_load_policy=0${extra}`;
+
+    // ── The handover (song ↔ video, or the same song into a fresh player) ──
+    let hand: { id: string; done: (how: Handed) => void; timer: number; nudge: number; aligned: boolean; at: number; from: number; fromT: number; picture: boolean } | null = null;
+    /** Where the sound being heard is now. The clock is reported about four times a second. */
+    /** Is the listener hearing it (not paused), on whichever engine? */
+    const heardNow = () => (usingLocalRef.current ? !!audioElRef.current && !audioElRef.current.paused : wantPlayRef.current);
+    const heardAt = () => (usingLocalRef.current ? audioElRef.current?.currentTime || 0 : liveRef.current.position);
+    const dropHand = () => { if (!hand) return; window.clearTimeout(hand.timer); window.clearInterval(hand.nudge); hand = null; };
+    dropHandoverRef.current = () => { if (!hand) return; const id = hand.id; dropHand(); cmdTo(sb, 'mute'); cmdTo(sb, 'pauseVideo'); if (standby.id === id) standby.ready = true; };
+    handoverRef.current = (id, done, picture = false) => {
+      dropHand();
+      const at = Math.max(0, heardAt());
+      const mine = { id, done, aligned: false, at: Date.now(), timer: 0, nudge: 0, from: 0, fromT: 0, picture };
+      hand = mine;
+      // Loaded at the size it will be seen (unseen as yet): grown from one pixel only once it
+      // took over, YouTube fetched a sharper picture and the sound stopped for 2 s.
+      if (picture) {
+        const w = Math.min(window.innerWidth * 0.94, (window.innerHeight * 0.7 * 16) / 9);
+        sb.style.width = `${Math.round(w)}px`; sb.style.height = `${Math.round((w * 9) / 16)}px`;
+      }
+      const here = standby.id === id && standby.loaded;
+      cmdTo(sb, 'mute');
+      if (here) { cmdTo(sb, 'seekTo', [at + 0.4, true]); cmdTo(sb, 'playVideo'); }
+      else {
+        standby = { id, ready: false, loaded: standby.loaded };
+        if (standby.loaded) cmdTo(sb, 'loadVideoById', [{ videoId: id, startSeconds: at + 0.8 }]);
+        else sb.src = embed(id, `&mute=1&start=${Math.floor(at + 1)}`);
+      }
+      // A player given a video while paused can sit there: asked again until it plays.
+      mine.nudge = window.setInterval(() => { if (hand === mine) cmdTo(sb, 'playVideo'); }, 900);
+      mine.timer = window.setTimeout(() => { if (hand !== mine) return; dropHandoverRef.current(); done('late'); }, 20_000);
+    };
+    /** The standby is playing the wanted version: level it with what is heard, then change places. */
+    const handStep = (time: number | undefined) => {
+      const h = hand;
+      if (!h) return;
+      const want = heardAt();
+      const apart = typeof time === 'number' ? Math.abs(time - want) : 0;
+      if (!h.aligned) {
+        h.aligned = true;
+        // More than a moment apart: one correction, then wait for it to play again there.
+        if (apart > 0.7 && heardNow()) { h.at = Date.now(); h.from = 0; cmdTo(sb, 'seekTo', [want + 0.35, true]); return; }
+      } else if (apart > 1.2 && Date.now() - h.at < 2500) return;
+      // It must really be running, half a second without a stop, before it is trusted with the sound.
+      const now = Date.now();
+      if (now - h.at < 250 && h.aligned && h.at !== h.from) { if (heardNow()) return; }
+      if (!h.from || typeof time !== 'number' || time < h.fromT) { h.from = now; h.fromT = time || 0; if (heardNow()) return; }
+      if (heardNow() && (now - h.from < 500 || time! - h.fromT < 0.35)) return;
+      const was = ytIdRef.current, on = heardNow();
+      dropHand();
+      const old = f; f = sb; sb = old;
+      ytIdRef.current = h.id; reportedIdRef.current = h.id;
+      ytStateRef.current = 1; ytStateAtRef.current = Date.now();
+      frameReadyRef.current = true; hushed = false; undoneRef.current = 0; ccOffRef.current = null; captionsOffRef.current = null;
+      window.clearTimeout(switchTimerRef.current);
+      const local = usingLocalRef.current;
+      if (local) {
+        usingLocalRef.current = false; setEqReachable(false);
+        for (const el of [eqElRef.current, plainElRef.current]) { try { if (el) { el.pause(); el.removeAttribute('src'); } } catch { /* ignore */ } }
+      }
+      wantPlayRef.current = on;
+      cmd('unMute'); cmd('setVolume', [100]);
+      if (!on) cmd('pauseVideo');
+      cmdTo(old, 'mute'); cmdTo(old, 'pauseVideo');
+      // The one left behind waits where it is, so going back is at once. A weak device keeps
+      // only one player: the other's memory is given back.
+      if (document.documentElement.classList.contains('low-gfx')) { old.removeAttribute('src'); try { old.contentWindow?.location.replace('about:blank'); } catch { /* another origin */ } old.src = 'about:blank'; standby = { id: null, ready: false, loaded: false }; }
+      else standby = { id: local ? null : was || null, ready: true, loaded: standby.loaded && !!old.getAttribute('src') };
+      setFrameSwap((n) => n + 1);
+      h.done('ok');
+    };
 
     // The standby: load a song muted; when it plays, pause it at its start (buffered).
     preloadRef.current = (id: string) => {
-      if (!id || id.startsWith('dz:') || id === ytIdRef.current || standby.id === id) return;
+      if (!id || id.startsWith('dz:') || id === ytIdRef.current || standby.id === id || hand) return;
       standby = { id, ready: false, loaded: standby.loaded };
       // A player that was paused does not start a song it is given: told to play (muted) as well.
       if (standby.loaded) { cmdTo(sb, 'mute'); cmdTo(sb, 'loadVideoById', [{ videoId: id, startSeconds: 0 }]); window.setTimeout(() => { if (standby.id === id && !standby.ready) cmdTo(sb, 'playVideo'); }, 300); }
       else sb.src = `https://www.youtube.com/embed/${id}?enablejsapi=1&autoplay=1&mute=1&playsinline=1&controls=0&rel=0&modestbranding=1&iv_load_policy=3&cc_load_policy=0`;
     };
+    let handPlaying: unknown = null, handSeen = '';
     const fromStandby = (raw: string) => {
-      let d: { event?: string; info?: { playerState?: number; videoData?: { video_id?: string; errorCode?: string | null } } };
+      let d: { event?: string; info?: { currentTime?: number; playerState?: number; videoData?: { video_id?: string; author?: string; errorCode?: string | null } } };
       try { d = JSON.parse(raw); } catch { return; }
       // The next song will not play outside YouTube: found out now, so another upload of it is ready in time.
-      if (standby.id && saysRefused(d, standby.id)) { const id = standby.id; standby.id = null; refusedAheadRef.current(id); return; }
+      if (standby.id && saysRefused(d, standby.id)) {
+        const id = standby.id; standby.id = null;
+        if (hand && hand.id === id) { const done = hand.done; dropHand(); noteRefused(id); done('refused'); return; }
+        refusedAheadRef.current(id); return;
+      }
       const info = d?.info as unknown;
       // onStateChange sends the state alone; infoDelivery an object.
       const s = typeof info === 'number' ? info : d?.info?.playerState, vid = d?.info?.videoData?.video_id;
+      if (hand && standby.id === hand.id) {
+        if (vid && vid !== hand.id) return; // still speaking of what it held before
+        if (vid) handSeen = vid;
+        // Shorter than where the song has got to: nothing to change over to.
+        if (s === 0 && handSeen === hand.id) { const done = hand.done; dropHand(); standby.id = null; done('late'); return; }
+        const t = typeof info === 'object' && info ? d?.info?.currentTime : undefined;
+        // Playing, and its clock running: only then is there sound to hand over to.
+        if (s === 1) handPlaying = hand; else if (s !== undefined) { handPlaying = null; hand.from = 0; }
+        const by = d?.info?.videoData?.author;
+        if (hand.picture && handSeen === hand.id && by && /-\s*topic\s*$/i.test(by)) {
+          const done = hand.done; dropHand(); standby.ready = true; cmdTo(sb, 'pauseVideo'); stillsRef.current.add(standby.id); done('still'); return;
+        }
+        if (handPlaying === hand && handSeen === hand.id && typeof t === 'number' && t > 0) handStep(t);
+        return;
+      }
       // Loaded but not started: play it, muted, so it buffers.
       if ((s === -1 || s === 5) && standby.id && (!vid || vid === standby.id) && !standby.ready) { cmdTo(sb, 'mute'); cmdTo(sb, 'playVideo'); }
       if (s === 1 && standby.id && (!vid || vid === standby.id) && !standby.ready) {
@@ -607,6 +722,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     playerRef.current = {
       loadVideoById: (id: string, start?: number) => {
         wantPlayRef.current = true;
+        if (hand) { const done = hand.done; dropHand(); standby.id = null; window.setTimeout(() => done('dropped'), 0); }
+        stallRef.current = { pos: -1, at: Date.now(), tries: stallRef.current.id === id ? stallRef.current.tries : 0, id };
         if (id !== ytIdRef.current) undoneRef.current = 0;
         ytIdRef.current = id;
         ytStateRef.current = -1; ytStateAtRef.current = Date.now();
@@ -659,7 +776,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     const onFrameLoad = (e: Event) => {
       const fr = e.currentTarget as HTMLIFrameElement;
       postTo(fr, { event: 'listening', id: 1, channel: 'widget' });
-      if (fr === sb) { standby.loaded = !!fr.getAttribute('src'); cmdTo(fr, 'mute'); return; }
+      if (fr === sb) { standby.loaded = !!fr.getAttribute('src') && fr.getAttribute('src') !== 'about:blank'; if (standby.loaded) { cmdTo(fr, 'mute'); if (hand) cmdTo(fr, 'playVideo'); } return; }
       frameReadyRef.current = !!f.getAttribute('src');
       if (isAway()) bgLog('Song page loaded');
     };
@@ -694,10 +811,18 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         if (isRefused(id)) return; // already being replaced
         if (saysRefused(d, id)) {
           noteRefused(id);
+          // Refused part-way through: the other upload carries on from here, not from the start.
+          resumeAtRef.current = liveRef.current.position > 5 ? liveRef.current.position : 0;
           loadedIdRef.current = null;
           setQueue((q) => [...q]);
           return;
         }
+      }
+      // The song's VIDEO is refused, not the song: the song goes on, and the next video is tried.
+      if (id && loadedIdRef.current && loadedIdRef.current !== id && !usingLocalRef.current && saysRefused(d, id)) {
+        noteRefused(id);
+        videoRefusedRef.current(id);
+        return;
       }
       if (d.event === 'onError') {
         // 101 and 150 both mean the uploader disallowed playback outside
@@ -806,7 +931,36 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     let song = '', reloads = 0, nudgedAt = 0;
     const iv = setInterval(() => {
       const id = ytIdRef.current;
-      if (isAway() || !wantPlayRef.current || usingLocalRef.current || !id || loadedIdRef.current !== id) return;
+      const heard = loadedIdRef.current;
+      if (!wantPlayRef.current || usingLocalRef.current || !id || !heard || heard.startsWith('dz:') || restoredRef.current === heard) return;
+      // The song is nearly over and the standby may hold its other version: the next one goes in.
+      const left = liveRef.current.duration - liveRef.current.position;
+      if (left > 3 && left < 25 && lateRef.current !== heard) { lateRef.current = heard; lateNextRef.current(); }
+      // A song that was playing and stopped moving, on screen or not.
+      const st = stallRef.current, now = Date.now(), pos = liveRef.current.position, state = ytStateRef.current;
+      if (st.id !== id) stallRef.current = { pos, at: now, tries: 0, id };
+      else if (Math.abs(pos - st.pos) > 0.2) { st.moved = (st.moved || 0) + 1; st.pos = pos; st.at = now; if (st.moved > 8) { st.tries = 0; st.moved = 0; } }
+      else if (pos > 1 && (state === 3 || state === 1) && !fadedRef.current) {
+        const act = stallStep({ stalledMs: now - st.at, tries: st.tries, online: navigator.onLine !== false });
+        if (act !== 'wait') {
+          st.tries++; st.moved = 0;
+          if (isAway()) bgLog(`Song stopped at ${mmss(pos)}: ${act}`);
+          if (act === 'seek') { cmdStall(pos); return; }
+          if (act === 'reload') { frameReadyRef.current = false; playerRef.current?.loadVideoById?.(id, pos); return; }
+          if (act === 'other') {
+            // A video that will not go on gives way to the song itself; a song to another upload of it.
+            if (id !== heard) { videoRefusedRef.current(id); return; }
+            resumeAtRef.current = pos; skipUploadRef.current = id;
+            loadedIdRef.current = null; setQueue((q) => [...q]);
+            return;
+          }
+          wantPlayRef.current = false; restoredRef.current = heard; startAtRef.current = { id: heard, at: pos };
+          setBuffering(false); setIsPlaying(false);
+          setPlaybackError('The connection dropped. Press Play to carry on from here.');
+          return;
+        }
+      }
+      if (isAway()) return;
       if (song !== id) { song = id; reloads = 0; }
       const at = ytStateAtRef.current;
       const step = stuckStep({ state: ytStateRef.current, stuckMs: Date.now() - at, nudged: nudgedAt === at, reloads });
@@ -816,7 +970,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         frameReadyRef.current = false; // its whole page, not another song into a stuck player
         playerRef.current?.loadVideoById?.(id, liveRef.current.position);
       } else if (step === 'giveup') {
-        wantPlayRef.current = false; restoredRef.current = id;
+        wantPlayRef.current = false; restoredRef.current = heard;
         setBuffering(false); setIsPlaying(false);
         setPlaybackError('This song did not start. Press Play to try again.');
       }
@@ -846,7 +1000,17 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       const onPlay = () => { if (!mine()) return; if (withEq) resumeEq(); setIsPlaying(true); setBuffering(false); setActive(true); window.dispatchEvent(new CustomEvent('sahrae:audioclaim', { detail: 'music' })); };
       const onPause = () => { if (mine()) setIsPlaying(false); };
       const onWaiting = () => { if (mine()) setBuffering(true); };
-      const onEnded = () => { if (mine()) endedRef.current(); };
+      const onEnded = () => {
+        if (!mine()) return;
+        // The file ran out well before the song does: the rest is played from YouTube.
+        const c = liveCurrentRef.current, at = a.currentTime || 0;
+        if (usingLocalRef.current && c && !c.audioUrl && !c.isPodcast && !downloads.has(c.id) && c.duration > 40 && at < c.duration - 12) {
+          usingLocalRef.current = false; setEqReachable(false);
+          playerRef.current?.loadVideoById?.(c.id, at);
+          return;
+        }
+        endedRef.current();
+      };
       const onError = () => {
         if (!mine() || !a.getAttribute('src')) return;
         // Some publishers sign their tracking chain and refuse the direct file, so
@@ -924,6 +1088,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   // file, otherwise the YouTube iframe. Split out of the effect below so the
   // effect can await the source without nesting all of this inside a callback.
   const applyLocal = (local: string | null, c: Track, startAt = 0) => {
+    engineRef.current = c.id;
     // A new source starts on the EQ element unless its host is known to refuse
     // CORS, in which case it goes straight to the plain one (no failed first load).
     const plain = !!local && noCorsHosts.has(hostOf(local));
@@ -956,7 +1121,9 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         try { if (el) { el.pause(); el.removeAttribute('src'); el.load(); } } catch { /* ignore */ }
       }
       if (readyRef.current && playerRef.current) {
-        playerRef.current.loadVideoById(c.id, takeStartAt(c.id) || undefined);
+        // In Video mode a song whose video is already known starts as the video.
+        const mv = videoModeRef.current && !c.isPodcast ? knownVideo(c.id, notWatchable) : '';
+        playerRef.current.loadVideoById(mv || c.id, takeStartAt(c.id) || undefined);
         // Nudge play in case autoplay doesn't kick in on the WebView.
         const nid = c.id;
         setTimeout(() => { try { if (loadedIdRef.current === nid && !usingLocalRef.current) playerRef.current?.playVideo?.(); } catch { /* ignore */ } }, 1200);
@@ -964,6 +1131,37 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         pendingRef.current = c.id;
       }
     }
+  };
+
+  /**
+   * The song playing in YouTube's player goes over to Sahrae's own copy of it, heard all
+   * the way: the copy is brought to the same moment and playing, muted, before YouTube's
+   * is stopped. It used to be stopped first, a silence in the middle of a song.
+   */
+  const moveToFile = (src: string, c: Track) => {
+    const a = eqElRef.current;
+    if (!a) return;
+    audioElRef.current = plainElRef.current; // until it takes over, what this one reports is not the song's state
+    const at = () => liveRef.current.position;
+    let over = false;
+    const drop = () => { a.removeEventListener('playing', on); window.clearTimeout(t); };
+    const on = () => {
+      if (over) return;
+      if (loadedIdRef.current !== c.id || usingLocalRef.current || videoModeRef.current) { over = true; drop(); if (!usingLocalRef.current) { a.pause(); a.removeAttribute('src'); } return; }
+      if (Math.abs(a.currentTime - at()) > 0.5) { try { a.currentTime = at() + 0.12; } catch { /* as it is */ } }
+      over = true; drop();
+      audioElRef.current = a; usingLocalRef.current = true; setEqReachable(true);
+      a.muted = false;
+      try { playerRef.current?.pauseVideo?.(); } catch { /* no player */ }
+      if (a.duration && isFinite(a.duration)) setDuration(a.duration);
+      setIsPlaying(true); setBuffering(false);
+    };
+    // Not possible this time: YouTube's player simply carries on.
+    const t = window.setTimeout(() => { if (!over) { over = true; drop(); if (!usingLocalRef.current) { a.pause(); a.removeAttribute('src'); } } }, 8000);
+    a.addEventListener('playing', on);
+    a.muted = true; a.src = src; a.defaultPlaybackRate = wantRateRef.current; a.playbackRate = wantRateRef.current;
+    a.addEventListener('loadedmetadata', () => { try { a.currentTime = at() + 0.15; } catch { /* ignore */ } }, { once: true });
+    a.play().catch(() => {});
   };
 
   // ── load the active track whenever it actually changes (guarded so that
@@ -976,16 +1174,22 @@ export function MusicProvider({ children }: { children: ReactNode }) {
     // A catalogue song (Deezer) is matched to its YouTube audio as it comes up,
     // then put in its place; the next few are matched quietly ahead of time.
     // So is a song whose upload YouTube refuses to play here: another one takes its place.
-    if (c.id.startsWith('dz:') || (!c.audioUrl && !c.isPodcast && isRefused(c.id) && !downloads.has(c.id))) {
+    const skip = skipUploadRef.current === c.id ? c.id : null;
+    if (skip) skipUploadRef.current = null;
+    if (c.id.startsWith('dz:') || (!c.audioUrl && !c.isPodcast && (skip || isRefused(c.id)) && !downloads.has(c.id))) {
       loadedIdRef.current = c.id;
+      const resumeAt = resumeAtRef.current; resumeAtRef.current = 0;
       setBuffering(true);
       // The song before's clock is no use to anyone. Left running while this one is
       // matched, it read as "nearly over" and the crossfade skipped this song too.
       setPosition(0); setDuration(0);
       const at = index;
       setPlaybackError(null);
-      void resolveForPlay(c).then(({ id: yt, answered }) => {
+      void resolveForPlay(c, skip).then(({ id: yt, answered }) => {
         if (loadedIdRef.current !== c.id) return; // moved on meanwhile
+        if (yt && resumeAt > 1) startAtRef.current = { id: yt, at: resumeAt };
+        // Only this upload was in trouble, and there is no other: this one again, from there.
+        if (!yt && skip) { playerRef.current?.loadVideoById?.(c.id, resumeAt); return; }
         if (!yt && !answered) {
           // No server could say. The song stays, Play tries again: dropping it went through
           // a whole mix in silence, one wait after another (owner, 2026-12-15: "took 5 mins").
@@ -1035,16 +1239,16 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       const hs = hifiState(c.id);
       if (!local && !c.isPodcast && hifiWanted() && !videoModeRef.current && hs !== 'none') {
         setBuffering(true);
-        local = await hifiSrc(c.id, hs === 'ready' ? 50 : HIFI_WAIT_MS);
+        local = await hifiSrc(c.id, hs === 'ready' ? 50 : HIFI_WAIT_MS, c.duration);
         if (loadedIdRef.current !== c.id) return;
         upgrade = !local;
       } else if (!local && !c.isPodcast && hifiWanted() && !videoModeRef.current) upgrade = true;
       applyLocal(local, c, takeStartAt(c.id));
-      for (const after of queue.slice(index + 1, index + 3)) prefetchHifi(after.id);
+      for (const after of queue.slice(index + 1, index + 3)) prefetchHifi(after.id, after.duration);
       if (upgrade) {
-        void hifiSrc(c.id, 60_000).then((src) => {
+        void hifiSrc(c.id, 60_000, c.duration).then((src) => {
           if (!src || loadedIdRef.current !== c.id || usingLocalRef.current || !hifiWanted() || videoModeRef.current) return;
-          applyLocal(src, c, liveRef.current.position);
+          moveToFile(src, c);
         });
       }
     })();
@@ -1352,10 +1556,13 @@ export function MusicProvider({ children }: { children: ReactNode }) {
       if (!id) return;
       // Matched once: the queue keeps it, so choosing the song does not match it again.
       if (id !== t.id) setQueue((prev) => (prev.some((x) => x.id === t.id) ? prev.map((x) => (x.id === t.id ? { ...x, id } : x)) : prev));
-      prefetchHifi(id);
-      preloadRef.current(id);
+      prefetchHifi(id, t.duration);
+      // In Video mode the next song's video is what will be wanted.
+      const mv = videoModeRef.current ? await musicVideoFor(id, t, [(q) => ytmusic.searchVideosRaw(q)], notWatchable).catch(() => null) : null;
+      preloadRef.current(mv || id);
     }, now ? 0 : 200);
   };
+  lateNextRef.current = () => { const nx = queue[index + 1]; if (nx) preloadTrack(nx); };
   // The next song, once this one has been playing a moment: Next and the song's end then start at once.
   const nextId = queue[index + 1]?.id;
   useEffect(() => {
@@ -1607,11 +1814,10 @@ export function MusicProvider({ children }: { children: ReactNode }) {
 
   reloadCurrentRef.current = () => {
     const c = queue[index];
-    if (!c || c.audioUrl || c.isPodcast || c.id.startsWith('dz:') || downloads.has(c.id)) return;
-    const at = liveRef.current.position;
-    loadedIdRef.current = null;
-    setQueue((q) => [...q]);
-    if (at > 3) setTimeout(() => seekRef.current(at), 2500);
+    if (!c || c.audioUrl || c.isPodcast || c.id.startsWith('dz:') || downloads.has(c.id) || engineRef.current !== c.id || videoModeRef.current) return;
+    // Heard all the way: the other engine takes over once it is playing at the same moment.
+    if (hifiWanted() && !usingLocalRef.current) void hifiSrc(c.id, 60_000, c.duration).then((src) => { if (src && loadedIdRef.current === c.id && !usingLocalRef.current && hifiWanted() && !videoModeRef.current) moveToFile(src, c); });
+    else if (!hifiWanted() && usingLocalRef.current) handoverRef.current(c.id, (how) => { if (how === 'refused' || how === 'late') { const at = audioElRef.current?.currentTime || 0; applyLocal(null, c); if (at > 3) window.setTimeout(() => seekRef.current(at), 2500); } });
   };
 
   // Switching the equaliser on or off moves the song to the engine it can shape. Only the app
@@ -1711,38 +1917,83 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   // upload that is one), 'none' (only the cover: the visualiser shows instead), 'looking'.
   const [songVideo, setSongVideo] = useState<'looking' | 'video' | 'none'>('looking');
   const curForMv = queue[index];
+  const notWatchable = (id: string) => isRefused(id) || stillsRef.current.has(id);
   useEffect(() => {
     const c = curForMv;
     if (!c || c.isPodcast) return;
     if (c.audioUrl || c.scStream || downloads.has(c.id)) { setSongVideo('none'); return; }
     if (c.id.startsWith('dz:')) { setSongVideo('looking'); return; }
+    let live = true, wait = 0;
+    const searches = [(q: string) => ytmusic.searchVideosRaw(q), (q: string) => ytmusic.searchVideosOfficial(q)];
+    // Once the song itself is loaded, and with nothing else being changed.
+    const whenLoaded = (go: () => void, tries = 0) => {
+      if (!live) return;
+      if (loadedIdRef.current === c.id && engineRef.current === c.id && (usingLocalRef.current || ytIdRef.current)) { go(); return; }
+      if (tries < 40) wait = window.setTimeout(() => whenLoaded(go, tries + 1), 250);
+    };
     if (!videoMode) {
-      if (ytIdRef.current && ytIdRef.current !== c.id && loadedIdRef.current === c.id && !usingLocalRef.current) {
-        playerRef.current?.loadVideoById(c.id, liveRef.current.position);
-      }
-      return;
+      whenLoaded(() => {
+        if (usingLocalRef.current || ytIdRef.current === c.id) { dropHandoverRef.current(); return; }
+        // Listening again: the video's sound goes on until the song is playing in its place.
+        const back = () => handoverRef.current(c.id, (how) => {
+          if (!live || how === 'ok' || how === 'dropped') return;
+          playerRef.current?.loadVideoById(c.id, liveRef.current.position);
+        });
+        const src = hifiWanted() ? hifiState(c.id) : 'none';
+        if (src === 'ready') void hifiSrc(c.id, 50, c.duration).then((s) => { if (live) { if (s) moveToFile(s, c); else back(); } });
+        else back();
+      });
+      return () => { live = false; window.clearTimeout(wait); };
     }
     // Data Saver: the visualiser, which costs nothing, rather than a video stream.
     if (isDataSaver()) { setSongVideo('none'); return; }
-    setSongVideo('looking');
-    let live = true, tries = 0;
-    const swap = (mv: string) => {
+    // Started as its video already (the video was known when the song came up).
+    const known = knownVideo(c.id, notWatchable);
+    setSongVideo(known && engineRef.current === c.id && ytIdRef.current === known && !usingLocalRef.current ? 'video' : 'looking');
+    const watch = (mv: string | null, again = 0) => {
       if (!live) return;
-      // Only once the song itself is loaded on YouTube's player, and not already swapped.
-      if (loadedIdRef.current !== c.id || usingLocalRef.current || ytIdRef.current !== c.id) {
-        if (++tries < 6) window.setTimeout(() => swap(mv), 1000);
-        return;
-      }
-      playerRef.current?.loadVideoById(mv, liveRef.current.position);
+      if (!mv) { setSongVideo('none'); return; }
+      whenLoaded(() => {
+        if (ytIdRef.current === mv && !usingLocalRef.current) { setSongVideo('video'); return; }
+        // The song plays on, heard, until the video is playing at the same moment.
+        handoverRef.current(mv, (how) => {
+          if (!live) return;
+          if (how === 'ok') { setSongVideo('video'); return; }
+          if (how === 'dropped' && again < 3) { watch(mv, again + 1); return; }
+          if ((how === 'refused' || how === 'still') && again < 4) { void musicVideoFor(c.id, c, searches, notWatchable).then((next) => watch(next, again + 1)); return; }
+          setSongVideo('none');
+        }, true);
+      });
     };
-    musicVideoFor(c.id, c, (q) => ytmusic.searchVideosRaw(q)).then((mv) => {
-      if (!live) return;
-      setSongVideo(mv ? 'video' : 'none');
-      if (mv && mv !== c.id) swap(mv);
-    });
-    return () => { live = false; };
+    videoRefusedRef.current = (id) => {
+      setSongVideo('looking');
+      playerRef.current?.loadVideoById(c.id, liveRef.current.position);
+      const next = knownVideo(c.id, (x) => x === id || notWatchable(x));
+      if (next) watch(next, 1); else setSongVideo('none');
+    };
+    void musicVideoFor(c.id, c, searches, notWatchable).then((mv) => watch(mv));
+    return () => { live = false; window.clearTimeout(wait); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [videoMode, curForMv?.id]);
+
+  // The video is found while the song plays, so Video has only to start it. With Now Playing
+  // open, where the switch is; not on Data Saver.
+  useEffect(() => {
+    const c = curForMv;
+    if (!c || !expanded || !isPlaying || c.isPodcast || c.audioUrl || c.scStream || c.id.startsWith('dz:') || isDataSaver()) return;
+    const t = window.setTimeout(() => {
+      void musicVideoFor(c.id, c, [(q) => ytmusic.searchVideosRaw(q)], notWatchable);
+    }, 1200);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [curForMv?.id, expanded, isPlaying]);
+  /** The switch is pointed at or focused: the other version waits in the standby player. */
+  const warmVideo = () => {
+    const c = curForMv;
+    if (!c || c.isPodcast || videoModeRef.current || isDataSaver() || isAway() || document.documentElement.classList.contains('low-gfx')) return;
+    const mv = knownVideo(c.id, notWatchable);
+    if (mv && mv !== c.id) preloadRef.current(mv);
+  };
 
   // Position the one YouTube player over the Now Playing slot, or park it back
   // at 1×1. Driven by the slot's geometry — ResizeObserver for layout changes,
@@ -1821,7 +2072,7 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         videoMode, setVideoMode, canShowVideo, songVideo, setVideoSlot, setVideoCovered,
         dj, startDj, djSwitch, djStyle, setDjStyle,
         warmPlayer: () => warmPlayerRef.current(),
-        preloadTrack,
+        preloadTrack, warmVideo,
         playlists, recentlyPlayed, tasteSeeds, onboarded, addTasteSeeds, completeOnboarding,
         eqReachable,
         playbackError, clearPlaybackError: () => setPlaybackError(null),

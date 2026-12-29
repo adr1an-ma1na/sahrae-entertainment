@@ -85,3 +85,18 @@ export function stuckStep(s: { state: number; stuckMs: number; nudged: boolean; 
   if (s.stuckMs >= 8000) return s.reloads < 2 ? 'reload' : 'giveup';
   return s.stuckMs >= 3500 && !s.nudged ? 'nudge' : 'wait';
 }
+
+/**
+ * A song that was playing and has stopped moving (owner, 2026-12-29: "stops midway ...
+ * usually close to a minute"). YouTube's player can sit in "buffering" for good when its
+ * stream is cut off, and that state used to be left alone. `stalledMs` is how long the
+ * song's clock has stood still; `tries` what was done already for this stall.
+ * seek: ask for the same moment again. reload: the song afresh, at that moment. other:
+ * another upload of it, at that moment. Offline, nothing is tried: it plays on by itself.
+ */
+export function stallStep(s: { stalledMs: number; tries: number; online: boolean }): 'wait' | 'seek' | 'reload' | 'other' | 'giveup' {
+  if (!s.online) return 'wait';
+  const at = [3500, 9000, 18000, 32000][s.tries];
+  if (at === undefined || s.stalledMs < at) return 'wait';
+  return (['seek', 'reload', 'other', 'giveup'] as const)[s.tries];
+}

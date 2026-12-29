@@ -1,7 +1,8 @@
-import { Bell, BellRing, MonitorSmartphone, RefreshCw, Settings, User, Users, X } from 'lucide-react';
+import { Bell, BellOff, BellRing, Check, MonitorSmartphone, RefreshCw, Settings, User, Users, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { OPEN_EVENT, deviceCanNotify, deviceNotifyOn, turnDeviceNotifyOff, turnDeviceNotifyOn } from '../services/deviceNotify';
-import { FOLLOWS_CHANGED, follows, muteFollow } from '../services/notify';
+import { FOLLOWS_CHANGED, follows, muteAll, muteFollow, muteKind, mutedFollows, notifyPrefs, unmuteFollow } from '../services/notify';
+import { KINDS } from '../services/notifyCore';
 import { useAuth } from '../hooks/useAuth';
 import { useTheme } from '../hooks/useTheme';
 import { useNotifications } from '../hooks/useNotifications';
@@ -71,8 +72,10 @@ export default function SettingsView({ onPlay }: { onPlay: (id: number, type: 'm
   const [deviceOn, setDeviceOn] = useState(deviceNotifyOn);
   const [deviceRefused, setDeviceRefused] = useState(false);
   const [followed, setFollowed] = useState(() => follows());
+  const [silenced, setSilenced] = useState(() => mutedFollows());
+  const [prefs, setPrefs] = useState(notifyPrefs);
   useEffect(() => {
-    const on = () => setFollowed(follows());
+    const on = () => { setFollowed(follows()); setSilenced(mutedFollows()); setPrefs(notifyPrefs()); setDeviceOn(deviceNotifyOn()); };
     window.addEventListener(FOLLOWS_CHANGED, on);
     return () => window.removeEventListener(FOLLOWS_CHANGED, on);
   }, []);
@@ -81,6 +84,7 @@ export default function SettingsView({ onPlay }: { onPlay: (id: number, type: 'm
     const ok = await turnDeviceNotifyOn();
     setDeviceOn(ok);
     setDeviceRefused(!ok);
+    if (ok) window.dispatchEvent(new Event(FOLLOWS_CHANGED)); // given its first ones now
   };
 
   return (
@@ -126,15 +130,40 @@ export default function SettingsView({ onPlay }: { onPlay: (id: number, type: 'm
 
         <Section title={unreadCount ? `Notifications (${unreadCount} new)` : 'Notifications'}>
           <p className="text-sm text-zinc-400 mb-3">Sahrae tells you about matches of the teams and sports you watch, new episodes of your series, and films on your list.</p>
-          {deviceCanNotify() && (
+          <div className="mb-4 flex gap-2" role="group" aria-label="All notifications">
+            <button onClick={() => muteAll(false)} aria-pressed={!prefs.muted} data-tv-focusable className={button}><Bell className="w-4 h-4" /> On</button>
+            <button onClick={() => muteAll(true)} aria-pressed={prefs.muted} data-tv-focusable className={button}><BellOff className="w-4 h-4" /> Muted</button>
+          </div>
+          {prefs.muted ? <p className="text-sm text-zinc-300 mb-4">Everything is muted. You will hear nothing from Sahrae until you turn it back on.</p> : (
             <div className="mb-4">
-              <button onClick={toggleDevice} aria-pressed={deviceOn} data-tv-focusable className={button}>
+              <p className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">Tell me about</p>
+              <div className="flex gap-2 flex-wrap">
+                {KINDS.map((k) => {
+                  const on = !prefs.off.includes(k.id);
+                  return <button key={k.id} onClick={() => muteKind(k.id, on)} aria-pressed={on} data-tv-focusable aria-label={`${k.label}: ${on ? 'on, mute' : 'muted, turn on'}`} className={button}>{on ? <Check className="w-3.5 h-3.5" /> : <BellOff className="w-3.5 h-3.5 opacity-60" />} {k.label}</button>;
+                })}
+              </div>
+            </div>
+          )}
+          {deviceCanNotify() && !prefs.muted && (
+            <div className="mb-4">
+              <button onClick={toggleDevice} disabled={prefs.muted} aria-pressed={deviceOn} data-tv-focusable className={button}>
                 <BellRing className="w-4 h-4" /> {deviceOn ? 'On this device: on' : 'Notify me on this device'}
               </button>
               {deviceRefused && <p className="text-xs text-amber-300 mt-2">Notifications are blocked for Sahrae in this device's settings. Allow them there, then try again.</p>}
             </div>
           )}
-          {followed.length > 0 && (
+          {silenced.length > 0 && !prefs.muted && (
+            <div className="mb-4">
+              <p className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">Muted</p>
+              <div className="flex gap-2 flex-wrap">
+                {silenced.map((f) => (
+                  <button key={f.key} onClick={() => unmuteFollow(f.key)} data-tv-focusable aria-label={`Turn notifications back on for ${f.name}`} className={button}><BellOff className="w-3.5 h-3.5 opacity-60" /> {f.name}</button>
+                ))}
+              </div>
+            </div>
+          )}
+          {followed.length > 0 && !prefs.muted && (
             <div className="mb-4">
               <p className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-2">You follow</p>
               <div className="flex gap-2 flex-wrap">

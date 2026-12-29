@@ -28,6 +28,20 @@ eq('the artist\'s own channel over a re-upload that says "Official"', pickMusicV
   { id: 'real', title: 'Sauti Sol - Suzanna (Official Video) SMS [SKIZA 9935604] TO 811', artist: 'Sauti Sol', duration: 237, verified: true },
   { id: 'week', title: 'Sauti Sol - Suzanna (Youtube Black Africa Creator Week Celebration)', artist: 'Sauti Sol', duration: 313, verified: true },
 ])?.id, 'real');
+{
+  // Owner, 2026-12-29: "some songs have videos but ... it ends showing a visualizer".
+  const store = new Map(); globalThis.localStorage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v), removeItem: (k) => store.delete(k) };
+  const { musicVideoFor, knownVideo, rankMusicVideos } = await import('./src/services/musicVideo.ts');
+  const mv = { id: 'mv', title: 'Sauti Sol - Suzanna (Official Video)', artist: 'Sauti Sol', duration: 235 }, mv2 = { id: 'mv2', title: 'Suzanna Official Music Video', artist: 'Sauti Sol', duration: 236 };
+  eq('no server could say: not remembered as "no video"', [await musicVideoFor('a', song, [async () => null]), knownVideo('a')], [null, undefined]);
+  eq('the first server down: the second is asked', await musicVideoFor('b', song, [async () => null, async () => [mv]]), 'mv');
+  eq('found: known at once from then on', knownVideo('b'), 'mv');
+  const asked = []; await musicVideoFor('c', song, [async (q) => { asked.push(q); return asked.length === 1 ? [{ id: 'x', title: 'Something else', artist: 'Nobody', duration: 200 }] : [mv]; }]);
+  eq('not among the first results: asked again in other words', [asked.length, knownVideo('c')], [2, 'mv']);
+  await musicVideoFor('d', song, [async () => [mv, mv2]]);
+  eq('YouTube will not play the first one here: the next is used', knownVideo('d', (id) => id === 'mv'), 'mv2');
+  eq('no music video: the artist\'s own visualiser, never a remix or a cover', rankMusicVideos(song, [{ id: 'r', title: 'Sauti Sol - Suzanna Remix', artist: 'Sauti Sol', duration: 231 }, { id: 'v', title: 'Sauti Sol - Suzanna (Visualizer)', artist: 'Sauti Sol', duration: 231 }, { id: 'k', title: 'Suzanna cover', artist: 'Someone', duration: 231 }]).map((x) => x.id), ['v']);
+}
 eq('a "- Topic" upload is the cover picture, never the video', musicVideoScore(song, { id: 't', title: 'Suzanna', artist: 'Sauti Sol - Topic', duration: 231 }), 0);
 
 console.log('\nParty Mode: what a guest may send');

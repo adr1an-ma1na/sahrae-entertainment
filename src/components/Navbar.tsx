@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
-import { Search, Bell, User, Sun, Moon, LogIn, Palette, MonitorSmartphone, X } from 'lucide-react';
+import { Search, Bell, BellOff, User, Sun, Moon, LogIn, Palette, MonitorSmartphone, X } from 'lucide-react';
+import { FOLLOWS_CHANGED, muteAll, notifyPrefs } from '../services/notify';
 import { chipsFor } from '../services/phoneNavCore';
 import { OPEN_REMOTE } from './RemotePanel';
 import { FOCUS_SEARCH } from './SearchBox';
@@ -56,11 +57,18 @@ export default function Navbar({ activeTab, setActiveTab, onPlay }: NavbarProps)
   }, []);
 
 
+  const [muted, setMuted] = useState(() => notifyPrefs().muted);
+  useEffect(() => {
+    const on = () => setMuted(notifyPrefs().muted);
+    window.addEventListener(FOLLOWS_CHANGED, on);
+    return () => window.removeEventListener(FOLLOWS_CHANGED, on);
+  }, []);
+
   const tabs = [
     { id: 'home', label: 'Home' },
     { id: 'movies', label: 'Movies' },
     { id: 'series', label: 'Series' },
-    { id: 'channels', label: 'Flow Channels' },
+    { id: 'channels', label: 'What to Watch' },
     { id: 'mylist', label: 'My List' },
     { id: 'continue', label: 'Continue Watching' },
     { id: 'tv', label: 'Live TV' },
@@ -117,8 +125,8 @@ export default function Navbar({ activeTab, setActiveTab, onPlay }: NavbarProps)
               onClick={() => setIsNotificationsOpen(!isNotificationsOpen)}
               aria-label="Notifications"
             >
-              <Bell className="w-5 h-5" />
-              {unreadCount > 0 && (
+              {muted ? <BellOff className="w-5 h-5" /> : <Bell className="w-5 h-5" />}
+              {unreadCount > 0 && !muted && (
                 <span className="absolute top-0 right-0 w-2.5 h-2.5 bg-red-500 rounded-full border-2 border-zinc-950"></span>
               )}
             </button>
@@ -141,6 +149,11 @@ export default function Navbar({ activeTab, setActiveTab, onPlay }: NavbarProps)
                   </div>
                 </div>
                 
+                <button onClick={() => muteAll(!muted)} aria-pressed={muted} className="w-full px-4 py-3 border-b border-white/10 flex items-center gap-3 text-left text-sm text-zinc-200 hover:bg-white/5">
+                  {muted ? <BellOff className="w-4 h-4 text-amber-400" /> : <Bell className="w-4 h-4" />}
+                  <span className="flex-1">{muted ? 'All notifications are muted' : 'Mute all notifications'}</span>
+                  <span className="text-xs font-semibold text-amber-500">{muted ? 'Turn on' : 'Mute'}</span>
+                </button>
                 <div className="max-h-[60vh] overflow-y-auto scrollbar-hide">
                   {notifications.length === 0 ? (
                     <div className="p-8 text-center text-zinc-500 text-sm">

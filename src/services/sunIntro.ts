@@ -7,12 +7,12 @@
  * within budget, measured once and remembered. A weaker device draws a lighter
  * sun (sunCore SunTier: less detail, then 720 lines, then a steady 30 a second);
  * only one with no graphics chip to speak of gets the CSS opening (Horizon).
- * Once a device has drawn the sun, nothing that happens in a later launch turns
+ * A start that fails is tried again on a fresh canvas within the same opening, and
+ * nothing is remembered as "off" (owner, 2026-12-29: it fell back "at times"). Once a device has drawn the sun, nothing that happens in a later launch turns
  * it off (owner, 2026-12-12: "we are not having the 3D [sun] opening").
  */
 import { MIN_LINES, SUN_KEY, horizonY, renderSize, stepDown, type SunTier, sunPalette, type RGB, type SunPalette } from './sunCore';
 import { gpuReport } from './gpu';
-import { safeGraphicsRequested } from './graphicsTier';
 
 export interface SunHandle {
   /** Starts the scene's clock (an absolute time, performance.timeOrigin + now). */
@@ -22,20 +22,44 @@ export interface SunHandle {
   /** Turns the scene toward the pointer, the tilt or the remote: -1..1 each way. */
   tilt(x: number, y: number): void;
   stop(): void;
+  /** One still picture of the sun at rest (less motion asked for). */
+  still(): void;
+  /** Called if the device takes the graphics memory back while the sun is showing. */
+  onLost?: () => void;
   tier: SunTier;
   size: { w: number; h: number };
 }
 
 interface Stored { tier: SunTier; w: number; h: number; miss?: number; at?: number }
 
-/** A device that could not draw the sun tries again the next day. */
-export const SUN_RETRY_MS = 86_400_000;
+/** Openings the app died in, one after another, before the sun is rested, and for how long. */
+export const SUN_CRASHES = 3, SUN_RETRY_MS = 86_400_000;
 /** One that draws a lighter sun is measured again after a week (it may only have been busy). */
 export const SUN_REMEASURE_MS = 7 * 86_400_000;
-/** How long the opening waits for the sun. A cold start on a phone takes over a second; a TV box longer. */
-export const SUN_WAIT_MS = 1500, SUN_WAIT_TV_MS = 3000;
-/** Launches in a row with no answer at all before the sun is rested for SUN_RETRY_MS. */
-const MISSES = 4;
+/**
+ * The longest the opening waits for the sun, both tries together. It starts the moment the
+ * sun is ready, so only a slow start waits: 1.5 s (3 s on a TV) was sometimes not enough on
+ * a cold start, and that launch opened flat. Past this it opens with the same ball drawn
+ * without the graphics chip (services/softSun).
+ */
+export const SUN_WAIT_MS = 3500, SUN_WAIT_TV_MS = 5000;
+/** Launches in a row with no answer before the lightest sun is asked for. */
+const MISSES = 2;
+
+/**
+ * An opening that was under way when the app died. The app as a whole is flattened after a
+ * crash (graphicsTier), but a film page crashing says nothing about the sun, and that kept
+ * it off for three days. Only crashes in the opening itself count, and they ask for a
+ * lighter sun first.
+ */
+const LIVE_KEY = 'sahrae.introSun.live';
+function crashes(): { n: number; at: number } {
+  try { const v = JSON.parse(localStorage.getItem(LIVE_KEY) || 'null'); return v && typeof v.n === 'number' ? v : { n: 0, at: 0 }; } catch { return { n: 0, at: 0 }; }
+}
+/** The opening begins: noted until it ends, so a crash in between is seen next time. */
+export function sunBegins(): void { try { localStorage.setItem(LIVE_KEY, JSON.stringify({ n: crashes().n + 1, at: Date.now() })); } catch { /* not noted */ } }
+/** The opening ended, or the app was left in the ordinary way. */
+export function sunEnded(): void { try { localStorage.removeItem(LIVE_KEY); } catch { /* ignore */ } }
 
 function readStored(): Stored | null {
   try { const v = JSON.parse(localStorage.getItem(SUN_KEY) || 'null'); return v && typeof v.tier === 'string' ? v : null; } catch { return null; }
@@ -56,16 +80,17 @@ function screenSize() {
  * Not ruled out by little memory or few cores (html.low-gfx): most TV boxes have
  * 2 GB, and that kept the sun off every TV (owner, 2026-12-10). The sun is drawn
  * by the graphics chip in a worker, so what rules it out is no graphics chip (a
- * software renderer) or a renderer that crashed here; whether this chip keeps up
- * is measured on the first run, as on any device.
+ * software renderer), or the app dying in the opening several times running; how much
+ * detail this chip keeps up with is measured on the first run, as on any device.
  */
 export function sunCandidate(): boolean {
   try {
     if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined') return false;
     if (!('transferControlToOffscreen' in HTMLCanvasElement.prototype)) return false;
-    if (safeGraphicsRequested() || gpuReport().software) return false;
-    const s = readStored();
-    return !(s && s.tier === 'off' && Date.now() - (s.at || 0) < SUN_RETRY_MS);
+    if (gpuReport().software) return false;
+    const c = crashes();
+    if (c.n >= SUN_CRASHES && Date.now() - c.at >= SUN_RETRY_MS) sunEnded();
+    return !(c.n >= SUN_CRASHES && Date.now() - c.at < SUN_RETRY_MS);
   } catch { return false; }
 }
 
@@ -106,7 +131,10 @@ export function startSun(canvas: HTMLCanvasElement, waitMs = SUN_WAIT_MS): Promi
     const prev = readStored();
     // A tier measured for this screen size is reused; a new size is measured again.
     const fresh = prev && (prev.tier === 'full' || Date.now() - (prev.at || 0) < SUN_REMEASURE_MS);
-    const known = prev && fresh && prev.tier !== 'off' && prev.w === size.w && prev.h === size.h ? prev.tier : null;
+    // After a crash in the opening, or two launches with no answer, the lightest one.
+    const forced = crashes().n > 1 || (prev?.miss || 0) >= MISSES;
+    const known: SunTier | null = forced ? 'calm'
+      : prev && fresh && prev.tier !== 'off' && prev.w === size.w && prev.h === size.h ? prev.tier : null;
     let off: OffscreenCanvas;
     try {
       canvas.width = size.w; canvas.height = size.h;
@@ -125,36 +153,42 @@ export function startSun(canvas: HTMLCanvasElement, waitMs = SUN_WAIT_MS): Promi
     let timer = 0;
     const giveUp = () => {
       if (settled) return;
-      // No answer, several launches in a row: the CSS opening for a day.
+      // Counted, so the next launch asks for a lighter sun. It is never turned off for it.
       if (!wasHidden) {
         const miss = (prev?.miss || 0) + 1;
-        if (miss >= MISSES) store({ tier: 'off', w: size.w, h: size.h, miss: 0 });
         // Not measured yet: the size is left out, so the next launch still measures.
-        else store({ tier: prev?.tier || 'full', w: known ? size.w : 0, h: known ? size.h : 0, miss });
+        store({ tier: prev?.tier || 'full', w: known ? size.w : 0, h: known ? size.h : 0, miss });
       }
       kill(); finish(null);
     };
     // The page may have been too busy to hear an answer that came in time: let it listen first.
     timer = window.setTimeout(() => window.setTimeout(giveUp, 60), waitMs);
-    worker.onerror = () => { kill(); finish(null); };
+    let handle: SunHandle | null = null;
+    worker.onerror = () => { kill(); if (settled) handle?.onLost?.(); finish(null); };
     worker.onmessage = (e: MessageEvent) => {
       const m = e.data || {};
       if (m.type === 'ready') {
         if (settled) return;
         const tier: SunTier = m.tier || 'full';
         // Reused as it was: its date stays, so a lighter sun is measured again after its week.
-        store({ tier, w: size.w, h: size.h, miss: 0 }, known ? prev?.at : undefined);
+        // One asked for after a bad launch is for this launch: the next is measured or as before.
+        if (forced) store({ tier: prev?.tier || 'full', w: prev?.w || 0, h: prev?.h || 0, miss: 0 }, prev?.at);
+        else store({ tier, w: size.w, h: size.h, miss: 0 }, known ? prev?.at : undefined);
         const onResize = () => { const s = screenSize(); try { const px = tier === 'low' || tier === 'calm' ? s.low : s.size; worker.postMessage({ type: 'size', w: px.w, h: px.h, hz: s.hz }); } catch { /* gone */ } };
         window.addEventListener('resize', onResize);
-        finish({
+        handle = {
           tier, size,
+          still: () => worker.postMessage({ type: 'still' }),
           go: (at = absNow()) => worker.postMessage({ type: 'go', at }),
           out: () => worker.postMessage({ type: 'out', at: absNow() }),
           tilt: (x, y) => worker.postMessage({ type: 'tilt', x, y }),
-          stop: () => { window.removeEventListener('resize', onResize); kill(); },
-        });
+          stop: () => { window.removeEventListener('resize', onResize); if (handle) handle.onLost = undefined; kill(); },
+        };
+        finish(handle);
+      } else if (m.type === 'lost') {
+        kill(); handle?.onLost?.(); finish(null);
       } else if (m.type === 'fail') {
-        store({ tier: m.tier === 'off' || m.why === 'no webgl' ? 'off' : prev?.tier || 'full', w: size.w, h: size.h, miss: prev?.miss || 0 });
+        // Nothing is kept against the device: the opening tries again on a fresh canvas.
         kill(); finish(null);
       } else if (m.type === 'frames') {
         // How smoothly it drew this time (kept for this visit, for checking on a device).

@@ -5,10 +5,10 @@
  */
 import { loadSportsFeed, type FeedEvent } from './sportsFeed';
 import { fetchAiring, fetchMediaDetails, fetchTrending } from './tmdb';
-import { deliverToDevice } from './deviceNotify';
+import { deliverToDevice, settleDeviceNotify } from './deviceNotify';
 import {
-  episodeNotes, filmNotes, followsFrom, mergeNotes, pickNote, sportNotes, watchOf, MAX_HISTORY,
-  type Follow, type Note, type ShowFacts, type SportsWatch, type StoredNote,
+  allowed, episodeNotes, filmNotes, followsFrom, keepScheduled, mergeNotes, nextEvening, pickNote, resumeNote, sportNotes, watchOf, MAX_HISTORY,
+  type Follow, type Note, type NoteKind, type NotifyPrefs, type ShowFacts, type SportsWatch, type StoredNote,
 } from './notifyCore';
 import { screenTaste, type Watched } from './tasteProfileCore';
 
@@ -47,6 +47,31 @@ export function muteFollow(key: string): void {
   write(MUTED_KEY, [...new Set([...read<string[]>(MUTED_KEY, []), key])]);
   window.dispatchEvent(new Event(FOLLOWS_CHANGED));
 }
+
+/** The ones they stopped, to be heard about again. */
+export function mutedFollows(now = Date.now()): Follow[] {
+  const muted = read<string[]>(MUTED_KEY, []);
+  return muted.length ? followsFrom(read<SportsWatch[]>(WATCHED_KEY, []), now).filter((f) => muted.includes(f.key)) : [];
+}
+export function unmuteFollow(key: string): void {
+  write(MUTED_KEY, read<string[]>(MUTED_KEY, []).filter((k) => k !== key));
+  window.dispatchEvent(new Event(FOLLOWS_CHANGED));
+}
+
+// ── Muting (owner, 2026-12-29) ──────────────────────────────────────────────
+const PREFS_KEY = 'sahrae.notif.prefs.v1';
+const SCHEDULED_KEY = 'sahrae.notif.scheduled.v1';
+export function notifyPrefs(): NotifyPrefs {
+  const p = read<Partial<NotifyPrefs>>(PREFS_KEY, {});
+  return { muted: p.muted === true, off: Array.isArray(p.off) ? p.off : [] };
+}
+const savePrefs = (p: NotifyPrefs) => { write(PREFS_KEY, p); window.dispatchEvent(new Event(FOLLOWS_CHANGED)); };
+/** Everything, everywhere: nothing on the device, nothing new in the bell. */
+export const muteAll = (muted: boolean): void => savePrefs({ ...notifyPrefs(), muted });
+export const muteKind = (k: NoteKind, off: boolean): void => {
+  const p = notifyPrefs();
+  savePrefs({ ...p, off: off ? [...new Set([...p.off, k])] : p.off.filter((x) => x !== k) });
+};
 
 // ── The run ─────────────────────────────────────────────────────────────────
 
@@ -97,7 +122,8 @@ async function titleNotes(input: RunInput, now: number): Promise<Note[]> {
         trending.map((t) => ({ id: t.id, title: t.title || t.name || '', posterPath: t.poster_path, genreIds: t.genre_ids || [], mediaType: type as 'movie' | 'tv' })),
         top, known, read<number>(PICK_KEY, 0), now,
       );
-      if (pick) { notes.push(pick); write(PICK_KEY, now); }
+      // In the bell now; on the device in the evening, when there is time to watch it.
+      if (pick) { notes.push({ ...pick, at: nextEvening(now), listAt: now }); write(PICK_KEY, now); }
     } catch { /* no pick this time */ }
   }
   return notes;
@@ -107,22 +133,44 @@ async function titleNotes(input: RunInput, now: number): Promise<Note[]> {
  * One check. Sport every time (the feed is cached for minutes); the catalogue
  * every three hours. Safe to call often: it does nothing while one is running.
  */
+let again = false;
 export async function runNotifications(input: RunInput): Promise<void> {
-  if (running) return;
+  // Asked for during a check (something was just muted): checked once more after it.
+  if (running) { again = true; return; }
   running = true;
   try {
     const now = Date.now();
-    const fresh: Note[] = [];
+    const found: Note[] = [];
+    const answered = { sport: true, titles: true };
+    await settleDeviceNotify();
+    const prefs = notifyPrefs();
+    if (prefs.muted) { write(SCHEDULED_KEY, []); await deliverToDevice([], [], now); return; }
 
     const f = follows(now);
-    if (f.length) {
-      try { fresh.push(...sportNotes((await loadSportsFeed()).events, f, now)); } catch { /* the feed did not answer */ }
+    if (f.length && allowed(prefs, 'sport')) {
+      try {
+        const events = (await loadSportsFeed()).events;
+        answered.sport = events.length > 0;
+        found.push(...sportNotes(events, f, now));
+      } catch { answered.sport = false; }
     }
 
     if (now - titlesAt > TITLES_EVERY_MS) {
-      try { cachedTitleNotes = await titleNotes(input, now); titlesAt = now; } catch { /* next time */ }
+      // Offline the catalogue answers nothing rather than failing: not "nothing is coming".
+      if (navigator.onLine === false) answered.titles = titlesAt > 0;
+      else try { cachedTitleNotes = await titleNotes(input, now); titlesAt = now; } catch { answered.titles = false; }
     }
-    fresh.push(...cachedTitleNotes);
+    found.push(...cachedTitleNotes);
+    const left = resumeNote(input.progress.filter((p) => !p.removed).map((p) => {
+      const q = p as Progress & { position?: number; duration?: number; timestamp?: number };
+      return { mediaId: p.mediaId, mediaType: p.mediaType === 'tv' ? 'tv' as const : 'movie' as const, title: p.item?.title || p.item?.name || '', posterPath: p.item?.poster_path, position: q.position, duration: q.duration, timestamp: q.timestamp };
+    }), now);
+    if (left) found.push(left);
+    // Muted while this check was running counts too.
+    const latest = notifyPrefs();
+    const fresh = found.filter((n) => allowed(latest, n.kind));
+    const later = keepScheduled(fresh, read<Note[]>(SCHEDULED_KEY, []), answered, now).filter((n) => allowed(latest, n.kind) );
+    write(SCHEDULED_KEY, later);
 
     const stored = read<StoredNote[]>(LIST_KEY, []).filter((n) => n && n.id !== 'welcome_notif');
     const merged = mergeNotes(stored, fresh, read<string[]>(SEEN_KEY, []), Date.now());
@@ -132,9 +180,10 @@ export async function runNotifications(input: RunInput): Promise<void> {
       window.dispatchEvent(new Event(CHANGED));
     }
     // On the device: at once only what is due at once; a listed match waits for its quarter of an hour.
-    await deliverToDevice(merged.added.filter((n) => !n.at || n.at <= now), fresh.filter((n) => n.at && n.at > now), now);
+    await deliverToDevice(merged.added.filter((n) => !n.at || n.at <= now), later, now);
   } finally {
     running = false;
+    if (again) { again = false; void runNotifications(input); }
   }
 }
 

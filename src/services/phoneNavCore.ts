@@ -4,7 +4,7 @@
  * Sahrae does, in four thumb-sized tabs, each a family of pages with its own switcher at
  * the top, as the phone apps people know best are arranged:
  *
- *   Home        films and series: Movies · Series · Flow Channels as chips under the header
+ *   Home        films and series: Movies · Series · What to Watch as chips under the header
  *   Live        Sports · TV channels
  *   Listen      Music · Podcasts · Audiobooks · Radio
  *   My Sahrae   the viewer's own: My List, Continue watching, Downloads, Settings
@@ -33,7 +33,7 @@ export const FAMILY: Record<PhoneTab, string[]> = {
 };
 
 export const CHIPS: Record<PhoneTab, { id: string; label: string }[]> = {
-  home: [{ id: 'movies', label: 'Movies' }, { id: 'series', label: 'Series' }, { id: 'channels', label: 'Flow Channels' }],
+  home: [{ id: 'movies', label: 'Movies' }, { id: 'series', label: 'Series' }, { id: 'channels', label: 'What to Watch' }],
   live: [{ id: 'sports', label: 'Sports' }, { id: 'tv', label: 'TV channels' }],
   listen: [{ id: 'music', label: 'Music' }, { id: 'podcasts', label: 'Podcasts' }, { id: 'audiobooks', label: 'Audiobooks' }, { id: 'audio', label: 'Radio' }],
   me: [{ id: 'mylist', label: 'My List' }, { id: 'continue', label: 'Continue watching' }, { id: 'downloads', label: 'Downloads' }, { id: 'settings', label: 'Settings' }],

@@ -97,17 +97,17 @@ const PLAY_CAP_MS = 8000;
  * `answered` false means no server could say: the song is kept to try again, and
  * not remembered as missing (a short outage used to hide songs for a day).
  */
-export async function resolveForPlay(c: Song): Promise<{ id: string | null; answered: boolean }> {
+export async function resolveForPlay(c: Song, not: string | null = null): Promise<{ id: string | null; answered: boolean }> {
   const known = knownMatch(c);
-  if (known) return { id: known, answered: true };
+  if (known && known !== not) return { id: known, answered: true };
   const q = `${c.artist} ${c.title}`;
   // A video that is another performance is not the song asked for.
   const live = /\b(live|acoustic|session)\b/i;
-  const studio = (l: Track[] | null) => l && l.filter((t) => live.test(c.title) || !live.test(t.title));
+  const studio = (l: Track[] | null) => l && l.filter((t) => t.id !== not && (live.test(c.title) || !live.test(t.title)));
   const { hit, answered } = await raceLanes<Track[], string>(
-    [() => ytmusic.searchSongsNow(q), () => ytmusic.searchVideosNow(q).then(studio), () => ytmusic.searchSongsOfficial(q).then(studio)],
+    [() => ytmusic.searchSongsNow(q).then((l) => l && l.filter((t) => t.id !== not)), () => ytmusic.searchVideosNow(q).then(studio), () => ytmusic.searchSongsOfficial(q).then(studio)],
     pickFor(c), { headStartMs: 1800, capMs: PLAY_CAP_MS });
-  if (hit || answered) remember(keyOf(c), hit || '');
+  if (hit || (answered && !not)) remember(keyOf(c), hit || '');
   return { id: hit, answered };
 }
 

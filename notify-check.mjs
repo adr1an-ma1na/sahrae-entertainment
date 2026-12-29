@@ -100,6 +100,27 @@ eq('a cleared note does not come back', mergeNotes([], [notes[0]], m2.seen, NOW)
 eq('new notes are unread', m1.list[0].read, false);
 eq('a device id is a positive whole number, the same each time', [deviceId('sport_x_20261115') > 0, deviceId('a') === deviceId('a'), Number.isInteger(deviceId('ep_1396_2_5'))], [true, true, true]);
 
+console.log('\nreaching a closed app, and muting (owner, 2026-12-29)');
+{
+  const { allowed, keepScheduled, nextEvening, resumeNote, KINDS } = await import('./src/services/notifyCore.ts');
+  const ev = nextEvening(new Date(2026, 11, 29, 10).getTime());
+  eq('the evening: seven o\'clock today', new Date(ev).getHours() + '/' + new Date(ev).getDate(), '19/29');
+  eq('...tomorrow once it is nearly here', new Date(nextEvening(new Date(2026, 11, 29, 18, 30).getTime())).getDate(), 30);
+  const now = new Date(2026, 11, 29, 10).getTime();
+  const p = (id, title, pos, dur, ts) => ({ mediaId: id, mediaType: 'movie', title, position: pos, duration: dur, timestamp: ts });
+  const r = resumeNote([p(1, 'Old', 900, 6000, 1), p(2, 'Dune', 3000, 9000, 5), p(3, 'Done', 8900, 9000, 9)], now);
+  eq('what was left part-way last, not what was finished', r.title, 'Carry on with Dune');
+  eq('...two evenings on', new Date(r.at).getDate(), 31);
+  eq('nothing part-way: nothing', resumeNote([p(3, 'Done', 8900, 9000, 9)], now), null);
+  const s = { id: 's', kind: 'sport', at: now + H }, e = { id: 'e', kind: 'episode', at: now + 2 * H }, k = { id: 'k', kind: 'pick', at: now + 3 * H }, z = { id: 'z', kind: 'sport', at: now - H };
+  const ids = (l) => l.map((n) => n.id).join();
+  eq('opened offline: what the device was given stays', ids(keepScheduled([], [s, e, k, z], { sport: false, titles: false }, now)), 's,e,k');
+  eq('a source that answered replaces its own (a postponed match goes)', ids(keepScheduled([], [s, e, k], { sport: true, titles: false }, now)), 'e,k');
+  eq('a pick waits for its evening whatever is checked meanwhile', ids(keepScheduled([], [k], { sport: true, titles: true }, now)), 'k');
+  eq('muted: nothing at all', KINDS.some((x) => allowed({ muted: true, off: [] }, x.id)), false);
+  eq('one kind muted: only that one', KINDS.filter((x) => !allowed({ muted: false, off: ['sport'] }, x.id)).map((x) => x.id), ['sport']);
+}
+
 console.log('\nno invented notifications');
 const hook = readFileSync(new URL('./src/hooks/useNotifications.ts', import.meta.url), 'utf8');
 eq('the welcome card is gone', /Welcome to Notifications/.test(hook), false);

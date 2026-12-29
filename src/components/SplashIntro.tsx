@@ -2,7 +2,8 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { Capacitor } from '@capacitor/core';
 import { isTelevision } from '../tv/spatialNavigation';
 import { diveSound, playIntro, releaseIntro, stopIntro, wakeIntro } from '../services/introSound';
-import { SUN_WAIT_MS, SUN_WAIT_TV_MS, startSun, sunCandidate, type SunHandle } from '../services/sunIntro';
+import { SUN_WAIT_MS, SUN_WAIT_TV_MS, startSun, sunBegins, sunCandidate, sunEnded, themePalette, type SunHandle } from '../services/sunIntro';
+import { duneClip, startSoftSun } from '../services/softSun';
 
 /**
  * The launch: Horizon (owner's choice, 2026-11-16, from three proposals; the
@@ -149,15 +150,25 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
   const skipRef = useRef<() => void>(() => {});
   // The 3D sun: tried where the browser can draw it off the page's thread; 'wait' until its first frame is ready.
   // Not ruled out by `plain`: that is set for 2 GB of memory, which most TV boxes have (sunCandidate).
-  const [sunWanted] = useState(() => typeof window !== 'undefined' && !playedThisVisit() && !reduce && sunCandidate());
+  const [sunWanted] = useState(() => typeof window !== 'undefined' && !playedThisVisit() && sunCandidate());
   const [sun, setSun] = useState<'wait' | 'on' | 'off'>(sunWanted ? 'wait' : 'off');
   const [go, setGo] = useState(false);
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  // A canvas can be handed to a worker once: a second try needs a new one.
+  const [canvasNo, setCanvasNo] = useState(0);
   const sunRef = useRef<SunHandle | null>(null);
+  // Where the worker's sun cannot be had, the same ball drawn without the graphics chip: never a flat disc.
+  const ballRef = useRef<HTMLCanvasElement>(null);
+  const [dunes] = useState(() => (typeof window === 'undefined' ? '' : duneClip(window.innerWidth / Math.min(window.innerWidth, window.innerHeight) / 2)));
+  useEffect(() => {
+    if (sun !== 'off' || phase === 'done' || !ballRef.current) return;
+    return startSoftSun(ballRef.current, themePalette(), !!reduce);
+  }, [sun, phase === 'done', reduce]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (playedThisVisit()) { showOnce(); return; }
-    const out = () => { setPhase('out'); diveSound(); sunRef.current?.out(); releaseIntro(); };
+    const out = () => { setPhase('out'); diveSound(); if (!reduce) sunRef.current?.out(); releaseIntro(); };
+    let clockAt = 0;
     let t1 = 0, t2 = 0, raf2 = 0, raf = 0, safety = 0, started = false, gone = false;
     const twoFrames = (fn: () => void) => { raf2 = requestAnimationFrame(() => { raf2 = requestAnimationFrame(fn); }); };
     const start = () => {
@@ -167,7 +178,8 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
       // The scene's clock starts here, the sound's with it.
       rootRef.current?.classList.add('hz-go');
       setGo(true);
-      sunRef.current?.go();
+      clockAt = performance.timeOrigin + performance.now();
+      if (reduce) sunRef.current?.still(); else sunRef.current?.go(clockAt);
       if (!reduce) playIntro(performance.now());
       if ((isTelevision() || native) && !reduce) {
         t1 = window.setTimeout(() => {
@@ -180,8 +192,9 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
         return;
       }
       showOnce();
-      t1 = window.setTimeout(out, reduce ? 500 : OUT_MS);
-      t2 = window.setTimeout(() => setPhase('done'), reduce ? 850 : OUT_MS + FADE_MS);
+      const still = sunRef.current ? 1500 : 500;
+      t1 = window.setTimeout(out, reduce ? still : OUT_MS);
+      t2 = window.setTimeout(() => setPhase('done'), reduce ? still + 350 : OUT_MS + FADE_MS);
     };
     // A tap or OK enters the app at once.
     skipRef.current = () => {
@@ -204,9 +217,40 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
     // or, if this device cannot draw it sharp and smooth, the scene above starts instead.
     if (!reduce) wakeIntro();
     if (sunWanted && canvasRef.current) {
-      startSun(canvasRef.current, isTelevision() ? SUN_WAIT_TV_MS : SUN_WAIT_MS).then((h) => {
-        if (gone) { h?.stop(); return; }
+      const until = performance.now() + (isTelevision() ? SUN_WAIT_TV_MS : SUN_WAIT_MS);
+      sunBegins();
+      // Left or closed during the opening: not a crash.
+      window.addEventListener('pagehide', sunEnded);
+      document.addEventListener('visibilitychange', () => { if (document.hidden) sunEnded(); }, { once: true });
+      const freshCanvas = () => new Promise<void>((r) => { setCanvasNo((n) => n + 1); window.setTimeout(r, 40); });
+      // Tried up to three times within the wait: a start that fails at once (graphics memory
+      // still held by what ran before, a worker that did not load) usually works the next time.
+      const attempt = async (n: number): Promise<SunHandle | null> => {
+        const left = until - performance.now();
+        if (gone || started || !canvasRef.current || left < 300) return null;
+        const h = await startSun(canvasRef.current, left);
+        if (h || n >= 3) return h;
+        await new Promise((r) => window.setTimeout(r, 150 * n));
+        await freshCanvas();
+        return attempt(n + 1);
+      };
+      // The device took the graphics memory back while the sun was up: drawn again, on the same clock.
+      let again = 0;
+      const watch = (h: SunHandle) => {
+        h.onLost = () => {
+          if (gone || again++ > 0) return;
+          void freshCanvas().then(() => (canvasRef.current && !gone ? startSun(canvasRef.current, 2500) : null)).then((h2) => {
+            if (!h2) return;
+            if (gone) { h2.stop(); return; }
+            sunRef.current = h2;
+            if (reduce) h2.still(); else h2.go(clockAt || undefined);
+          });
+        };
+      };
+      void attempt(1).then((h) => {
+        if (gone || started) { h?.stop(); return; }
         sunRef.current = h;
+        if (h) watch(h);
         setSun(h ? 'on' : 'off');
         begin();
       });
@@ -258,7 +302,7 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
   }, [phase === 'done', reduce, plain, flat]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Once the app is showing, the sun's worker and its graphics memory are let go.
-  useEffect(() => { if (phase === 'done') { sunRef.current?.stop(); sunRef.current = null; } }, [phase]);
+  useEffect(() => { if (phase === 'done') { sunRef.current?.stop(); sunRef.current = null; if (sunWanted) sunEnded(); } }, [phase]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // The page is now in front: a TV gives the remote its start (spatialNavigation listens).
   // eslint-disable-next-line react-hooks/rules-of-hooks
@@ -269,17 +313,17 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
   return (
     <div ref={rootRef} className={cls} style={{ '--s': `${unit}px` } as CSSProperties} aria-hidden onClick={() => skipRef.current()}>
       {/* The 3D sun, drawn by its worker at the screen's own sharpness (services/sunWorker). */}
-      {sunWanted && sun !== 'off' && <canvas ref={canvasRef} className="hz-canvas" />}
+      {sunWanted && sun !== 'off' && <canvas key={canvasNo} ref={canvasRef} className="hz-canvas" />}
       <div className="hz-scene">
         <div className="hz-world" ref={worldRef}>
           <div className="hz-plane" style={at(-420)}><div className="hz-stars" style={{ boxShadow: stars }} /></div>
           <div className="hz-plane" style={at(-260)}><div className="hz-dawn" /></div>
-          <div className="hz-plane" style={at(-200)}><div className="hz-sunmask"><div className="hz-halo" /><div className="hz-sun" /></div></div>
+          <div className="hz-plane" style={at(-200)}><div className="hz-sunmask"><div className="hz-halo" /><div className="hz-sun">{sun === 'off' && <canvas ref={ballRef} className="hz-ball" />}</div></div></div>
           <div className="hz-plane" style={at(-120)}>
-            <div className="hz-ground" />
-            <div className="hz-spill" />
             <div className="hz-bloom" />
             <div className="hz-line" />
+            <div className="hz-rim" style={{ clipPath: dunes }} />
+            <div className="hz-ground" style={{ clipPath: dunes }}><div className="hz-spill" /></div>
             <div className="hz-streak" />
             <div className="hz-spark" />
           </div>

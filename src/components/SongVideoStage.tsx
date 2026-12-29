@@ -30,8 +30,10 @@ const fmt = (s: number) => {
 export default function SongVideoStage({ onBack, tint }: { onBack: () => void; tint?: string | null }) {
   const position = useMusicPosition();
   const { current, isPlaying, duration, toggle, next, prev, seek, canShowVideo, songVideo, setVideoSlot, eqReachable, queue, index, queueSource } = useMusic();
-  // The video when there is one; the visualiser while looking, and for a song with only its cover.
-  const withVideo = canShowVideo && songVideo === 'video';
+  // The video's frame from the first moment, its cover in it until the picture is ready, the
+  // song heard throughout; the visualiser only for a song that really has no video.
+  const withVideo = canShowVideo && songVideo !== 'none';
+  const ready = songVideo === 'video';
   const [shown, setShown] = useState(true);
   const timer = useRef<number>(0);
   const wake = useCallback(() => {
@@ -75,7 +77,8 @@ export default function SongVideoStage({ onBack, tint }: { onBack: () => void; t
             <div className="absolute inset-0 flex items-center justify-center px-4 md:px-[6vw] pt-[calc(env(safe-area-inset-top)+4.5rem)] pb-[calc(env(safe-area-inset-bottom)+12.5rem)] md:pb-[13.75rem]">
               <div className="vs-frame relative w-full aspect-video" style={{ maxWidth: 'min(100%, calc((100vh - 18.5rem) * 16 / 9))' }}>
                 <div aria-hidden className="vs-halo absolute -inset-6 md:-inset-10 rounded-[2.5rem]" style={{ background: tint || 'rgb(var(--acc-rgb))' }} />
-                <div ref={setVideoSlot} className="absolute inset-0 rounded-[24px] bg-black" />
+                {art && <img src={art} alt="" className="absolute inset-0 w-full h-full object-cover rounded-[24px]" />}
+                {ready && <div ref={setVideoSlot} className="absolute inset-0 rounded-[24px] bg-black" />}
               </div>
             </div>
           </>

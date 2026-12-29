@@ -24,7 +24,7 @@ const WATCH = [
   { id: 'series', label: 'Series', icon: Tv2 },
   { id: 'tv', label: 'Live TV', icon: Radio },
   { id: 'sports', label: 'Live Sports', icon: Trophy },
-  { id: 'channels', label: 'Flow Channels', icon: Clapperboard },
+  { id: 'channels', label: 'What to Watch', icon: Clapperboard },
 ];
 const LISTEN = [
   { id: 'music', label: 'Music', icon: Music2 },

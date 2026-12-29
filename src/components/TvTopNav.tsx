@@ -34,7 +34,7 @@ const GROUPS: Item[][] = [
     { id: 'series', label: 'Series' },
     { id: 'tv', label: 'Live TV' },
     { id: 'sports', label: 'Live Sports', short: 'Sports' },
-    { id: 'channels', label: 'Flow Channels', short: 'Channels' },
+    { id: 'channels', label: 'What to Watch' },
   ],
   [
     { id: 'music', label: 'Music' },

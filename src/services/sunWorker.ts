@@ -23,8 +23,8 @@ const scope = self as unknown as Scope;
 
 /** Milliseconds a frame of the heaviest moment may take: room to spare within a 60 Hz frame (16.7 ms). */
 const FULL_MS = 8, LITE_MS = 10, LOW_MS = 12;
-/** …and within a steady 30 a second (33 ms), on the weakest chips. */
-const CALM_MS = 28;
+/** Slower than this at 720 lines and it would be a slide show. */
+const HOPELESS_MS = 120;
 
 let cv: OffscreenCanvas | null = null;
 let gl: WebGLRenderingContext | null = null;
@@ -113,15 +113,23 @@ function draw(s: SunState, t: number): void {
   g.drawArrays(g.TRIANGLES, 0, 6);
 }
 
-/** Average milliseconds per frame of the heaviest moment, the graphics chip waited for. */
-function measure(): number {
+/**
+ * Average milliseconds per frame of the heaviest moment, the graphics chip waited for.
+ * One frame settles it when it is far past `budget`: five of them at each level took a slow
+ * chip so long that the opening stopped waiting for the sun (2026-12-29).
+ */
+function measure(budget: number): number {
   const g = gl!, px = new Uint8Array(4);
   const sync = () => g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, px);
   draw(HEAVY, 1); sync(); // the first draw also finishes preparing the program
   const a = performance.now();
-  for (let i = 0; i < 4; i++) draw(HEAVY, 1 + i / 60);
+  draw(HEAVY, 1); sync();
+  const one = performance.now() - a;
+  if (one > budget * 3) return one;
+  const b = performance.now();
+  for (let i = 1; i < 5; i++) draw(HEAVY, 1 + i / 60);
   sync();
-  return (performance.now() - a) / 4;
+  return (performance.now() - b) / 4;
 }
 
 function frame(): void {
@@ -164,13 +172,17 @@ scope.onmessage = (e: MessageEvent) => {
         if (tier === 'low' || tier === 'calm') small();
         if (!m.tier) {
           // First time on this device: measure the heaviest frame at full sharpness.
-          if (measure() > FULL_MS) {
+          const full = measure(FULL_MS);
+          if (full > FULL_MS) {
             tier = 'lite'; compile(true);
-            if (measure() > LITE_MS) {
+            // Nowhere near it: less detail alone will not do, so that step is not timed.
+            if (full > FULL_MS * 6 || measure(LITE_MS) > LITE_MS) {
               // 720 lines, then 720 lines at a steady 30. Only a chip that cannot do that goes without.
               tier = 'low'; small();
-              const ms = measure();
-              if (ms > CALM_MS) { scope.postMessage({ type: 'fail', why: 'slow', tier: 'off' }); return; }
+              const ms = measure(LOW_MS);
+              // Measured while the app is starting, so a high figure is as often a busy moment as a
+              // weak chip: the calm sun, not none (2026-12-29). Only past any use is it given up.
+              if (ms > HOPELESS_MS) { scope.postMessage({ type: 'fail', why: 'slow' }); return; }
               if (ms > LOW_MS) tier = 'calm';
             }
           }
@@ -186,6 +198,10 @@ scope.onmessage = (e: MessageEvent) => {
     case 'go':
       startAt = typeof m.at === 'number' ? m.at : clock();
       if (!running) { running = true; nextFrame(frame); }
+      break;
+    case 'still':
+      // Less motion asked for: the sun at rest, one picture of it.
+      if (gl) draw(sunState(3, -1, hzY), 3);
       break;
     case 'out':
       if (outAt < 0) outAt = typeof m.at === 'number' ? m.at : clock();

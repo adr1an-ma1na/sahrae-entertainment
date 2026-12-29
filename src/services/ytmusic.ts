@@ -348,9 +348,12 @@ export const ytmusic = {
   searchVideosFree: (q: string): Promise<Track[]> => searchRaw(q, 'videos').then(mapItems).catch(() => [] as Track[]),
   // Video results as YouTube gives them (the title untidied, the channel and its tick), for
   // finding a song's own music video (musicVideo.ts): tidying takes "(Official Video)" away.
-  searchVideosRaw: (q: string): Promise<{ id: string; title: string; artist: string; duration: number; verified: boolean }[]> =>
-    searchRaw(q, 'videos').then((items) => items.map((it) => ({ id: vId(it.url || ''), title: String(it.title || ''), artist: String(it.uploaderName || ''), duration: Number(it.duration) || 0, verified: !!it.uploaderVerified }))
-      .filter((x) => x.id && x.duration > 0)).catch(() => []),
+  // Null when no server answered, which is not "no video" (owner, 2026-12-29).
+  searchVideosRaw: (q: string): Promise<{ id: string; title: string; artist: string; duration: number; verified: boolean }[] | null> =>
+    pipedNow(`/search?q=${encodeURIComponent(q)}&filter=videos`).then((j) => j && (j.items as any[]).map((it) => ({ id: vId(it.url || ''), title: String(it.title || ''), artist: String(it.uploaderName || ''), duration: Number(it.duration) || 0, verified: !!it.uploaderVerified }))
+      .filter((x) => x.id && x.duration > 0)).catch(() => null),
+  /** The same question to YouTube's own search, for when the free one is down (its answers are shared by everyone). */
+  searchVideosOfficial: (q: string): Promise<Track[] | null> => ytDataApi.search(q, 'video').catch(() => null),
 
   searchVideos: (q: string): Promise<Track[]> =>
     official(() => ytDataApi.search(q, 'video'), () => searchRaw(q, 'videos').then(mapItems)),

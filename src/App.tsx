@@ -15,7 +15,8 @@ const PlayerModal = lazyView(() => import('./components/PlayerModal'));
 import { openPlayer, closePlayer, usePlayerConfig, usePlayerOpen, isPlayerOpen, onPlayerOpenChange } from './services/playerStore';
 import { keepAfter, keepLimit } from './services/keepScreens';
 import RemotePanel from './components/RemotePanel';
-import QuickPick from './components/QuickPick';
+import NotifyAsk from './components/NotifyAsk';
+import { askForConcierge } from './services/conciergeOpen';
 import TasteCard from './components/TasteCard';
 import { buildProfile } from './services/tasteProfile';
 import { discoverWith } from './services/tmdb';
@@ -55,7 +56,7 @@ import AddToPlaylistSheet from './components/AddToPlaylistSheet';
 import { BrowseSkeleton, GridSkeleton, ListSkeleton } from './components/PageSkeleton';
 import SpotlightBand from './components/SpotlightBand';
 import ContinueRow from './components/ContinueRow';
-import { RefreshCw, Heart, Search, Film, Users } from 'lucide-react';
+import { RefreshCw, Heart, Search, Film, Users, Sparkles, ChevronRight } from 'lucide-react';
 import { fetchTrending, fetchDiscover, searchMedia, fetchGenres, fetchRecommendations, MediaItem, Genre } from './services/tmdb';
 import { useMyList } from './hooks/useMyList';
 import { claimDevice } from './services/deviceOwner';
@@ -98,8 +99,14 @@ function PlayerHost() {
   );
 }
 
-/** Flow Channels pauses its preview while the player is open. */
-function FlowChannelsHost({ onPlay }: { onPlay: (id: number, type: 'movie' | 'tv') => void }) {
+/** Not over a film, nor during the opening. */
+function NotifyAskHost({ shown }: { shown: boolean }) {
+  const open = usePlayerOpen();
+  return <NotifyAsk ready={shown && !open} />;
+}
+
+/** "What to Watch" pauses its preview while the player is open. */
+function FlowChannelsHost({ onPlay }: { onPlay: (id: number, type: 'movie' | 'tv', startInInfo?: boolean) => void }) {
   const open = usePlayerOpen();
   return <FlowChannelsView onPlay={onPlay} paused={open} />;
 }
@@ -704,7 +711,15 @@ export default function App() {
               {/* The page reads in chapters, each with its own title, so a long
                   run of shelves has a shape: tonight, you, home, the collection. */}
               <LuxChapter kicker="Tonight" title="Made for tonight" note="Today's charts, and titles that fit the time you have." />
-              <QuickPick onPlay={handlePlay} />
+              <button type="button" onClick={() => { askForConcierge(); navigate('channels'); }} data-tv-focusable
+                className="mt-6 mx-4 md:mx-12 w-[calc(100%-2rem)] md:w-[calc(100%-6rem)] lux-spot p-5 md:p-7 flex items-center gap-4 md:gap-6 text-left">
+                <span className="w-12 h-12 md:w-14 md:h-14 shrink-0 rounded-full flex items-center justify-center bg-[rgb(var(--acc-rgb)/.18)] text-[rgb(var(--acc-rgb))]"><Sparkles className="w-6 h-6" /></span>
+                <span className="min-w-0 flex-1">
+                  <span className="lux-title block text-2xl md:text-4xl pb-1">Don't know what to watch?</span>
+                  <span className="block text-sm md:text-base text-zinc-300">Answer four quick questions and get one good answer.</span>
+                </span>
+                <ChevronRight aria-hidden className="w-6 h-6 shrink-0 text-zinc-400" />
+              </button>
               <Top10Row items={trending} onPlay={handlePlay} />
               <Top10Row items={trendingSeries} onPlay={handlePlay} title={'Top 10 Series Today'} />
 
@@ -1010,6 +1025,7 @@ export default function App() {
         </div>
 
         <PlayerHost />
+        <NotifyAskHost shown={introShown} />
         
         {isTelevision() ? <TvFocusPreview /> : <HoverPreview />}
         {isTelevision() && <MusicKeepAwake />}

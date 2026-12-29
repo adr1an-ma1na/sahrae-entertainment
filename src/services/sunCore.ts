@@ -24,7 +24,10 @@
 // start on a TV) are measured afresh.
 // v3 (2026-12-12): a few held-up frames while the home page loaded turned the sun off for a
 // week, on nearly every device after two launches. Everyone starts afresh under the new rule.
-export const SUN_KEY = 'sahrae.introSun.v3';
+// v4 (2026-12-29, owner: "at times it fails to open using the 3d sun ... should not be recurring"):
+// one slow measurement or a crash anywhere in the app kept it off for days. Nothing is kept
+// off now (sunIntro.ts), and everyone starts afresh.
+export const SUN_KEY = 'sahrae.introSun.v4';
 /**
  * full: every detail, up to 1080 lines. lite: less surface detail, the same pixels.
  * low: lite at 720 lines. calm: low, drawn at a steady 30 a second (the name and the

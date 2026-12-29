@@ -38,13 +38,29 @@ function keepOnly(latest: string) {
   }
 }
 
-async function fetchBytes(url: string): Promise<Blob | null> {
+/**
+ * The whole song, or nothing (owner, 2026-12-29: songs that stopped near a minute). The
+ * address the phone's resolver captures can ask for one piece only ("range"), and a cut
+ * connection leaves part of a file: either plays its first minute and stops. The piece is
+ * asked for whole, and what arrives is checked against the size YouTube states ("clen").
+ */
+export const wholeUrl = (url: string): string => url.replace(/([?&])(range|rn|rbuf)=[^&]*(?=&|$)/g, '$1').replace(/&{2,}/g, '&').replace(/\?&/, '?').replace(/[?&]$/, '');
+export function isWhole(size: number, url: string, seconds = 0): boolean {
+  if (size <= 50_000) return false;
+  const clen = Number(/[?&]clen=(\d+)/.exec(url)?.[1] || 0);
+  if (clen) return size >= clen * 0.99;
+  // No stated size: under 36 kbit/s for its length, part of it is missing.
+  return !seconds || (size * 8) / seconds >= 36_000;
+}
+
+async function fetchBytes(raw: string, seconds: number): Promise<Blob | null> {
+  const url = wholeUrl(raw);
   for (const u of [url, `https://localhost/__ddfetch?u=${encodeURIComponent(url)}`]) {
     try {
       const r = await fetch(u);
       if (!r.ok) continue;
       const b = await r.blob();
-      if (b.size > 50_000) return b;
+      if (isWhole(b.size, url, seconds)) return b;
     } catch { /* next route */ }
   }
   return null;
@@ -56,13 +72,13 @@ export function hifiState(ytId: string): 'ready' | 'coming' | 'none' {
 }
 
 /** A same-origin, seekable source for this song's audio, or null within `timeoutMs`. */
-export function hifiSrc(ytId: string, timeoutMs = 15_000): Promise<string | null> {
+export function hifiSrc(ytId: string, timeoutMs = 15_000, seconds = 0): Promise<string | null> {
   if (ready.has(ytId)) return Promise.resolve(ready.get(ytId)!);
   if (!pending.has(ytId)) {
     pending.set(ytId, (async () => {
       const a = await ytmusic.audioStream(ytId).catch(() => null);
       if (!a) return null;
-      const blob = await fetchBytes(a.url);
+      const blob = await fetchBytes(a.url, seconds);
       if (!blob) return null;
       const src = URL.createObjectURL(blob.type ? blob : new Blob([blob], { type: a.mime }));
       ready.set(ytId, src);
@@ -77,4 +93,4 @@ export function hifiSrc(ytId: string, timeoutMs = 15_000): Promise<string | null
 }
 
 /** Fetch the next song's audio ahead of time, so it starts at once. */
-export const prefetchHifi = (ytId: string): void => { if (hifiWanted() && !ytId.startsWith('dz:')) void hifiSrc(ytId, 60_000); };
+export const prefetchHifi = (ytId: string, seconds = 0): void => { if (hifiWanted() && !ytId.startsWith('dz:')) void hifiSrc(ytId, 60_000, seconds); };

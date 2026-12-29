@@ -7,7 +7,7 @@
 import { interleave, buildMix, clusterArtists, mixSubtitle, matchScore, bestMatch, songBase, isVersion, onePerSong, splitReleases, dealQueue, shuffled, onePerPlay, blendMood } from './src/services/curate.ts';
 
 import { readFileSync } from 'node:fs';
-import { raceLanes, within, stuckStep, saysRefused } from './src/services/playRace.ts';
+import { raceLanes, within, stuckStep, stallStep, saysRefused } from './src/services/playRace.ts';
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => {
@@ -134,6 +134,10 @@ console.log('\npressing Play never waits on a slow server (owner, 2026-12-18)');
   eq('answered, but no such song', await raceLanes([later('', 1), later('', 1)], any, o), { hit: null, answered: true });
   eq('a late first answer still counts', await raceLanes([later('a', 100), never], any, o), { hit: 'a', answered: true });
   eq('a database call that hangs is given up', [await within(never(), 20), await within(Promise.resolve(3), 20), await within(Promise.reject(new Error('x')), 20)], [null, 3, null]);
+  // Owner, 2026-12-29: "stops midway ... usually close to a minute".
+  const sl = (stalledMs, tries, online = true) => stallStep({ stalledMs, tries, online });
+  eq('a song that stops part-way: asked again, reloaded there, another upload, then said', [sl(2000, 0), sl(3600, 0), sl(5000, 1), sl(9100, 1), sl(18100, 2), sl(32100, 3), sl(99000, 4)], ['wait', 'seek', 'wait', 'reload', 'other', 'giveup', 'wait']);
+  eq('offline: it waits for the connection', sl(60000, 0, false), 'wait');
   const st = (x) => stuckStep({ state: -1, stuckMs: 9000, nudged: true, reloads: 0, ...x });
   eq('a song that sits unstarted: nudged, reloaded twice, then said', [st({ stuckMs: 1000, nudged: false }), st({ stuckMs: 4000, nudged: false }), st({ stuckMs: 4000 }), st({}), st({ reloads: 2 })], ['wait', 'nudge', 'wait', 'reload', 'giveup']);
   eq('playing, paused, ended or downloading is left alone', [1, 2, 0, 3].map((state) => st({ state })), ['wait', 'wait', 'wait', 'wait']);
@@ -143,7 +147,7 @@ console.log('\npressing Play never waits on a slow server (owner, 2026-12-18)');
   const info = (o) => ({ event: 'infoDelivery', info: { playerState: -1, videoData: { video_id: 'x', ...o } } });
   eq('YouTube refusing a song is noticed, with an error or without', [saysRefused({ event: 'onError', info: 150 }, 'x'), saysRefused(info({ errorCode: 'auth' }), 'x')], [true, true]);
   eq('other news is not a refusal', [saysRefused(info({ errorCode: null }), 'x'), saysRefused(info({ errorCode: 'auth' }), 'y'), saysRefused({ event: 'onError', info: 5 }, 'x'), saysRefused({ event: 'onReady', info: null }, 'x'), saysRefused(null, 'x')], [false, false, false, false, false]);
-  eq('an outage is not remembered as a missing song', src('./src/services/resolveYt.ts').includes('if (hit || answered) remember('), true);
+  eq('an outage is not remembered as a missing song', src('./src/services/resolveYt.ts').includes('if (hit || (answered && !not)) remember('), true);
 }
 
 console.log(`\n${pass} passed, ${fail} failed`);

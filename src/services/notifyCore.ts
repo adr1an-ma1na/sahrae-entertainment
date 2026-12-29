@@ -18,7 +18,53 @@
  */
 import { sameTeam } from './sportsMerge.ts';
 
-export type NoteKind = 'sport' | 'episode' | 'film' | 'pick';
+export type NoteKind = 'sport' | 'episode' | 'film' | 'pick' | 'resume';
+
+// ── What the viewer muted ───────────────────────────────────────────────────
+
+/** The kinds as Settings names them. */
+export const KINDS: { id: NoteKind; label: string }[] = [
+  { id: 'sport', label: 'Matches' }, { id: 'episode', label: 'New episodes' }, { id: 'film', label: 'Films on My List' },
+  { id: 'pick', label: 'Picks for you' }, { id: 'resume', label: 'Carry on watching' },
+];
+export interface NotifyPrefs { muted: boolean; off: NoteKind[] }
+export const allowed = (p: NotifyPrefs, k: NoteKind): boolean => !p.muted && !p.off.includes(k);
+
+/** The next evening hour, today if it is still ahead by an hour. */
+export function nextEvening(now: number, hour = 19, days = 0): number {
+  const d = new Date(now); d.setHours(hour, 0, 0, 0); d.setDate(d.getDate() + days);
+  if (d.getTime() < now + 3_600_000) d.setDate(d.getDate() + 1);
+  return d.getTime();
+}
+
+/**
+ * Something left part-way, said two evenings from now. Every time Sahrae is opened it is
+ * put off again, so only someone who has been away hears it.
+ */
+export function resumeNote(list: { mediaId: number; mediaType: 'movie' | 'tv'; title: string; posterPath?: string | null; position?: number; duration?: number; timestamp?: number }[], now: number): Note | null {
+  const c = list.filter((p) => p.title && (!p.duration || !p.position || (p.position > 60 && p.position / p.duration < 0.92)))
+    .sort((a, b) => (b.timestamp || 0) - (a.timestamp || 0))[0];
+  if (!c) return null;
+  const at = nextEvening(now, 19, 2);
+  return { id: `resume_${c.mediaType}_${c.mediaId}_${dayKey(at)}`, kind: 'resume', mediaId: c.mediaId, mediaType: c.mediaType, posterPath: c.posterPath ?? null,
+    title: `Carry on with ${c.title}`, message: 'It is waiting where you left it.', at };
+}
+
+/**
+ * What the device should hold: what was worked out now and, for a source that did not
+ * answer (no connection), what it was already given. Opening Sahrae offline used to clear
+ * every match and episode it had been given.
+ */
+export function keepScheduled(fresh: Note[], before: Note[], answered: { sport: boolean; titles: boolean }, now: number): Note[] {
+  const out = new Map<string, Note>();
+  for (const n of before) {
+    if (!n.at || n.at <= now || n.kind === 'resume') continue;
+    // A pick is made every few days, not at every check: it is kept until its evening.
+    if (n.kind === 'pick' || (n.kind === 'sport' ? !answered.sport : !answered.titles)) out.set(n.id, n);
+  }
+  for (const n of fresh) if (n.at && n.at > now) out.set(n.id, n);
+  return [...out.values()].sort((a, b) => a.at! - b.at!);
+}
 
 export interface Note {
   /** Stable: the same match or episode never makes a second note. */
@@ -144,17 +190,19 @@ export const LEAD_MS = 15 * 60_000;
 export const LIST_AHEAD_MS = 12 * 3_600_000;
 /** A match that started this long ago is still worth a "live now". */
 const LIVE_GRACE_MS = 100 * 60_000;
-export const MAX_SPORT_NOTES = 6;
+export const MAX_SPORT_NOTES = 12;
+/** How far ahead matches are given to the device: as far as the schedules usually reach. */
+export const SPORT_AHEAD_MS = 5 * 86_400_000;
 
 /**
- * Notes for the followed matches of the next two days. One per match: timed
+ * Notes for the followed matches of the next days. One per match: timed
  * for a quarter of an hour before the start, or at once when it is already on.
  */
 export function sportNotes(events: EventLike[], follows: Follow[], now: number): Note[] {
   const out: Note[] = [];
   const seen = new Set<string>();
   const soon = events
-    .filter((e) => e.date > 0 && e.date < now + 2 * DAY && (e.date > now - LIVE_GRACE_MS || e.live === true))
+    .filter((e) => e.date > 0 && e.date < now + SPORT_AHEAD_MS && (e.date > now - LIVE_GRACE_MS || e.live === true))
     .sort((a, b) => a.date - b.date);
   for (const e of soon) {
     const f = followFor(e, follows);
