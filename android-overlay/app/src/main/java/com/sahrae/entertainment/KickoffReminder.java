@@ -12,8 +12,8 @@ import android.content.pm.PackageManager;
 import android.os.Build;
 
 /**
- * Sahrae's notifications (src/services/deviceNotify.ts): a match you follow, a new
- * episode, something to carry on with. Set while Sahrae is open, delivered by the phone's alarm service so it arrives with Sahrae
+ * Kick-off reminders from the Matchday screen: a notification shortly before a
+ * match, delivered by the phone's alarm service so it arrives with Sahrae
  * closed. Inexact on purpose (setAndAllowWhileIdle): exact alarms need a
  * special permission on Android 12+, and a reminder set 15 minutes ahead
  * survives Android delivering it a few minutes late. A restart of the phone
@@ -43,11 +43,9 @@ public class KickoffReminder extends BroadcastReceiver {
             Notification.Builder b = Build.VERSION.SDK_INT >= 26
                 ? new Notification.Builder(ctx, CHANNEL)
                 : new Notification.Builder(ctx);
-            int small = ctx.getResources().getIdentifier("ic_stat_sahrae", "drawable", ctx.getPackageName());
-            b.setSmallIcon(small != 0 ? small : ctx.getApplicationInfo().icon)
-                .setContentTitle(title != null ? title : "Sahrae")
-                .setContentText(text != null ? text : "Open Sahrae to watch")
-                .setStyle(new Notification.BigTextStyle().bigText(text != null ? text : "Open Sahrae to watch"))
+            b.setSmallIcon(ctx.getApplicationInfo().icon)
+                .setContentTitle(title != null ? title : "Kick-off soon")
+                .setContentText(text != null ? text : "Open Sahrae to watch live")
                 .setAutoCancel(true)
                 .setContentIntent(tap);
             if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH);
@@ -59,9 +57,9 @@ public class KickoffReminder extends BroadcastReceiver {
 
     private static void ensureChannel(NotificationManager nm) {
         if (Build.VERSION.SDK_INT < 26) return;
-        // Said again each time: Android takes a new name for a channel it already has, and keeps the viewer's own choices.
-        NotificationChannel ch = new NotificationChannel(CHANNEL, "Sahrae updates", NotificationManager.IMPORTANCE_HIGH);
-        ch.setDescription("Matches you follow, new episodes and picks for you");
+        if (nm.getNotificationChannel(CHANNEL) != null) return;
+        NotificationChannel ch = new NotificationChannel(CHANNEL, "Kick-off reminders", NotificationManager.IMPORTANCE_HIGH);
+        ch.setDescription("A notification shortly before a match you asked to be reminded of");
         nm.createNotificationChannel(ch);
     }
 
