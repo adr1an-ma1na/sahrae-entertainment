@@ -37,7 +37,7 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
 
-        <!-- Kick-off reminders from the Matchday screen (KickoffReminder.java). -->
+        <!-- Sahrae's notifications, with the app closed (KickoffReminder.java). -->
         <receiver
             android:name="com.sahrae.entertainment.KickoffReminder"
             android:exported="false" />
