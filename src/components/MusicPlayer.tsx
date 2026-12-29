@@ -337,6 +337,18 @@ export default function MusicPlayer() {
     return () => { live = false; };
   }, [art]);
 
+  // The bar at the foot is for music that is on. Paused a while (or only brought back from last
+  // time), it steps aside where the menu shows the song already: it covered headings on every page.
+  const [idle, setIdle] = useState(true);
+  const dockRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (isPlaying || buffering || playbackError) { setIdle(false); return; }
+    const t = window.setInterval(() => { if (!dockRef.current?.contains(document.activeElement) && !dockRef.current?.matches(':hover')) setIdle(true); }, 12_000);
+    return () => window.clearInterval(t);
+  }, [isPlaying, buffering, playbackError]);
+  const docked = !!current && active && !expanded && !idle;
+  useEffect(() => { document.documentElement.classList.toggle('dock-on', docked); return () => document.documentElement.classList.remove('dock-on'); }, [docked]);
+
   if (!current || !active) return null;
   const pct = duration ? Math.min(100, (position / duration) * 100) : 0;
   const upNext = queue.slice(index + 1);
@@ -675,7 +687,7 @@ export default function MusicPlayer() {
 
       {/* ── Persistent mini-bar ── */}
       {!expanded && (
-        <div className="tv-dock fixed left-0 right-0 z-[60] px-2 pointer-events-none bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-3">
+        <div ref={dockRef} className={`tv-dock ${idle ? 'dock-idle' : ''} fixed left-0 right-0 z-[60] px-2 pointer-events-none bottom-[calc(4rem+env(safe-area-inset-bottom))] md:bottom-3`}>
           <div className="pointer-events-auto max-w-3xl mx-auto dark glass rounded-2xl border border-white/10 shadow-[0_8px_30px_rgba(0,0,0,0.45)] overflow-hidden transition-[background] duration-700"
             style={artTint ? { background: `linear-gradient(100deg, ${artTint} 0%, ${artTint} 45%, rgba(12,12,12,0.94) 120%)` } : undefined}>
             {/* progress hairline */}

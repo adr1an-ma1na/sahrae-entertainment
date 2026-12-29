@@ -13,7 +13,6 @@ import {
 import { buildStreams, validateStream, metrics } from '../services/streamValidation';
 import { loadSportsFeed, sourcesById, fetchStreamsFor, type Feed, type FeedEvent } from '../services/sportsFeed';
 import { hostOf } from '../services/sportsStreams';
-import Coachmark from './Coachmark';
 import { suppressPopups } from '../services/popupGuard';
 import { lockLandscape, unlockOrientation } from '../services/fullscreen';
 import { tapCenterOf, canTap, canFrameKick, tellFrame, isFramePlaying, isFrameStalled } from '../services/nativeTap';
@@ -167,7 +166,7 @@ const SPORT_EMOJI: Record<string, string> = {
  * only as the card comes on screen, and while there is none a plain shield in
  * the team's colour holds the place.
  */
-function TeamLogo({ name, src, category, size = 'w-10 h-10', color }: { name: string; src?: string; category: string; size?: string; color?: string }) {
+function TeamLogo({ name, src, category, size = 'w-10 h-10', color, spot = false }: { name: string; src?: string; category: string; size?: string; color?: string; /** On the featured match: with no crest to show, the match's own poster shows instead of a shield (index.css .spot-crest). */ spot?: boolean }) {
   const [srcFailed, setSrcFailed] = useState(false);
   const [found, setFound] = useState(() => knownBadge(name, category) || '');
   const [foundFailed, setFoundFailed] = useState(false);
@@ -189,7 +188,7 @@ function TeamLogo({ name, src, category, size = 'w-10 h-10', color }: { name: st
     return <img loading="lazy" decoding="async" src={image} alt="" onError={() => (image === src ? setSrcFailed(true) : setFoundFailed(true))} className={`${size} object-contain drop-shadow-[0_6px_18px_rgba(0,0,0,0.6)]`} />;
   }
   return (
-    <span ref={holder} className={`${size} grid place-items-center`}>
+    <span ref={holder} className={`${size} grid place-items-center ${spot ? 'no-crest' : ''}`}>
       <Shield aria-hidden className="w-full h-full" strokeWidth={1.25} style={{ color: color || '#a1a1aa', fill: color ? `color-mix(in srgb, ${color} 70%, black)` : 'rgba(255,255,255,0.08)' }} />
     </span>
   );
@@ -1286,9 +1285,9 @@ export default function SportsView() {
     return (
       <section key={'spot-' + m.id} onClick={() => openEvent(m)} onKeyDown={(e) => { if (e.key === 'Enter') openEvent(m); }}
         tabIndex={0} data-tv-focusable data-tv-initial role="button" aria-label={`Watch ${matchTitle(m)}`}
-        className="group relative mb-10 overflow-hidden rounded-[28px] border border-white/10 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 min-h-[300px] md:min-h-[380px] isolate">
-        {m.poster && <img src={m.poster} alt="" decoding="async" className="absolute inset-0 -z-20 w-full h-full object-cover scale-105 opacity-45 group-hover:scale-110 transition-transform duration-[1200ms] ease-out" />}
-        <div aria-hidden className="absolute inset-0 -z-10" style={{ background: `radial-gradient(70% 90% at 50% 120%, rgba(${rgb},0.38), transparent 60%), radial-gradient(40% 60% at 12% 10%, rgba(${rgb},0.22), transparent 70%), linear-gradient(180deg, rgba(9,9,11,0.35) 0%, rgba(9,9,11,0.78) 55%, rgb(9,9,11) 100%)` }} />
+        className="spot group relative mb-10 overflow-hidden rounded-[28px] border border-white/10 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 min-h-[300px] md:min-h-[380px] isolate">
+        {m.poster && <img src={m.poster} alt="" decoding="async" className="spot-poster absolute inset-0 -z-20 w-full h-full object-cover scale-105 opacity-45 group-hover:scale-110 transition-transform duration-[1200ms] ease-out" />}
+        <div aria-hidden className="spot-shade absolute inset-0 -z-10" style={{ background: `radial-gradient(70% 90% at 50% 120%, rgba(${rgb},0.38), transparent 60%), radial-gradient(40% 60% at 12% 10%, rgba(${rgb},0.22), transparent 70%), linear-gradient(180deg, rgba(9,9,11,0.35) 0%, rgba(9,9,11,0.78) 55%, rgb(9,9,11) 100%)` }} />
         <div aria-hidden className="absolute inset-0 -z-10 opacity-[0.07]" style={{ backgroundImage: 'linear-gradient(rgba(255,255,255,0.6) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.6) 1px, transparent 1px)', backgroundSize: '44px 44px', maskImage: 'radial-gradient(ellipse at center, black 30%, transparent 75%)' }} />
 
         <div className="relative h-full flex flex-col justify-between p-5 md:p-9 min-h-[300px] md:min-h-[380px]">
@@ -1307,18 +1306,18 @@ export default function SportsView() {
           {home?.name && away?.name && isTeamSport(m.category) ? (
             <div className="flex items-center justify-center gap-4 md:gap-14 py-4">
               <div className="flex flex-col items-center gap-3 flex-1 min-w-0">
-                <div className="relative grid place-items-center w-20 h-20 md:w-32 md:h-32 rounded-full bg-black/45 backdrop-blur-sm ring-1 ring-white/15" style={{ boxShadow: `0 0 0 6px rgba(${rgb},0.08), 0 12px 40px -10px rgba(${rgb},0.45)` }}>
-                  <TeamLogo name={home.name} category={m.category} color={home.color} src={home.badge ? badge(home.badge) : undefined} size="w-12 h-12 md:w-20 md:h-20" />
+                <div className="spot-crest relative grid place-items-center w-20 h-20 md:w-32 md:h-32 rounded-full bg-black/45 backdrop-blur-sm ring-1 ring-white/15" style={{ boxShadow: `0 0 0 6px rgba(${rgb},0.08), 0 12px 40px -10px rgba(${rgb},0.45)` }}>
+                  <TeamLogo name={home.name} category={m.category} color={home.color} src={home.badge ? badge(home.badge) : undefined} size="w-12 h-12 md:w-20 md:h-20" spot={!!m.poster} />
                 </div>
                 <span className="text-sm md:text-xl font-display font-bold text-white text-center line-clamp-2 leading-tight">{home.name}</span>
               </div>
-              <div className="flex flex-col items-center gap-1 shrink-0">
+              <div className="spot-vs flex flex-col items-center gap-1 shrink-0">
                 <span className="text-[10px] md:text-xs font-bold uppercase tracking-[0.3em] text-white/40">{live ? 'Now' : 'Kick-off'}</span>
                 <span className="text-2xl md:text-4xl font-display font-black text-white/90 tracking-tight">{live ? 'VS' : eventTime(m.date)}</span>
               </div>
               <div className="flex flex-col items-center gap-3 flex-1 min-w-0">
-                <div className="relative grid place-items-center w-20 h-20 md:w-32 md:h-32 rounded-full bg-black/45 backdrop-blur-sm ring-1 ring-white/15" style={{ boxShadow: `0 0 0 6px rgba(${rgb},0.08), 0 12px 40px -10px rgba(${rgb},0.45)` }}>
-                  <TeamLogo name={away.name} category={m.category} color={away.color} src={away.badge ? badge(away.badge) : undefined} size="w-12 h-12 md:w-20 md:h-20" />
+                <div className="spot-crest relative grid place-items-center w-20 h-20 md:w-32 md:h-32 rounded-full bg-black/45 backdrop-blur-sm ring-1 ring-white/15" style={{ boxShadow: `0 0 0 6px rgba(${rgb},0.08), 0 12px 40px -10px rgba(${rgb},0.45)` }}>
+                  <TeamLogo name={away.name} category={m.category} color={away.color} src={away.badge ? badge(away.badge) : undefined} size="w-12 h-12 md:w-20 md:h-20" spot={!!m.poster} />
                 </div>
                 <span className="text-sm md:text-xl font-display font-bold text-white text-center line-clamp-2 leading-tight">{away.name}</span>
               </div>
@@ -1888,7 +1887,6 @@ export default function SportsView() {
         </div>
       </div>
 
-      <Coachmark id="sports" text="Tap any event to watch the match. If a feed stalls, switch to another one below the player." />
 
       {tab === 'channels' ? (
         <div className="tv-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">

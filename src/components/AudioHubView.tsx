@@ -216,7 +216,7 @@ export default function AudioHubView({ onNav: _onNav }: { onNav?: (tab: string) 
 
   return (
     <div className="pt-[calc(env(safe-area-inset-top)+7.5rem)] md:pt-24 px-4 md:px-12 max-w-7xl mx-auto min-h-screen pb-40 relative">
-      <LuxHeader kicker={<><Radio className="w-3.5 h-3.5" /> Sahrae · Listen</>} title="Radio"
+      <LuxHeader title="Radio"
         meta={<><LiveMeta>{STATIONS.length} stations on air</LiveMeta><span>News, talk and music, live</span></>} />
 
       <div className="animate-in fade-in duration-500">

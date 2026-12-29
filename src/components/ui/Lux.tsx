@@ -9,12 +9,12 @@ import { isTelevision } from '../../tv/spatialNavigation';
  * on the right for the section's own control (tabs, a search box).
  */
 export function LuxHeader({ kicker, title, meta, right, className = '' }: {
-  kicker: ReactNode; title: ReactNode; meta?: ReactNode; right?: ReactNode; className?: string;
+  kicker?: ReactNode; title: ReactNode; meta?: ReactNode; right?: ReactNode; className?: string;
 }) {
   return (
     <header className={`flex flex-col md:flex-row md:items-end justify-between gap-5 mb-8 lux-enter ${className}`}>
       <div className="min-w-0">
-        <p className="lux-kicker mb-2">{kicker}</p>
+        {kicker && <p className="lux-kicker mb-2">{kicker}</p>}
         <h1 className="lux-title text-4xl md:text-6xl pb-1">{title}</h1>
         {meta && <div className="mt-2 text-sm text-zinc-400 flex flex-wrap items-center gap-x-3 gap-y-1">{meta}</div>}
       </div>

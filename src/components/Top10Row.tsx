@@ -16,7 +16,7 @@ interface Top10RowProps {
   kicker?: string;
 }
 
-function Top10Row({ items, onPlay, title = "Top 10 Trending Today", kicker = "Trending this week" }: Top10RowProps) {
+function Top10Row({ items, onPlay, title = "Top 10 Today", kicker = "" }: Top10RowProps) {
   const top10Items = items.slice(0, 10);
   const rail = useRail([items]);
 

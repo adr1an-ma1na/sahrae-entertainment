@@ -74,7 +74,6 @@ import SplashIntro from './components/SplashIntro';
 import { SYNC_WAIT_MS, syncReloadedRecently, markSyncReload } from './services/syncGate';
 import Onboarding, { TasteGenre } from './components/Onboarding';
 import EmptyState from './components/EmptyState';
-import Coachmark from './components/Coachmark';
 import { applyEq, loadEq } from './services/eq';
 const SettingsView = lazyView(() => import('./components/SettingsView'));
 const MeView = lazyView(() => import('./components/MeView'));
@@ -699,7 +698,6 @@ export default function App() {
             />
             {/* A phone's banner is a framed card (Hero), so the rows follow it rather than rise over it. */}
             <div className="mt-1 md:-mt-16 relative z-10 pb-16">
-              <div className="px-4 md:px-12"><Coachmark id="home" text="Press Play on any title to start, or tap a poster for details, trailers, and episodes." /></div>
               {/* Somewhere to return to, before anything to discover. */}
               <ContinueRow
                 entries={progress.slice(0, 12).map((p) => ({
@@ -759,9 +757,12 @@ export default function App() {
         return <FlowChannelsHost onPlay={handlePlay} />;
       case 'mylist':
         return myList.length === 0 ? (
-          <EmptyState icon={Heart} illustration="list" title="Your list is empty"
-            message="Press + on any movie or show to save it here and watch it later."
-            actionLabel="Browse movies" onAction={() => navigate('movies')} />
+          <div className="pb-24">
+            <EmptyState icon={Heart} illustration="list" title="Your list is empty"
+              message="Press + on any movie or show to save it here and watch it later."
+              actionLabel="Browse movies" onAction={() => navigate('movies')} />
+            {trending.length > 0 && <MediaRow title="Good ones to start with" items={trending} onPlay={handlePlay} isLoading={loading} />}
+          </div>
         ) : (
           <MediaGrid title="My List" items={myList} onPlay={handlePlay} onRemove={toggleMyList} />
         );

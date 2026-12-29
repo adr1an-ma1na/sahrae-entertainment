@@ -4,10 +4,10 @@ import { haptics } from '../services/haptics';
 import type HlsT from 'hls.js';
 import { useHls } from '../services/hlsLoader';
 import { X, Maximize, Search, Heart, Loader2, WifiOff, Play, Captions } from 'lucide-react';
+import { isDataSaver } from '../services/dataSaver';
 import { lockLandscape, unlockOrientation } from '../services/fullscreen';
 import { isTelevision, setTvKeyGate } from '../tv/spatialNavigation';
 import { Capacitor } from '@capacitor/core';
-import Coachmark from './Coachmark';
 import Illustration from './ui/Illustration';
 import { LiveMeta, LuxChapter, RailHeader } from './ui/Lux';
 
@@ -260,8 +260,42 @@ const SLIDE_MS = 8000;
  * colours with its monogram as a broadcast ident. It holds still while pointed
  * at, focused, off screen, in a background tab, or under reduced motion.
  */
-function LiveShowcase({ channels, resumed, favs, onWatch, onFav }: {
-  channels: Channel[]; resumed: boolean; favs: string[];
+/**
+ * The channel's own broadcast behind its name, silent (owner, 2026-12-29: the page opened on an
+ * empty blue panel). Shown only once it is really playing; until then, and on Data Saver or a
+ * weak device, the colours stay.
+ */
+function LivePicture({ url, onLive }: { url: string; onLive: (on: boolean) => void }) {
+  const ref = useRef<HTMLIFrameElement>(null);
+  const [go, setGo] = useState(false);
+  const [live, setLive] = useState(false);
+  useEffect(() => { const t = setTimeout(() => setGo(true), 1200); return () => { clearTimeout(t); onLive(false); }; }, [onLive]);
+  useEffect(() => {
+    if (!go) return;
+    let shown = 0;
+    const giveUp = setTimeout(() => setLive((on) => { if (!on) setGo(false); return on; }), 15_000);
+    const hear = (e: MessageEvent) => {
+      if (e.source !== ref.current?.contentWindow || typeof e.data !== 'string') return;
+      try {
+        const d = JSON.parse(e.data) as { event?: string; info?: number | { playerState?: number } };
+        const s = typeof d.info === 'number' && d.event === 'onStateChange' ? d.info : typeof d.info === 'object' ? d.info?.playerState : undefined;
+        // A moment later: YouTube's own pause sign fades first.
+        if (s === 1 && !shown) shown = window.setTimeout(() => { setLive(true); onLive(true); }, 3200);
+      } catch { /* not ours */ }
+    };
+    window.addEventListener('message', hear);
+    return () => { clearTimeout(giveUp); clearTimeout(shown); window.removeEventListener('message', hear); };
+  }, [go, onLive]);
+  if (!go) return null;
+  return (
+    <iframe ref={ref} src={`${url}&mute=1&autoplay=1&controls=0&playsinline=1&enablejsapi=1&cc_load_policy=0&iv_load_policy=3&rel=0`} title="" aria-hidden tabIndex={-1}
+      onLoad={() => ref.current?.contentWindow?.postMessage('{"event":"listening","id":1,"channel":"widget"}', '*')}
+      allow="autoplay; encrypted-media" className={`live-picture ${live ? 'is-live' : ''}`} />
+  );
+}
+
+function LiveShowcase({ channels, resumed, favs, onWatch, onFav, watching }: {
+  watching: boolean; channels: Channel[]; resumed: boolean; favs: string[];
   onWatch: (ch: Channel) => void; onFav: (name: string) => void;
 }) {
   const [i, setI] = useState(0);
@@ -284,12 +318,15 @@ function LiveShowcase({ channels, resumed, favs, onWatch, onFav }: {
     return () => { io?.disconnect(); document.removeEventListener('visibilitychange', sync); };
   }, []);
 
+  const [picture, setPicture] = useState(false);
+  const canPicture = !reduce && !watching && !isDataSaver() && !document.documentElement.classList.contains('low-gfx');
+  const slideMs = picture ? 20_000 : SLIDE_MS; // long enough to see what is on
   const running = count > 1 && !held && !away && !reduce;
   useEffect(() => {
     if (!running) return;
-    const timer = setTimeout(() => setI((x) => (x + 1) % count), SLIDE_MS);
+    const timer = setTimeout(() => setI((x) => (x + 1) % count), slideMs);
     return () => clearTimeout(timer);
-  }, [running, idx, count]);
+  }, [running, idx, count, slideMs]);
 
   if (!count) return null;
   const ch = channels[idx];
@@ -313,9 +350,10 @@ function LiveShowcase({ channels, resumed, favs, onWatch, onFav }: {
           </span>
         </div>
       ))}
-      <div aria-hidden className="absolute inset-0 lux-scan" />
-      <div aria-hidden className="absolute inset-0 bg-gradient-to-r from-black/90 via-black/55 to-black/10" />
-      <div aria-hidden className="absolute inset-0 bg-gradient-to-t from-black via-black/35 to-transparent" />
+      {canPicture && !away && ch.kind === 'yt' && <LivePicture key={ch.name} url={ch.url} onLive={setPicture} />}
+      {!picture && <div aria-hidden className="absolute inset-0 lux-scan" />}
+      <div aria-hidden className={`absolute inset-0 bg-gradient-to-r ${picture ? 'from-black/85 via-black/25 to-transparent' : 'from-black/90 via-black/55 to-black/10'}`} />
+      <div aria-hidden className={`absolute inset-0 bg-gradient-to-t from-black to-transparent ${picture ? 'via-black/10' : 'via-black/35'}`} />
 
       <div className="tv-hero-body absolute bottom-0 left-0 w-full px-4 md:px-12 pb-24 md:pb-28 pt-28 z-10">
         <div key={ch.name} className="max-w-2xl lux-enter">
@@ -355,7 +393,7 @@ function LiveShowcase({ channels, resumed, favs, onWatch, onFav }: {
                   <span
                     key={n === idx ? `on-${idx}-${running}` : 'off'}
                     className={`block h-full origin-left rounded-full ${n === idx ? (running ? 'lux-slide-fill' : 'bg-amber-400') : 'scale-x-0'}`}
-                    style={n === idx && running ? { animationDuration: `${SLIDE_MS}ms` } : undefined}
+                    style={n === idx && running ? { animationDuration: `${slideMs}ms` } : undefined}
                   />
                 </span>
               </button>
@@ -653,10 +691,9 @@ export default function LiveTVView() {
       )}
 
 
-      <LiveShowcase channels={showcase} resumed={recentChannels.length > 0} favs={favs} onWatch={open} onFav={toggleFav} />
+      <LiveShowcase watching={!!active} channels={showcase} resumed={recentChannels.length > 0} favs={favs} onWatch={open} onFav={toggleFav} />
 
       <div className="-mt-16 relative z-10">
-        <div className="px-4 md:px-12"><Coachmark id="livetv" text="Tap any channel to start watching. The news channels stream live 24/7." /></div>
 
         {(recentChannels.length > 0 || favChannels.length > 0) && (
           <>

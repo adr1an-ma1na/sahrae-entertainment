@@ -1361,9 +1361,6 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
 
       {tab === 'home' ? (
         <>
-          <Coachmark id="sauti" text="Long-press any song for Radio, Play next, Queue and Download." />
-          <MoveBanner playlists={playlists.length} />
-          
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
             <div className="relative flex-1 max-w-lg">
               <Search className="absolute z-10 left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
@@ -1466,9 +1463,6 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
             </div>
           ) : (
             <>
-              {/* Sauti DJ: the whole library as a set, each run introduced (SautiDj.tsx). */}
-              <DjCard />
-
               {/* ── Quick access ───────────────────────────────────────────
                   Spotify's home opens with a two-column grid of short tiles: the
                   shortest path back to what you were already playing, above
@@ -1502,7 +1496,14 @@ export default function MusicView({ onNav }: { onNav?: (tab: string) => void }) 
                 );
               })()}
 
+              {/* Sauti DJ: the whole library as a set, each run introduced (SautiDj.tsx). */}
+              <DjCard />
+
               <AudioShowcase slides={slides} label="Featured in Sauti" />
+
+              {/* After the listener's own music, not before it (owner, 2026-12-29: covers first). */}
+              <Coachmark id="sauti" text="Long-press any song for Radio, Play next, Queue and Download." />
+              <MoveBanner playlists={playlists.length} />
 
               {/* ── Your sound lately ─────────────────────────────────────────
                   A small, always-current "wrapped": the artists this listener

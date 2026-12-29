@@ -443,8 +443,8 @@ export default function AudiobooksView() {
   return (
     <div className="pt-[calc(env(safe-area-inset-top)+7.5rem)] md:pt-24 px-4 md:px-12 max-w-7xl mx-auto min-h-screen pb-40 relative">
       <LuxGlow />
-      <LuxHeader kicker={<><BookOpen className="w-3.5 h-3.5" /> Sahrae · Listen</>} title="Audiobooks"
-        meta={<span>Over 30,000 free books, readings, lectures and classic radio plays, found through Open Library and the Internet Archive, your place kept to the second on every device. And today's bestsellers, through your library card or a store.</span>} />
+      <LuxHeader title="Audiobooks"
+        meta={<span>Over 30,000 free books, lectures and radio plays. Your place is kept on every device.</span>} />
 
       <div className="mt-6 flex flex-col gap-2">
         <LuxSeg items={LIBRARIES.map((l) => ({ id: l.id, label: l.name }))} active={libraryId} onChange={pickLibrary} className="self-start max-w-full overflow-x-auto" />
