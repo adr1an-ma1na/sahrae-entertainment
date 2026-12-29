@@ -29,6 +29,11 @@ const PARKED = /(domain (is )?for sale|buy this domain|parked|404 - page not fou
 const fill = (t, id, s, e) => t.replace(/\{id\}/g, id).replace(/\{s\}/g, s).replace(/\{e\}/g, e).replace(/\{brand\}/g, 'FBBF24');
 const ownHost = (host, hosts) => hosts.some((h) => host === h || host.endsWith('.' + h));
 
+// The same name under another ending (vidcore.io → vidcore.to, 2026-12-25): the server moved, it did
+// not die. Not counted against it; the log says so, and the new address is added by hand.
+const nameOf = (h) => h.split('.').slice(-2)[0];
+const sister = (host, hosts) => hosts.some((h) => nameOf(h) === nameOf(host));
+
 async function probe(url, hosts) {
   const c = new AbortController();
   const timer = setTimeout(() => c.abort(), 20000);
@@ -45,6 +50,7 @@ async function probe(url, hosts) {
     // to viewers' own results.
     if ([401, 403, 429].includes(r.status)) return { ok: null, why: `refused here (HTTP ${r.status})` };
     if (r.status >= 400) return { ok: false, why: `HTTP ${r.status}` };
+    if (!ownHost(host, hosts) && sister(host, hosts)) return { ok: null, why: `MOVED to ${host}: add it to this server's hosts` };
     if (!ownHost(host, hosts)) return { ok: false, why: `redirected to ${host}` };
     if (PARKED.test(title)) return { ok: false, why: `"${title.trim()}"` };
     return { ok: true };

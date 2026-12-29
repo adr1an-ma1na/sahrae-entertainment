@@ -88,8 +88,8 @@ eq('names, in the owner order (2026-12-09), CinemaOS and Mapple gone', pool.serv
 eq('VidSrc.to film', fill(by('vidsrcto').movie, 693134, 1, 1, 'x'), 'https://vidsrc.to/embed/movie/693134');
 eq('2Embed episode', fill(by('2embed').tv, 1396, 1, 1, 'x'), 'https://www.2embed.cc/embedtv/1396&s=1&e=1');
 eq('every server is offered on the website too (VidNest since 2026-11-13, owner)', pool.servers.filter((s) => s.web === false).map((s) => s.id), []);
-eq('VidCore film and episode', [fill(by('vidcore').movie, 872585, 1, 1, 'x'), fill(by('vidcore').tv, 1396, 1, 2, 'x')], ['https://vidcore.io/movie/872585', 'https://vidcore.io/tv/1396/1/2']);
-eq('VidCore episode', fill(by('vidcore').tv, 1396, 1, 1, 'x'), 'https://vidcore.io/tv/1396/1/1');
+eq('VidCore film and episode', [fill(by('vidcore').movie, 872585, 1, 1, 'x'), fill(by('vidcore').tv, 1396, 1, 2, 'x')], ['https://vidcore.to/movie/872585', 'https://vidcore.to/tv/1396/1/2']);
+eq('VidCore episode', fill(by('vidcore').tv, 1396, 1, 1, 'x'), 'https://vidcore.to/tv/1396/1/1');
 eq('VidNest episode', fill(by('vidnest').tv, 1396, 1, 1, 'x'), 'https://vidnest.fun/tv/1396/1/1');
 
 console.log('\nwhich copy of the list wins');

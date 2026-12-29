@@ -125,5 +125,17 @@ console.log('\nno invented notifications');
 const hook = readFileSync(new URL('./src/hooks/useNotifications.ts', import.meta.url), 'utf8');
 eq('the welcome card is gone', /Welcome to Notifications/.test(hook), false);
 
+{
+  const { bookFor } = await import('./src/services/notifyCore.ts');
+  const now = 1_000_000_000_000, held = (t) => t + Math.min(3_600_000, 0.75 * (t - now)); // the latest Android delivers it
+  eq('a match is told of in time however long Android holds it back', [10, 30, 90, 600, 4000].every((m) => { const at = now + m * 60_000, t = bookFor(at, now); return t > now && held(t) <= at + 1000; }), true);
+}
+// The app carries no Capacitor plugins: a phone's notifications must go through what it does carry.
+{
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync('src/services/deviceNotify.ts', 'utf8');
+  const java = readFileSync('android-overlay/app/src/main/java/com/sahrae/entertainment/MainActivity.java', 'utf8');
+  eq('phone notifications use the reminders in the app, not a plugin it does not have', [src.includes('@capacitor/local-notifications'), src.includes('localhost/__remind?'), java.includes('path.startsWith("/__remind")'), java.includes('reminders:true')], [false, true, true, true]);
+}
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

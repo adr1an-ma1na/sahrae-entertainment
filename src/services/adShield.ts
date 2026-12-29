@@ -92,7 +92,7 @@ const SANDBOX_REFUSERS = [
   // 2026-11-13: Mapple's embed: "Please remove sandbox ... this player".
   'mappletv.uk',
   // 2026-11-14: CinemaOS "Iframe Sandbox Detected"; VidCore is VidFast's kind of player.
-  'cinemaos.tech', 'vidcore.io', 'vidcore.net',
+  'cinemaos.tech', 'vidcore.to', 'vidcore.io', 'vidcore.net',
   // 2026-11-29: ppv.st's player (on its rotating host, taifood-blog.asia today) shows
   // "Remove sandbox attributes on the iframe tag", even with only allow-scripts,
   // allow-same-origin and allow-presentation. Its hosts are also noted as the feed loads.

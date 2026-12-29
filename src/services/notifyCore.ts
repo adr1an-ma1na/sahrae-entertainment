@@ -334,6 +334,16 @@ export function mergeNotes(stored: StoredNote[], fresh: Note[], seen: string[], 
   };
 }
 
+const HOUR_MS = 3_600_000;
+/**
+ * When to book an alarm that must have gone off by `at`. To save the battery Android may hold
+ * one back by three quarters of the wait, an hour at most (seen in dumpsys: window=+1h), so a
+ * match booked for a quarter of an hour before could be told of after it began.
+ */
+export function bookFor(at: number, now: number): number {
+  return at <= now ? at : Math.round(Math.max(at - HOUR_MS, now + (at - now) / 1.75));
+}
+
 /** A number the phone's notification system can hold, from a note's id. */
 export function deviceId(id: string): number {
   let h = 0;

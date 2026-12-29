@@ -12,7 +12,7 @@ import { cleanTrackText } from '../services/trackText.ts';
 import { songKey } from '../services/tasteHome';
 import { sameTrack, uniqueTracks } from '../services/sameTrack';
 import { resolveYt, resolveForPlay, isRefused, noteRefused, prefetchMatches, asTrack } from '../services/resolveYt';
-import { stuckStep, stallStep, saysRefused } from '../services/playRace';
+import { stuckStep, stallStep, saysRefused, saysCut, cutStep } from '../services/playRace';
 import { afterSkip, wasSkipped } from '../services/stationCore';
 import { isDataSaver } from '../services/dataSaver';
 import { artistKey } from '../services/taste';
@@ -549,6 +549,8 @@ export function MusicProvider({ children }: { children: ReactNode }) {
   const cmdStall = (pos: number) => { playerRef.current?.seekTo?.(pos + 0.1); playerRef.current?.playVideo?.(); };
   // Another upload taking over a song part-way: from where it was, and not the one that stopped.
   const resumeAtRef = useRef(0);
+  // Times YouTube cut this song's stream off with no good stretch of playing in between (playRace cutStep).
+  const cutRef = useRef({ id: '', n: 0, at: 0, pos: 0 });
   const lateRef = useRef('');
   const lateNextRef = useRef<() => void>(() => {});
   const skipUploadRef = useRef<string | null>(null);
@@ -823,6 +825,22 @@ export function MusicProvider({ children }: { children: ReactNode }) {
         noteRefused(id);
         videoRefusedRef.current(id);
         return;
+      }
+      // Its stream was cut off part-way: picked up again where it was, at once.
+      if (id && loadedIdRef.current && !usingLocalRef.current && wantPlayRef.current && saysCut(d, id)) {
+        const c = cutRef.current, now = Date.now(), pos = liveRef.current.position;
+        if (c.id === id && now - c.at < 4000) return; // the same cut, said again
+        const n = c.id === id && pos - c.pos < 25 ? c.n + 1 : 0;
+        cutRef.current = { id, n, at: now, pos };
+        const act = cutStep(n);
+        bgLog(`YouTube cut the song off at ${mmss(pos)}: ${act}`);
+        if (act === 'reload') { frameReadyRef.current = false; setBuffering(true); playerRef.current?.loadVideoById?.(id, pos); return; }
+        if (act === 'other') {
+          if (loadedIdRef.current !== id) { videoRefusedRef.current(id); return; }
+          resumeAtRef.current = pos; skipUploadRef.current = id;
+          loadedIdRef.current = null; setQueue((q) => [...q]);
+          return;
+        }
       }
       if (d.event === 'onError') {
         // 101 and 150 both mean the uploader disallowed playback outside

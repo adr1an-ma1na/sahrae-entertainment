@@ -77,6 +77,18 @@ export function saysRefused(d: { event?: string; info?: unknown } | null, id: st
 }
 
 /**
+ * YouTube cut the stream of `id` off part-way (owner, 2026-12-29: "stops midway ... usually
+ * close to a minute"; seen on the emulator as "ump.spsrejectfailure" at 41 to 59 s, no error
+ * event sent). The song itself is fine: loaded afresh it carries on.
+ */
+export function saysCut(d: { info?: unknown } | null, id: string): boolean {
+  const v = (d?.info as { videoData?: { video_id?: string; errorCode?: string | null } } | null | undefined)?.videoData;
+  return !!v && v.video_id === id && typeof v.errorCode === 'string' && v.errorCode.startsWith('ump.');
+}
+/** The `n`th cut (from 0) with no good stretch of playing in between: afresh, then another upload of it. */
+export const cutStep = (n: number): 'reload' | 'other' | 'leave' => (n < 2 ? 'reload' : n === 2 ? 'other' : 'leave');
+
+/**
  * A song told to play that has not started, with Sahrae on screen: what to do now.
  * `state` is YouTube's (-1 unstarted, 5 cued; 3 is downloading, which is left alone).
  */

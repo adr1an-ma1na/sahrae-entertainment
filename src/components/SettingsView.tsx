@@ -1,6 +1,6 @@
 import { Bell, BellOff, BellRing, Check, MonitorSmartphone, RefreshCw, Settings, User, Users, X } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { OPEN_EVENT, deviceCanNotify, deviceNotifyOn, turnDeviceNotifyOff, turnDeviceNotifyOn } from '../services/deviceNotify';
+import { OPEN_EVENT, deviceCanNotify, deviceNotifyOn, showOne, showsATest, turnDeviceNotifyOff, turnDeviceNotifyOn } from '../services/deviceNotify';
 import { FOLLOWS_CHANGED, follows, muteAll, muteFollow, muteKind, mutedFollows, notifyPrefs, unmuteFollow } from '../services/notify';
 import { KINDS } from '../services/notifyCore';
 import { useAuth } from '../hooks/useAuth';
@@ -150,6 +150,7 @@ export default function SettingsView({ onPlay }: { onPlay: (id: number, type: 'm
               <button onClick={toggleDevice} disabled={prefs.muted} aria-pressed={deviceOn} data-tv-focusable className={button}>
                 <BellRing className="w-4 h-4" /> {deviceOn ? 'On this device: on' : 'Notify me on this device'}
               </button>
+              {deviceOn && showsATest() && <p className="text-xs text-zinc-400 mt-2"><button onClick={() => void showOne()} className="font-bold text-amber-300 underline underline-offset-2 py-1">Show me one now</button>. If it does not appear, allow notifications for Sahrae in this phone's settings.</p>}
               {deviceRefused && <p className="text-xs text-amber-300 mt-2">Notifications are blocked for Sahrae in this device's settings. Allow them there, then try again.</p>}
             </div>
           )}

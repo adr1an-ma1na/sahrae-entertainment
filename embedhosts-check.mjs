@@ -24,7 +24,11 @@ const java = fs.readFileSync('android-overlay/app/src/main/java/com/sahrae/enter
 const embedBlock = (java.match(/EMBED_HOSTS\s*=\s*new HashSet<>\(Arrays\.asList\(([\s\S]*?)\)\);/) || [])[1] || '';
 const embedHosts = (embedBlock.replace(/\/\/[^\n]*/g, '').match(/"([a-z0-9.-]+)"/gi) || []).map((s) => s.slice(1, -1).toLowerCase());
 
-const covered = (h) => embedHosts.some((e) => h === e || h.endsWith('.' + e));
+// Moved after the last full install went out. The app reports the bundled pool's hosts to the APK as
+// it opens (serverPool.ts), before any film can start, so these need no new APK. Fold them into
+// EMBED_HOSTS the next time MainActivity changes for another reason.
+const LEARNED = [];
+const covered = (h) => LEARNED.includes(h) || embedHosts.some((e) => h === e || h.endsWith('.' + e));
 
 let pass = 0, fail = 0;
 const check = (name, ok, detail = '') => {

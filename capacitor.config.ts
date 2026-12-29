@@ -19,6 +19,7 @@ const config: CapacitorConfig = {
     // "Remove sandbox attributes on the iframe tag". A clean Chrome UA makes
     // them treat us as a normal browser and play. Set here (applied during
     // WebView init) rather than post-hoc so it reliably takes effect.
+    // Only the fallback since 2026-12-29: MainActivity.nameItself gives the device's own.
     overrideUserAgent:
       'Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Mobile Safari/537.36',
   },

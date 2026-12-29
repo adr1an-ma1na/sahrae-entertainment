@@ -112,7 +112,7 @@ public class MainActivity extends BridgeActivity {
         // Added 26 Oct 2026.
         "vidfast.vc","vidfast.pro","vidnest.fun","vidlove.cc","111movies.net",
         // The owner's list of 21 Oct 2026 (src/data/servers.json).
-        "autoembed.co","autoembed.me","mappletv.uk","cinemaos.tech","vidcore.io","vidcore.net","vidsrc.su","vidsrc.io","vidsrc.pm","multiembed.mov","streamingnow.mov","vidjoy.pro",
+        "autoembed.co","autoembed.me","mappletv.uk","cinemaos.tech","vidcore.to","vidcore.io","vidcore.net","vidsrc.su","vidsrc.io","vidsrc.pm","multiembed.mov","streamingnow.mov","vidjoy.pro",
         // Download source (behind the Download button, not a stream server)
         "vidvault.ru","vidvault.to",
         "youtube-nocookie.com","youtube.com","ytimg.com",   // trailer player
@@ -591,7 +591,15 @@ public class MainActivity extends BridgeActivity {
         return bos.toByteArray();
     }
 
-    private static final String PROXY_UA =
+    /**
+     * The name Sahrae gives to every site: this device's own, as ordinary Chrome on it would
+     * say it. The web view's markers ("; wv", "Version/4.0") are left out, as some sports
+     * players refuse them. It used to be a made-up one (Pixel 7, Chrome 127) on every
+     * device: YouTube saw it did not fit and cut songs off after about 45 seconds (6 plays
+     * of 12; with this one 0 of 9, 2026-12-29). That one stays only for a device that
+     * cannot say its own.
+     */
+    private static volatile String sAgent =
         "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Mobile Safari/537.36";
 
     /**
@@ -616,7 +624,7 @@ public class MainActivity extends BridgeActivity {
             conn.setInstanceFollowRedirects(true);
             conn.setConnectTimeout(15000);
             conn.setReadTimeout(20000);
-            conn.setRequestProperty("User-Agent", PROXY_UA);
+            conn.setRequestProperty("User-Agent", sAgent);
             conn.setRequestProperty("Accept", "*/*");
             conn.setRequestProperty("Accept-Encoding", "identity");
             if (ref != null && !ref.isEmpty()) {
@@ -849,7 +857,7 @@ public class MainActivity extends BridgeActivity {
                 s.setJavaScriptEnabled(true);
                 s.setDomStorageEnabled(true);
                 s.setMediaPlaybackRequiresUserGesture(false);
-                s.setUserAgentString(PROXY_UA);
+                s.setUserAgentString(sAgent);
                 try { s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW); } catch (Exception ignore) {}
                 wv.setWebChromeClient(new WebChromeClient());
                 wv.setWebViewClient(new WebViewClient() {
@@ -1018,7 +1026,7 @@ public class MainActivity extends BridgeActivity {
                 s.setJavaScriptEnabled(true);
                 s.setDomStorageEnabled(true);
                 s.setMediaPlaybackRequiresUserGesture(false);
-                s.setUserAgentString(PROXY_UA);
+                s.setUserAgentString(sAgent);
                 // No second windows: the page's pop-ups have nowhere to open.
                 s.setSupportMultipleWindows(false);
                 s.setJavaScriptCanOpenWindowsAutomatically(false);
@@ -1157,7 +1165,7 @@ public class MainActivity extends BridgeActivity {
                 s.setJavaScriptEnabled(true);
                 s.setDomStorageEnabled(true);
                 s.setMediaPlaybackRequiresUserGesture(false);
-                s.setUserAgentString(PROXY_UA);
+                s.setUserAgentString(sAgent);
                 try { s.setMixedContentMode(WebSettings.MIXED_CONTENT_ALWAYS_ALLOW); } catch (Exception ignore) {}
                 wv.setWebChromeClient(new WebChromeClient());
                 wv.setWebViewClient(new WebViewClient() {
@@ -1242,7 +1250,7 @@ public class MainActivity extends BridgeActivity {
             conn.setInstanceFollowRedirects(true);
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(30000); // large podcast RSS feeds can be MBs
-            conn.setRequestProperty("User-Agent", PROXY_UA);
+            conn.setRequestProperty("User-Agent", sAgent);
             conn.setRequestProperty("Accept", "*/*");
             conn.setRequestProperty("Accept-Encoding", "identity");
             if (ref != null && !ref.isEmpty()) conn.setRequestProperty("Referer", ref);
@@ -2260,10 +2268,29 @@ public class MainActivity extends BridgeActivity {
         loadEasyListAsync();
     }
 
+    /** Works out sAgent and hands it to Capacitor, which sets it before the first page loads. */
+    private void nameItself() {
+        try {
+            String own = android.webkit.WebSettings.getDefaultUserAgent(getApplicationContext());
+            if (own == null || !own.contains("Chrome/")) return;
+            own = own.replaceAll(" Build/[^;)]*", "").replace("; wv)", ")").replaceAll(" Version/[0-9.]+", "");
+            if (!own.contains(" Mobile ")) own = own.replace(" Safari/", " Mobile Safari/"); // a TV: the players' touch layout, as before
+            com.getcapacitor.CapConfig c = com.getcapacitor.CapConfig.loadDefault(this);
+            java.lang.reflect.Field f = com.getcapacitor.CapConfig.class.getDeclaredField("overriddenUserAgentString");
+            f.setAccessible(true);
+            f.set(c, own);
+            this.config = c;
+            sAgent = own;
+        } catch (Throwable ignore) {
+            // capacitor.config.ts overrideUserAgent, the same fallback name.
+        }
+    }
+
     @Override
     public void onCreate(Bundle savedInstanceState) {
         installCrashRecorder();
         collectLastExitReason();
+        nameItself();
         // Pages an update brought (Updater.java); without one, the pages in the APK.
         String pages = Updater.pagesAtStart(getApplicationContext());
         if (pages != null) bridgeBuilder.setServerPath(new com.getcapacitor.ServerPath(com.getcapacitor.ServerPath.PathType.BASE_PATH, pages));

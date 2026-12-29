@@ -7,7 +7,7 @@
 import { interleave, buildMix, clusterArtists, mixSubtitle, matchScore, bestMatch, songBase, isVersion, onePerSong, splitReleases, dealQueue, shuffled, onePerPlay, blendMood } from './src/services/curate.ts';
 
 import { readFileSync } from 'node:fs';
-import { raceLanes, within, stuckStep, stallStep, saysRefused } from './src/services/playRace.ts';
+import { raceLanes, within, stuckStep, stallStep, saysRefused, saysCut, cutStep } from './src/services/playRace.ts';
 
 let pass = 0, fail = 0;
 const eq = (name, got, want) => {
@@ -146,6 +146,8 @@ console.log('\npressing Play never waits on a slow server (owner, 2026-12-18)');
   eq('the last song has no say while the next is looked up', src('./src/hooks/useMusic.tsx').includes("if (loadedIdRef.current?.startsWith('dz:')) return;"), true);
   const info = (o) => ({ event: 'infoDelivery', info: { playerState: -1, videoData: { video_id: 'x', ...o } } });
   eq('YouTube refusing a song is noticed, with an error or without', [saysRefused({ event: 'onError', info: 150 }, 'x'), saysRefused(info({ errorCode: 'auth' }), 'x')], [true, true]);
+  eq('YouTube cutting a song off part-way is noticed, and is not a refusal', [saysCut(info({ errorCode: 'ump.spsrejectfailure' }), 'x'), saysRefused(info({ errorCode: 'ump.spsrejectfailure' }), 'x'), saysCut(info({ errorCode: 'auth' }), 'x'), saysCut(info({ errorCode: 'ump.spsrejectfailure' }), 'y'), saysCut(null, 'x')], [true, false, false, false, false]);
+  eq('a cut-off song starts afresh twice, then from another upload', [0, 1, 2, 3].map(cutStep), ['reload', 'reload', 'other', 'leave']);
   eq('other news is not a refusal', [saysRefused(info({ errorCode: null }), 'x'), saysRefused(info({ errorCode: 'auth' }), 'y'), saysRefused({ event: 'onError', info: 5 }, 'x'), saysRefused({ event: 'onReady', info: null }, 'x'), saysRefused(null, 'x')], [false, false, false, false, false]);
   eq('an outage is not remembered as a missing song', src('./src/services/resolveYt.ts').includes('if (hit || (answered && !not)) remember('), true);
 }
