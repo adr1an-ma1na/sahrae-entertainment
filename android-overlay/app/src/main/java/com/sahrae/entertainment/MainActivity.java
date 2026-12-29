@@ -2279,7 +2279,7 @@ public class MainActivity extends BridgeActivity {
             if (own == null || !own.contains("Chrome/")) return;
             own = own.replaceAll(" Build/[^;)]*", "").replace("; wv)", ")").replaceAll(" Version/[0-9.]+", "");
             if (!own.contains(" Mobile ")) own = own.replace(" Safari/", " Mobile Safari/"); // a TV: the players' touch layout, as before
-            com.getcapacitor.CapConfig c = com.getcapacitor.CapConfig.loadDefault(this);
+            com.getcapacitor.CapConfig c = com.getcapacitor.CapConfig.loadDefault(getApplicationContext());
             java.lang.reflect.Field f = com.getcapacitor.CapConfig.class.getDeclaredField("overriddenUserAgentString");
             f.setAccessible(true);
             f.set(c, own);
@@ -2294,6 +2294,8 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         installCrashRecorder();
         collectLastExitReason();
+        // Said outright: starting the web view this early left Android's own title bar on, over the page.
+        try { requestWindowFeature(android.view.Window.FEATURE_NO_TITLE); } catch (Throwable ignore) {}
         nameItself();
         // Pages an update brought (Updater.java); without one, the pages in the APK.
         String pages = Updater.pagesAtStart(getApplicationContext());

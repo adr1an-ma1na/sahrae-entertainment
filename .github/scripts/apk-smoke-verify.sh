@@ -83,6 +83,9 @@ else
     echo "Small phone: the app held its process and kept drawing."
   fi
 
+  # Android's own title bar over the page (2026-12-29): the app never shows one.
+  if adb shell dumpsys activity top | grep -q 'id/action_bar}'; then echo "::error::Android's title bar is showing (API $API)"; exit 1; fi
+
   # ── Renderer loss ──
   # What a low-memory phone does to a WebView app: kill its renderer process.
   # Unhandled, Android then kills the whole app ("it closes by itself"). The app
