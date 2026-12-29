@@ -12,6 +12,7 @@ import { OPEN_PROFILE } from './Navbar';
 import { OPEN_REMOTE } from './RemotePanel';
 import ThemePicker from './ui/ThemePicker';
 import { LuxHeader } from './ui/Lux';
+import { askForUpdate, versionNow } from '../services/updates';
 import { introSoundOn, setIntroSound } from '../services/introSound';
 import { SYNC_STATUS, syncNow, syncStatus } from '../services/cloudSync';
 import { hasSupabase } from '../supabase';
@@ -205,7 +206,24 @@ export default function SettingsView({ onPlay }: { onPlay: (id: number, type: 'm
             </>
           )}
         </Section>
+
+        <Section title="Updates"><Updates button={button} /></Section>
       </div>
     </div>
+  );
+}
+
+/** Which version this is, and a way to ask for a newer one (owner's TV, 2026-12-29: none was offered). */
+function Updates({ button }: { button: string }) {
+  const [version, setVersion] = useState('');
+  const [state, setState] = useState<'' | 'looking' | 'shown' | 'none' | 'offline'>('');
+  useEffect(() => { void versionNow().then(setVersion); }, []);
+  const look = () => { if (state === 'looking') return; setState('looking'); void askForUpdate().then(setState); };
+  return (
+    <>
+      <p className="text-sm text-zinc-400 mb-3">{version ? `This is version ${version}. ` : ''}Sahrae offers updates by itself when you open it.</p>
+      <button onClick={look} data-tv-focusable className={button}>{state === 'looking' ? 'Checking…' : 'Check for updates'}</button>
+      <p role="status" className="text-sm text-zinc-300 mt-3">{state === 'none' ? 'No newer version was found.' : state === 'offline' ? 'There is no internet connection. Try again when you are back online.' : ''}</p>
+    </>
   );
 }

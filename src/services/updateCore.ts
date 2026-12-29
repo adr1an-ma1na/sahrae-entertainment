@@ -25,9 +25,13 @@ export function webStep(running: string, published: unknown, tried: Tried | null
   return tried.times < 2 ? 'hard' : null;
 }
 
-/** A new app the viewer fetches themselves is mentioned once a day, not at every opening. */
+/**
+ * A new app the viewer fetches themselves is mentioned once a day, not at every opening. Each
+ * build has its own day: the mention of one hid the next (owner's TV, 2026-12-29).
+ */
 export const LATER_MS = 24 * 60 * 60_000;
-export const mayMention = (mentionedAt: number, now: number) => now - mentionedAt > LATER_MS;
+export interface Mentioned { build: number; at: number }
+export const mayMention = (last: Mentioned | null, build: number, now: number) => !last || last.build !== build || now - last.at > LATER_MS;
 
 export const mayPrompt = (openedAt: number, now: number, busy: boolean) => !busy && now - openedAt <= PROMPT_WINDOW_MS;
 

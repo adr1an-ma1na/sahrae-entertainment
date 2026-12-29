@@ -25,7 +25,8 @@ eq('just opened', mayPrompt(now, now + 1500, false), true);
 eq('well into it', mayPrompt(now, now + PROMPT_WINDOW_MS + 1, false), false);
 eq('something is playing', mayPrompt(now, now + 1500, true), false);
 
-eq('a new app to download is mentioned once a day', [mayMention(0, now), mayMention(now - 1000, now), mayMention(now - LATER_MS - 1, now)], [true, false, true]);
+eq('a new app to download is mentioned once a day', [mayMention(null, 5, now), mayMention({ build: 5, at: now - 1000 }, 5, now), mayMention({ build: 5, at: now - LATER_MS - 1 }, 5, now)], [true, false, true]);
+eq('a newer app is mentioned even if another was today', mayMention({ build: 5, at: now - 1000 }, 6, now), true);
 
 console.log('words');
 eq('sizes', [sizeLabel(0), sizeLabel(400_000), sizeLabel(3_400_000), sizeLabel()], ['', 'Less than 1 MB', 'About 3 MB', '']);

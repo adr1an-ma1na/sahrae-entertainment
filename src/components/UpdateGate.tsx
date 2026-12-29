@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { isTelevision } from '../tv/spatialNavigation';
 import { AWAY_MS, RECHECK_MS, mayPrompt, problemText, sizeLabel } from '../services/updateCore';
-import { checkUpdate, knownUpdate, mentioned, pagesWork, runUpdate, type Progress, type Update } from '../services/updates';
+import { SHOW_UPDATE_EVENT, checkUpdate, knownUpdate, mentioned, pagesWork, runUpdate, type Progress, type Update } from '../services/updates';
 
 /** Something is playing that an update would cut off. */
 function busyNow(): boolean {
@@ -46,8 +46,10 @@ export default function UpdateGate() {
       openedAt = Date.now();
       if (waiting) offer(waiting); else if (Date.now() - checkedAt > RECHECK_MS) look();
     };
+    const onAsked = (e: Event) => { const u = (e as CustomEvent<Update>).detail; if (off || showing.current || !u) return; showing.current = true; mentioned(u); setUpdate(u); };
     document.addEventListener('visibilitychange', onVisible);
-    return () => { off = true; clearTimeout(ok); document.removeEventListener('visibilitychange', onVisible); };
+    window.addEventListener(SHOW_UPDATE_EVENT, onAsked);
+    return () => { off = true; clearTimeout(ok); window.removeEventListener(SHOW_UPDATE_EVENT, onAsked); document.removeEventListener('visibilitychange', onVisible); };
   }, []);
 
   const phase = progress?.phase;

@@ -1,5 +1,5 @@
 import { Capacitor } from '@capacitor/core';
-import { mayMention, webStep, type Tried } from './updateCore.ts';
+import { mayMention, webStep, type Mentioned, type Tried } from './updateCore.ts';
 
 /**
  * Updates from inside Sahrae (owner, 2026-12-12). The website compares its own
@@ -7,7 +7,9 @@ import { mayMention, webStep, type Tried } from './updateCore.ts';
  * Updater.java), which reads a signed note. Offline, or on an app too old to
  * know the bridge, there is simply no update.
  */
-export interface Update { kind: 'web' | 'pages' | 'app'; bytes?: number }
+export interface Update { kind: 'web' | 'pages' | 'app'; bytes?: number; build?: number }
+/** Asked for by hand in Settings: UpdateGate shows it whatever the time or the day. */
+export const SHOW_UPDATE_EVENT = 'sahrae:show-update';
 export interface Progress { phase: string; percent: number; problem: string }
 
 const native = (() => { try { return Capacitor.isNativePlatform(); } catch { return false; } })();
@@ -35,11 +37,25 @@ async function webUpdate(): Promise<Update | null> {
   } catch { return null; }
 }
 
+interface Answer { build?: number; next?: number; kind?: 'pages' | 'app'; bytes?: number }
+const lastMention = (): Mentioned | null => { try { const m = JSON.parse(localStorage.getItem(MENTIONED) || 'null'); return m && typeof m.build === 'number' ? m : null; } catch { return null; } };
+const toUpdate = (a: Answer | null): Update | null => (a?.next && a.kind ? { kind: a.kind, bytes: a.bytes, build: a.next } : null);
+
 async function nativeUpdate(what: 'known' | 'check'): Promise<Update | null> {
-  const a = await bridge<{ next?: number; kind?: 'pages' | 'app'; bytes?: number }>(what);
-  if (!a?.next || !a.kind) return null;
-  if (a.kind === 'app' && !mayMention(Number(localStorage.getItem(MENTIONED)) || 0, Date.now())) return null;
-  return { kind: a.kind, bytes: a.bytes };
+  const u = toUpdate(await bridge<Answer>(what));
+  return u?.kind === 'app' && !mayMention(lastMention(), u.build!, Date.now()) ? null : u;
+}
+
+/** The version in use, for Settings: the apps' build number. */
+export const versionNow = async (): Promise<string> => { const b = native ? (await bridge<Answer>('known'))?.build : 0; return b ? String(b) : ''; };
+
+/** Settings' "Check for updates": offered now if there is one, whatever was mentioned before. */
+export async function askForUpdate(): Promise<'shown' | 'none' | 'offline'> {
+  if (navigator.onLine === false) return 'offline';
+  const u = native ? toUpdate(await bridge<Answer>('check')) : await webUpdate();
+  if (!u) return 'none';
+  window.dispatchEvent(new CustomEvent(SHOW_UPDATE_EVENT, { detail: u }));
+  return 'shown';
 }
 
 /** What the last check already found: no network, so an update found too late last time is offered at once. */
@@ -47,7 +63,7 @@ export const knownUpdate = () => (native ? nativeUpdate('known') : Promise.resol
 export const checkUpdate = () => (native ? nativeUpdate('check') : webUpdate());
 
 /** The viewer has seen that there is a new app to download. */
-export function mentioned(u: Update): void { if (u.kind === 'app') try { localStorage.setItem(MENTIONED, String(Date.now())); } catch { /* mentioned again at worst */ } }
+export function mentioned(u: Update): void { if (u.kind === 'app') try { localStorage.setItem(MENTIONED, JSON.stringify({ build: u.build || 0, at: Date.now() } satisfies Mentioned)); } catch { /* mentioned again at worst */ } }
 
 /** Tells the shell these pages work, so it keeps them. */
 export function pagesWork(): void { if (native) void bridge('ok'); }
