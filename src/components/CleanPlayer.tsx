@@ -4,7 +4,8 @@ import { Loader2, Maximize, Minimize } from 'lucide-react';
 import { useHls } from '../services/hlsLoader';
 import { pictureRule, heightLabel, type PictureSetting } from '../services/cleanStream';
 import { isTvBuild } from '../tv/tvViewport';
-import { qualityList, audioList, subsList, type PlayerChoices } from '../services/playerChoices';
+import { qualityList, audioList, subsList, languageKey, type PlayerChoices } from '../services/playerChoices';
+import { loadCues, type Cue, type SubFile } from '../services/openSubs';
 import { sharpenVideo, type SharpLevel, type SharpWhy } from '../services/sharpen';
 
 /**
@@ -30,6 +31,8 @@ export interface CleanPlayerProps {
   onFail: (why: string) => void;
   /** The quality, sound and subtitles this stream offers (shown in the player's Audio & Subtitles panel). */
   onChoices?: (c: PlayerChoices | null) => void;
+  /** Sahrae's own subtitles for this title: the stream comes without the ones the server's page adds. */
+  ownSubs?: SubFile[] | null;
   /** The clock, about twice a second (Skip Intro). */
   onClock?: (t: number, d: number) => void;
   /** Set to a function that moves the picture to a second. */
@@ -51,7 +54,7 @@ export interface CleanPlayerProps {
   onBoost?: (ok: boolean) => void;
 }
 
-export default function CleanPlayer({ src, picture, startAt = 0, onPlaying, onProgress, onEnded, onFail, onChoices, onClock, seekRef, onFullscreen, isFull, boost = 1, onBoost, sharpen = 0, onSharpen }: CleanPlayerProps) {
+export default function CleanPlayer({ src, picture, startAt = 0, onPlaying, onProgress, onEnded, onFail, onChoices, ownSubs, onClock, seekRef, onFullscreen, isFull, boost = 1, onBoost, sharpen = 0, onSharpen }: CleanPlayerProps) {
   const Hls = useHls();
   const videoRef = useRef<HTMLVideoElement>(null);
   const hlsRef = useRef<HlsT | null>(null);
@@ -242,23 +245,69 @@ export default function CleanPlayer({ src, picture, startAt = 0, onPlaying, onPr
     h.audioTrack = id;
     setAud(id);
   };
+  // Sahrae's own files after the stream's own, for the languages it has not got.
+  const OWN = 1000;
+  const extra = (ownSubs || []).map((f, i) => ({ id: OWN + i, label: f.label, file: f }))
+    .filter((x) => !subs.some((s) => languageKey(s.name) === languageKey(x.label)));
+  const ownTrack = useRef<{ t: TextTrack; shift: number; cues: Cue[] } | null>(null);
+  // hls.js empties the tracks when it reopens the stream (a media error put right): filled again.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      const o = ownTrack.current;
+      if (!o || o.t.cues?.length) return;
+      o.cues.forEach(([a, z, text]) => { try { o.t.addCue(new VTTCue(a, z, text)); } catch { /* a line out of order */ } });
+      o.shift = 0;
+      o.t.mode = 'showing';
+      applyShift();
+    }, 2000);
+    return () => window.clearInterval(id);
+  }, []);
+  const shiftRef = useRef(0);
+  const pickRef = useRef(0);
+  const applyShift = () => {
+    const o = ownTrack.current;
+    const by = o ? shiftRef.current - o.shift : 0;
+    if (!o || !by) return;
+    for (const c of Array.from(o.t.cues || [])) {
+      if (by > 0) { c.endTime += by; c.startTime += by; } else { c.startTime = Math.max(0, c.startTime + by); c.endTime = Math.max(0.1, c.endTime + by); }
+    }
+    o.shift = shiftRef.current;
+  };
+  const showOwn = (file: SubFile | null) => {
+    const v = videoRef.current, no = ++pickRef.current;
+    if (ownTrack.current) { ownTrack.current.t.mode = 'disabled'; ownTrack.current = null; }
+    if (!v || !file) return;
+    const go = () => loadCues(file, v.duration).then((cues) => {
+      if (no !== pickRef.current || !cues.length) return;
+      const t = v.addTextTrack('subtitles', file.label);
+      cues.forEach(([a, z, text]) => { try { t.addCue(new VTTCue(a, z, text)); } catch { /* a line out of order */ } });
+      t.mode = 'showing';
+      ownTrack.current = { t, shift: 0, cues };
+      applyShift();
+    });
+    if (v.duration > 0) void go(); else v.addEventListener('loadedmetadata', () => void go(), { once: true });
+  };
   const pickSubs = (id: number) => {
     const h = hlsRef.current; if (!h) return;
-    h.subtitleTrack = id;
-    h.subtitleDisplay = id >= 0;
+    const own = extra.find((x) => x.id === id);
+    h.subtitleTrack = own ? -1 : id;
+    h.subtitleDisplay = !own && id >= 0;
+    showOwn(own?.file || null);
     setSub(id);
   };
+  const shiftSubs = (tenths: number) => { shiftRef.current = tenths / 10; applyShift(); };
   const choicesRef = useRef(onChoices);
   choicesRef.current = onChoices;
   useEffect(() => {
     choicesRef.current?.({
       quality: qualityList(levels), qualityOn: pinned,
       audio: audioList(audio.map((t) => ({ id: t.id, label: t.name }))), audioOn: aud,
-      subs: subsList(subs.map((t) => ({ id: t.id, label: t.name }))), subsOn: sub,
-      pickQuality, pickAudio, pickSubs,
+      // Offered once the stream is open: a pick made before that had no player to go to.
+      subs: !levels.length ? [] : [...subsList(subs.map((t) => ({ id: t.id, label: t.name }))), ...extra.map(({ id, label }) => ({ id, label }))], subsOn: sub,
+      pickQuality, pickAudio, pickSubs, shiftSubs: sub >= OWN ? shiftSubs : undefined,
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [levels, pinned, audio, aud, subs, sub]);
+  }, [levels, pinned, audio, aud, subs, sub, ownSubs]);
   useEffect(() => () => choicesRef.current?.(null), []);
 
 

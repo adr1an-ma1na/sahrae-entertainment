@@ -96,7 +96,7 @@ eq('cropped to fill the picture, shown once playing', css.includes('.tv-preview-
 console.log('TV server strip');
 const strip = read('src/components/ui/TvServerStrip.tsx');
 eq('goes by itself after 3 s, not 7', /export const STRIP_IDLE_MS = 3000;/.test(strip) && !strip.includes('7000'), true);
-eq('any pick puts it away at once', strip.includes('onClick={() => { onPick(c.id); onDone?.(); }}') && (strip.match(/onDone=\{onDone\}/g) || []).length === 6, true);
+eq('any pick puts it away at once', strip.includes('onClick={() => { onPick(c.id); onDone?.(); }}') && (strip.match(/onDone=\{onDone\}/g) || []).length === 7, true);
 eq('the film and Sports both pass it', read('src/components/PlayerModal.tsx').includes('onDone={strip.close}') && read('src/components/SportsView.tsx').includes('onDone={strip.close}'), true);
 
 console.log(`\n${pass} passed, ${fail} failed`);

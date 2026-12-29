@@ -20,6 +20,8 @@ export interface PlayerChoices {
   pickAudio: (id: number) => void;
   /** -1 turns subtitles off. */
   pickSubs: (id: number) => void;
+  /** Show the subtitles this many tenths of a second later (minus: earlier). Servers' players only. */
+  shiftSubs?: (tenths: number) => void;
 }
 
 export type ChoiceLists = Pick<PlayerChoices, 'quality' | 'qualityOn' | 'audio' | 'audioOn' | 'subs' | 'subsOn' | 'real'>;

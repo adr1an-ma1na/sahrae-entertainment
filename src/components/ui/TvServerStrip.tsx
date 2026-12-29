@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'rea
 import { Server, Gauge, Volume2, Subtitles, Sparkles } from 'lucide-react';
 import { setTvBackHandler, tvFocus } from '../../tv/spatialNavigation';
 import { isOriginal, honestQuality, type Choice, type PlayerChoices } from '../../services/playerChoices';
-import type { SubSize } from '../../services/trackPrefs';
+import { SHIFTS, shiftLabel, type SubSize } from '../../services/trackPrefs';
 import { SHARP_LABELS, type SharpLevel, type SharpWhy } from '../../services/sharpen';
 
 /**
@@ -101,7 +101,7 @@ function ChoiceRow({ title, icon, items, on, onPick, onDone, min = 2 }: { title:
   );
 }
 
-export function TvServerStrip({ servers, active, onPick, onFocusServer, onDone, choices, original, subSize, onSubs, onAudio, onSize, boost, picture, qualityNote, subsNote, children }: {
+export function TvServerStrip({ servers, active, onPick, onFocusServer, onDone, choices, original, subSize, onSubs, onAudio, onSize, subShift = 0, onShift, boost, picture, qualityNote, subsNote, children }: {
   servers: StripServer[];
   /** Index in `servers` of the one playing. */
   active: number;
@@ -119,6 +119,9 @@ export function TvServerStrip({ servers, active, onPick, onFocusServer, onDone, 
   onSubs?: (id: number) => void;
   onAudio?: (id: number) => void;
   onSize?: (size: SubSize) => void;
+  /** Subtitles moved earlier or later, in tenths of a second. */
+  subShift?: number;
+  onShift?: (tenths: number) => void;
   /**
    * Volume boost, here as well as on the player's bar (owner, 2026-11-21: Up on the
    * remote should bring the boost and the subtitles with the servers). 1 is normal.
@@ -188,6 +191,10 @@ export function TvServerStrip({ servers, active, onPick, onFocusServer, onDone, 
           : picture.note === 'hd' ? 'Picture · sharpens 720p and lower; this picture is sharper, so it is left as it is' : 'Picture · sharpens 720p and lower'} icon={<Sparkles className="w-4 h-4" />} min={1}
           items={SHARP_LABELS.map((label, id) => ({ id, label }))}
           on={picture.value} onPick={(id) => picture.onPick(id as SharpLevel)} onDone={onDone} />
+      )}
+      {choices && choices.subs.length > 0 && choices.subsOn >= 0 && onShift && (
+        <ChoiceRow title="Subtitle timing" icon={<Subtitles className="w-4 h-4" />}
+          items={SHIFTS.map((id) => ({ id, label: shiftLabel(id) }))} on={subShift} onPick={onShift} onDone={onDone} />
       )}
       {choices && choices.subs.length > 0 && choices.subsOn >= 0 && onSize && (
         <ChoiceRow title="Subtitle size" icon={<Subtitles className="w-4 h-4" />}

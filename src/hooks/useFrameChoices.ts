@@ -37,10 +37,22 @@ export function useFrameChoices(getFrame: () => HTMLIFrameElement | null | undef
   // The frames inside a server's page load at their own pace: say it a few times.
   useEffect(() => {
     if (!key || !subFiles?.length || !canFrameKick()) return;
-    const list = subFiles.map((f) => ({ label: f.label, url: f.url }));
+    const list = subFiles.map((f) => ({ label: f.label, url: f.url, ...(f.alts ? { alts: f.alts } : {}) }));
     const say = () => { try { frameRef.current()?.contentWindow?.postMessage({ sahrae: 'sub-files', list }, '*'); } catch { /* the frame has gone */ } };
     const timers = [0, 1500, 4000, 9000, 16000].map((ms) => window.setTimeout(say, ms));
-    return () => timers.forEach((t) => window.clearTimeout(t));
+    // The frame asks for a file's text; only for the files it was given.
+    const mine = new Set(subFiles.flatMap((f) => [f.url, ...(f.alts || [])]));
+    const onAsk = (e: MessageEvent) => {
+      const frame = frameRef.current();
+      const d = e.data as { sahrae?: unknown; url?: unknown } | null;
+      if (!frame || e.source !== frame.contentWindow || !d || typeof d !== 'object' || d.sahrae !== 'sub-text?' || typeof d.url !== 'string' || !mine.has(d.url)) return;
+      const url = d.url;
+      fetch(url).then((r) => (r.ok ? r.text() : ''), () => '').then((text) => {
+        try { frameRef.current()?.contentWindow?.postMessage({ sahrae: 'sub-text', url, text }, '*'); } catch { /* the frame has gone */ }
+      });
+    };
+    window.addEventListener('message', onAsk);
+    return () => { timers.forEach((t) => window.clearTimeout(t)); window.removeEventListener('message', onAsk); };
   }, [key, subFiles]);
 
   if (!lists) return null;
@@ -52,5 +64,6 @@ export function useFrameChoices(getFrame: () => HTMLIFrameElement | null | undef
     pickQuality: (id) => { setLists((l) => (l ? { ...l, qualityOn: id } : l)); send('set-quality', id); },
     pickAudio: (id) => { setLists((l) => (l ? { ...l, audioOn: id } : l)); send('set-audio', id); },
     pickSubs: (id) => { setLists((l) => (l ? { ...l, subsOn: id } : l)); send('set-subs', id); },
+    shiftSubs: (tenths) => send('sub-shift', tenths),
   };
 }

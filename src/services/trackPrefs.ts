@@ -82,6 +82,31 @@ export function subsWanted(p: TrackPrefs, original?: string | null, audioNow?: s
   return 'english';
 }
 
+/** Does this list offer the wanted language? */
+export const offers = (list: Choice[], want: string | null) => trackFor(list, want) !== null;
+
+/**
+ * Subtitles nudged earlier or later, in tenths of a second, kept for each title
+ * on each server (their copies are cut differently), newest 80.
+ */
+const SHIFT_KEY = 'sahrae.subshift.v1';
+export const SHIFTS = [-50, -20, -10, -5, 0, 5, 10, 20, 50];
+export const shiftLabel = (t: number) => (t === 0 ? 'As made' : `${Math.abs(t) / 10}s ${t < 0 ? 'earlier' : 'later'}`);
+function shifts(store: Pick<Storage, 'getItem'> | null): [string, number][] {
+  try {
+    const l = JSON.parse(store?.getItem(SHIFT_KEY) || '[]');
+    return Array.isArray(l) ? l.filter((x) => Array.isArray(x) && typeof x[0] === 'string' && Number.isFinite(x[1]) && Math.abs(x[1]) <= 300) : [];
+  } catch { return []; }
+}
+export const readShift = (key: string, store: Pick<Storage, 'getItem'> | null = safeStore()): number => shifts(store).find((x) => x[0] === key)?.[1] ?? 0;
+export function saveShift(key: string, tenths: number, store: Pick<Storage, 'getItem' | 'setItem'> | null = safeStore()): void {
+  const rest = shifts(store).filter((x) => x[0] !== key);
+  try { store?.setItem(SHIFT_KEY, JSON.stringify((tenths ? [[key, tenths], ...rest] : rest).slice(0, 80))); } catch { /* this viewing only */ }
+}
+
+/** Servers to try, in order, for anime with English subtitles (all eight checked with Black Clover, 2026-12-29). */
+export const ANIME_SUB_SERVERS = ['vidfast', 'vidlink'];
+
 const CODES = ['en', 'es', 'fr', 'de', 'pt', 'it', 'nl', 'sv', 'no', 'da', 'fi', 'pl', 'ru', 'tr', 'ar', 'he', 'hi', 'sw', 'ja', 'ko', 'zh', 'th', 'vi', 'id', 'ms', 'tl'];
 /** "english" -> "en", for servers that take a subtitle language in the address. */
 export function langCode(key: string | null): string | null {

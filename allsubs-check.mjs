@@ -40,7 +40,7 @@ function page({ jw = null, scripts = [], answers = {} } = {}) {
     getResponseHeader(h) { return h === 'content-type' ? reply(this.u).ct : null; }
     send() { const a = reply(this.u); this.responseText = a.body; this.response = this.responseType === 'json' ? JSON.parse(a.body) : a.body; setTimeout(() => this.l.forEach((f) => f()), 0); }
   }
-  const parentWin = { postMessage: (m) => { if (m.sahrae === 'frame-options') sent.push(m.o); } };
+  const parentWin = { postMessage: (m) => { if (m.sahrae === 'frame-options') sent.push(m.o); if (m.sahrae === 'sub-text?') listeners.message({ data: { sahrae: 'sub-text', url: m.url, text: reply(m.url).body }, source: parentWin }); } };
   const win = {
     name: '', top: {}, parent: parentWin,
     location: { hostname: 'player.example', href: 'https://player.example/embed/1', ancestorOrigins: ['https://localhost'] },
@@ -120,6 +120,51 @@ console.log('\nSahrae\'s own, when a server has none');
   eq('a player with its own keeps its own list', p.last()?.subs.map((s) => s.label), ['English']);
   p.fromParent({ sahrae: 'set-subs', id: 1 });
   eq('and its own pick', jw.c, 1);
+}
+
+console.log('\nanime: the player lists tracks but no English, or the wrong cut');
+{
+  const srt = (last) => '1\n00:00:01,000 --> 00:00:02,000\nHello ' + last + '\n\n2\n00:' + last + ',000 --> 00:' + last + ',900\nEnd';
+  const p = page({ answers: { '/short': { ct: 'text/plain', body: srt('21:55') }, '/fits': { ct: 'text/plain', body: srt('43:10') } } });
+  const t = (label, mode = 'disabled') => { const x = p.video.addTextTrack('subtitles', label); x.mode = mode; return x; };
+  t('Off'); await p.run();
+  eq('a stand-in named Off is no subtitle', p.last()?.subs?.length || 0, 0);
+  t('Japanese');
+  p.fromParent({ sahrae: 'sub-files', list: [{ label: 'English', url: 'https://subs5.strem.io/short', alts: ['https://subs5.strem.io/short', 'https://subs5.strem.io/fits'] }] });
+  await p.run();
+  eq('Japanese alone: English added', p.last()?.subs.map((s) => s.label), ['Japanese', 'English']);
+  p.fromParent({ sahrae: 'set-subs', id: p.last().subs[1].id });
+  await p.run(); await p.run();
+  const own = p.video.textTracks.find((x) => x.__sahraeOwn);
+  eq('the file as long as the video is the one shown', [own?.mode, own?.cues[0]?.text], ['showing', 'Hello 43:10']);
+  eq('and marked as on', p.last().sOn, p.last().subs[1].id);
+  p.fromParent({ sahrae: 'sub-shift', id: 5 });
+  eq('half a second later', own.cues[0].startTime, 1.5);
+  p.fromParent({ sahrae: 'sub-shift', id: 0 });
+  eq('and back', own.cues[0].startTime, 1);
+  own.cues.length = 0; await p.run();
+  eq('put back when the stream wipes it', own.cues[0]?.text, 'Hello 43:10');
+  own.mode = 'disabled'; await p.run();
+  eq('put back when the player turns it off', own.mode, 'showing');
+  p.fromParent({ sahrae: 'set-subs', id: 0 }); await p.run();
+  eq('another language: Sahrae\'s goes away', [own.mode, p.video.textTracks.find((x) => x.label === 'Japanese').mode], ['disabled', 'showing']);
+}
+
+{
+  // A Japanese list timed to the video, an English file 3.8 s early, and one cut for adverts.
+  const T = (s) => new Date(Math.round(s * 1000)).toISOString().slice(11, 23);
+  let x = 7; const rnd = () => (x = (x * 16807) % 2147483647) / 2147483647;
+  const lines = []; for (let at = 20; at < 2550; at += 3 + rnd() * 7) lines.push([at, at + 1 + rnd() * 2]);
+  const vtt = (w, move) => 'WEBVTT\n\n' + lines.map(([a, z], i) => T(a + move(a)) + ' --> ' + T(z + move(a)) + '\n' + w + i).join('\n\n');
+  const p = page({ answers: { '/list': { ct: 'application/json', body: JSON.stringify({ subtitles: [{ display: 'Japanese', url: 'https://cdn.example/ja.vtt' }, { display: 'English', url: 'https://cdn.example/tv.vtt' }] }) },
+    'ja.vtt': { ct: 'text/vtt', body: vtt('J', () => 0) }, 'tv.vtt': { ct: 'text/vtt', body: vtt('T', (a) => (a > 1200 ? -12 : -1)) }, '/early': { ct: 'text/plain', body: vtt('E', () => -3.8) } } });
+  await p.win.fetch('https://player.example/list');
+  p.fromParent({ sahrae: 'sub-files', list: [{ label: 'English', url: 'https://subs5.strem.io/early', alts: ['https://subs5.strem.io/early'] }] });
+  await p.run();
+  p.fromParent({ sahrae: 'set-subs', id: p.last().subs.find((s) => s.label === 'English').id });
+  for (let i = 0; i < 4; i++) await p.run();
+  const own = p.video.textTracks.find((t) => t.__sahraeOwn);
+  eq('the steady file is chosen and moved onto the speech', [own?.cues[0]?.text, Math.abs((own?.cues[50]?.startTime ?? 0) - lines[50][0]) < 0.11], ['E0', true]);
 }
 
 console.log('\nthe catalogue');

@@ -2,6 +2,7 @@ import { isDataSaver } from './dataSaver.ts';
 import { httpFetch } from './http.ts';
 import { screenPixels } from './deviceTier.ts';
 const API_KEY = 'f1a823e739bfce21511a8e2f8e42befc';
+import { seasonGroupId, type EpisodeGroup } from './animeSubs.ts';
 const BASE_URL = 'https://api.themoviedb.org/3';
 
 /**
@@ -246,6 +247,13 @@ export const fetchTrending = async (type: 'movie' | 'tv' = 'movie'): Promise<Med
 export const fetchSeasonDetails = async (tvId: number, seasonNumber: number): Promise<SeasonDetails> => {
   const res = await tmdbFetch(`${BASE_URL}/tv/${tvId}/season/${seasonNumber}?api_key=${API_KEY}&language=en-US`);
   return await res.json();
+};
+
+/** How TMDB's viewers split a long-running show into seasons (services/animeSubs). */
+export const fetchSeasonGroup = async (tvId: number): Promise<EpisodeGroup | null> => {
+  const list = await (await tmdbFetch(`${BASE_URL}/tv/${tvId}/episode_groups?api_key=${API_KEY}`)).json();
+  const id = seasonGroupId(list?.results || []);
+  return id ? await (await tmdbFetch(`${BASE_URL}/tv/episode_group/${id}?api_key=${API_KEY}`)).json() : null;
 };
 
 // The search box offers "Films, series, actors": a person found brings their work (QA,

@@ -9,7 +9,12 @@
  * The files are matched to the episode, not to the exact copy a server plays,
  * so a few may run a little early or late.
  */
-export interface SubFile { label: string; url: string }
+export interface SubFile {
+  label: string;
+  url: string;
+  /** Anime: every file in this language for the episode; the player keeps the one as long as its video. */
+  alts?: string[];
+}
 
 const API = 'https://opensubtitles-v3.strem.io/subtitles';
 const HOSTS = /^https:\/\/([a-z0-9-]+\.)*strem\.io\//i;
@@ -65,4 +70,37 @@ export function fetchSubFiles(url: string | null, prefer?: string | null): Promi
     .then((j) => { clearTimeout(t); const l = pickSubs(j, prefer); if (!l.length) cache.delete(url); return l; });
   cache.set(url, p);
   return p;
+}
+
+export type Cue = [start: number, end: number, text: string];
+const secs = (s: string) => {
+  const m = /(?:(\d+):)?(\d{1,2}):(\d{2})[.,](\d{1,3})/.exec(s);
+  return m ? +(m[1] || 0) * 3600 + +m[2] * 60 + +m[3] + +m[4] / 10 ** m[4].length : NaN;
+};
+/** SRT or WebVTT text to cues (as public/frame-options.js reads them in a server's player). */
+export function parseCues(text: string): Cue[] {
+  const out: Cue[] = [];
+  for (const block of text.replace(/\r/g, '').split(/\n\s*\n/)) {
+    const lines = block.split('\n'), i = lines.findIndex((l) => l.includes('-->'));
+    if (i < 0) continue;
+    const [a, z] = lines[i].split('-->').map(secs);
+    const t = lines.slice(i + 1).join('\n').replace(/\{[^}]*\}|<\/?font[^>]*>/gi, '').trim();
+    if (a >= 0 && z > a && t) out.push([a, z, t]);
+  }
+  return out;
+}
+/** How far a file is from this cut: it should end as the video does. */
+export function fitOf(cues: Cue[], duration: number): number {
+  const last = cues.length ? cues[cues.length - 1][1] : 0;
+  return !last ? 1e6 : last > duration + 3 ? 500 + last - duration : duration - last;
+}
+/** The file made for this cut; the first is kept unless another is clearly nearer. */
+export function bestCues(all: Cue[][], duration: number): Cue[] {
+  let b = 0;
+  for (let i = 1; i < all.length; i++) if (fitOf(all[i], duration) < fitOf(all[b], duration) - 4) b = i;
+  return all[b] || [];
+}
+export function loadCues(f: SubFile, duration: number): Promise<Cue[]> {
+  return Promise.all((f.alts?.length ? f.alts : [f.url]).map((u) => fetch(u).then((r) => (r.ok ? r.text() : '')).then(parseCues, () => [])))
+    .then((all) => bestCues(all, duration));
 }

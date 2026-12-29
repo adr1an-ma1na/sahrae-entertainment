@@ -103,7 +103,8 @@
       vids().forEach(function (v) { var d = v.duration; if (d > 0 && d !== Infinity && (!best || d > best.duration)) best = v; });
       return best;
     }
-    function isSub(t) { return t && (t.kind === 'subtitles' || t.kind === 'captions'); }
+    // Not Sahrae's own track, nor a stand-in named "Off" (VidNest keeps one, and it hid Sahrae's list).
+    function isSub(t) { return t && !t.__sahraeOwn && !/^\s*(off|none|disabled?)\s*$/i.test(t.label || '') && (t.kind === 'subtitles' || t.kind === 'captions'); }
     function nativeSubs() {
       var v = main() || vids()[0];
       return v && v.textTracks ? list(v.textTracks).filter(isSub) : [];
@@ -143,11 +144,15 @@
     // Sahrae's own list (services/openSubs, {sahrae:'sub-files'}), offered only when the
     // player has none of its own (owner, 2026-12-09: "each server across board").
     var sahraeSubs = [];
-    function extraSubs() { return subFiles.length ? subFiles : sahraeSubs; }
+    // A player whose list has no English (VidFast had Japanese alone) gets Sahrae's English added.
+    var ENG = /^\s*(en|eng|english)\b/i, GAP = 1000;
+    function engIn(l) { for (var i = 0; i < l.length; i++) if (ENG.test(l[i].label)) return l[i]; return null; }
+    function gapFile(l) { return l.length && !engIn(l) ? engIn(sahraeSubs) : null; }
+    function extraSubs() { var g = gapFile(subFiles); return subFiles.length ? (g ? subFiles.concat([g]) : subFiles) : sahraeSubs; }
     function takeSahraeSubs(l) {
       var out = [];
       (Array.isArray(l) ? l : []).forEach(function (x) {
-        if (x && typeof x.url === 'string' && /^https:\/\//.test(x.url) && typeof x.label === 'string' && x.label.trim() && out.length < 40) out.push({ label: x.label.trim(), url: x.url });
+        if (x && typeof x.url === 'string' && /^https:\/\//.test(x.url) && typeof x.label === 'string' && x.label.trim() && out.length < 40) out.push({ label: x.label.trim(), url: x.url, alts: Array.isArray(x.alts) ? x.alts.filter(function (u) { return typeof u === 'string' && /^https:\/\//.test(u); }).slice(0, 5) : null });
       });
       if (out.length) sahraeSubs = out;
     }
@@ -169,7 +174,7 @@
       var kind = String(x.kind || x.type || '').toLowerCase();
       if (/thumb|chapter|metadata|audio|video|image/.test(kind)) return null;
       if (/\.(m3u8|mp4|jpe?g|png|webp)(\?|$)/i.test(url)) return null;
-      return kind === 'captions' || kind === 'subtitles' || hinted || SUBURL.test(url) ? { url: url, label: label } : null;
+      return kind === 'captions' || kind === 'subtitles' || hinted || (typeof x.display === 'string' && typeof x.language === 'string') || SUBURL.test(url) ? { url: url, label: label } : null;
     }
     function pjsSubs(str) {
       if (typeof str !== 'string' || str.indexOf('[') < 0 || !/\.(vtt|srt)|sub/i.test(str)) return;
@@ -237,6 +242,15 @@
         return xSend.apply(this, arguments);
       };
     } catch (x) {}
+    // A player may unscramble its answers itself (VidFast): the list is then only seen as it is read.
+    try {
+      var parse0 = JSON.parse;
+      JSON.parse = function (s) {
+        var r = parse0.apply(this, arguments);
+        try { if (r && typeof r === 'object' && typeof s === 'string' && s.length < 5e5 && /vtt|srt|subtitle|caption|"display"/i.test(s)) walk(r, false, 0); } catch (x) {}
+        return r;
+      };
+    } catch (x) {}
     // And what the page itself carries: PlayerJS settings and Next.js data in its scripts.
     function pageSubs() {
       try {
@@ -262,7 +276,7 @@
         for (var i = 0; i < lines.length; i++) {
           if (lines[i].indexOf('-->') < 0) continue;
           var p = lines[i].split('-->'), a = secs(p[0]), z = secs(p[1]);
-          var t = lines.slice(i + 1).join('\n').replace(/\{[^}]*\}/g, '').trim();
+          var t = lines.slice(i + 1).join('\n').replace(/\{[^}]*\}|<\/?font[^>]*>/gi, '').trim();
           if (a >= 0 && z > a && t) out.push([a, z, t]);
           return;
         }
@@ -342,21 +356,191 @@
 
     // The list Sahrae offered came from the player's fetches or Sahrae itself, not from
     // the player (report() below): a pick goes on Sahrae's own track on the film.
-    var usingOwn = false;
-    function ownPick(id) {
-      var files = extraSubs(), film = main() || vids()[0];
-      if (!film) return;
-      list(film.textTracks).forEach(function (t) { if (t.__sahraeOwn) t.mode = 'disabled'; });
-      ownOn = id;
-      if (id < 0 || !files[id]) { ownOn = -1; return; }
-      var own = null;
-      list(film.textTracks).forEach(function (t) { if (t.__sahraeOwn && t.label === files[id].label) own = t; });
-      if (!own) { own = film.addTextTrack('subtitles', files[id].label); own.__sahraeOwn = true; }
+    var usingOwn = false, ownFile = null, shift = 0, pickNo = 0;
+    function shiftCues(t) {
+      var by = shift - (t.__sahraeShift || 0);
+      if (!by || !t.cues) return;
+      list(t.cues).forEach(function (c) { try { if (by > 0) { c.endTime += by; c.startTime += by; } else { c.startTime = Math.max(0, c.startTime + by); c.endTime = Math.max(0.1, c.endTime + by); } } catch (x) {} });
+      t.__sahraeShift = shift;
+    }
+    /**
+     * The file made for this very cut: one that ends as the video does. Files for the same
+     * episode run 9 to 16 seconds apart (Black Clover, 2026-12-29). The first is kept unless
+     * another is clearly nearer.
+     */
+    function fitOf(cues, d) { var last = cues.length ? cues[cues.length - 1][1] : 0; return !last ? 1e6 : last > d + 3 ? 500 + last - d : d - last; }
+    // Sahrae's own files are asked of Sahrae: a server's page may not reach the subtitle
+    // library (VidFast's could not, 2026-12-29). The rest come from the player's own addresses.
+    var asked = {};
+    function gotText(u, text) { var l = asked[u]; delete asked[u]; (l || []).forEach(function (f) { f(String(text || '')); }); }
+    function textOf(u) {
+      var mine = sahraeSubs.some(function (s) { return s.url === u || (s.alts || []).indexOf(u) >= 0; });
+      if (!mine) return (fetch0 || window.fetch)(u).then(function (r) { return r.text(); });
+      return new Promise(function (done) {
+        (asked[u] = asked[u] || []).push(done);
+        up({ sahrae: 'sub-text?', url: u });
+        setTimeout(function () { gotText(u, ''); }, 12000);
+      });
+    }
+    function cuesOf(u) { return textOf(u).then(parseSubs).catch(function () { return []; }); }
+    /** A player's Japanese lines, timed to this very video: the ruler the English is laid against. */
+    function rulerFile() { for (var i = 0; i < subFiles.length; i++) if (/^\s*(ja|jpn|japanese)\b/i.test(subFiles[i].label)) return subFiles[i].url; return null; }
+    /**
+     * How a file lies against the ruler: the seconds it must move (`by`), how well it then
+     * covers the same moments, and in how many sixths of the episode it would need another
+     * move (a cut made for adverts). On Black Clover 1 and 52 the right file was a steady
+     * 1.0 s and 3.8 s early (2026-12-29).
+     */
+    function lay(cues, ruler, d) {
+      var HZ = 10, n = Math.ceil(d * HZ), P = 6, REACH = 200, R = new Uint8Array(n), C = new Uint8Array(n + 2 * REACH);
+      function mark(a, l, o) { l.forEach(function (c) { a.fill(1, Math.max(0, Math.round(c[0] * HZ) + o), Math.max(0, Math.round(c[1] * HZ) + o)); }); }
+      mark(R, ruler, 0); mark(C, cues, REACH);
+      var top = -1, by = 0, tops = [], bys = [];
+      for (var q = 0; q < P; q++) { tops.push(-1); bys.push(0); }
+      for (var k = -REACH; k <= REACH; k++) {
+        var H = 0, U = 0;
+        for (q = 0; q < P; q++) {
+          var h = 0, u = 0, z = Math.floor(n * (q + 1) / P);
+          for (var i = Math.floor(n * q / P); i < z; i++) { var c = C[i - k + REACH]; h += R[i] & c; u += R[i] | c; }
+          H += h; U += u;
+          if (u && h / u > tops[q]) { tops[q] = h / u; bys[q] = k; }
+        }
+        if (U && H / U > top) { top = H / U; by = k; }
+      }
+      return { by: by / HZ, cover: top, odd: bys.filter(function (b) { return Math.abs(b - by) > 6; }).length };
+    }
+    function laid(all, ruler, d) {
+      var best = null;
+      all.forEach(function (cues) {
+        if (cues.length < 20) return;
+        var l = lay(cues, ruler, d);
+        if (l.cover < 0.5 || l.odd > 2) return;
+        if (!best || l.odd < best.l.odd || (l.odd === best.l.odd && l.cover > best.l.cover + 0.02)) best = { l: l, cues: cues };
+      });
+      return best && best.cues.map(function (c) { return [Math.max(0, c[0] + best.l.by), Math.max(0.1, c[1] + best.l.by), c[2]]; });
+    }
+    function bestFile(urls, d, english) {
+      var ruler = english && rulerFile();
+      return Promise.all([ruler ? cuesOf(ruler) : []].concat(urls.map(cuesOf))).then(function (all) {
+        var r = all.shift(), fit = null;
+        try { if (r.length > 60 && d > 300 && d < 9000) fit = laid(all, r, d); } catch (x) {}
+        if (fit) return fit;
+        var b = 0;
+        for (var i = 1; i < all.length; i++) if (fitOf(all[i], d) < fitOf(all[b], d) - 4) b = i;
+        return all[b] || [];
+      });
+    }
+    // The lines a player draws itself, out of the way while Sahrae's are up: never two at once.
+    function hushTheirs(on) {
+      try {
+        var el = document.getElementById('sahrae-one-subs');
+        if (!on) { if (el) el.textContent = ''; return; }
+        if (!el) { el = document.createElement('style'); el.id = 'sahrae-one-subs'; (document.head || document.documentElement).appendChild(el); }
+        el.textContent = '.vf-subtitles,.vc-subtitles,.art-subtitle,.plyr__captions,.dplayer-subtitle,.jw-captions,.vjs-text-track-display,.vds-captions,[class*="captions_captions"]{display:none!important}';
+      } catch (x) {}
+    }
+    function ownHide() {
+      ownFile = null;
+      hushTheirs(false);
+      var film = main() || vids()[0];
+      if (film) list(film.textTracks).forEach(function (t) { if (t.__sahraeOwn) t.mode = 'disabled'; });
+    }
+    /** Put a file on Sahrae's own track on the film. */
+    function ownShow(file) {
+      var film = main() || vids()[0];
+      if (!film || !file) return;
+      ownHide();
+      ownFile = file;
+      hushTheirs(true);
+      var name = file.url, own = null;
+      list(film.textTracks).forEach(function (t) { if (t.__sahraeOwn && t.__sahraeFile === name) own = t; });
+      if (!own) { own = film.addTextTrack('subtitles', file.label); own.__sahraeOwn = true; own.__sahraeFile = name; }
       own.mode = 'showing';
-      fill(own, files[id].url);
+      if (own.__sahraeFill) { shiftCues(own); return; }
+      load(own, file, film);
+    }
+    function putCues(t, cues) {
+      var C = window.VTTCue || window.TextTrackCue;
+      try { list(t.cues).forEach(function (c) { t.removeCue(c); }); } catch (x) {}
+      cues.forEach(function (c) { try { t.addCue(new C(c[0], c[1], c[2])); } catch (x) {} });
+      t.__sahraeCues = cues; t.__sahraeShift = 0;
+      shiftCues(t);
+    }
+    function load(own, file, film) {
+      own.__sahraeFill = true;
+      own.__sahraeRuler = ENG.test(file.label) ? rulerFile() : null;
+      bestFile(file.alts && file.alts.length ? file.alts : [file.url], film.duration, ENG.test(file.label)).then(function (cues) {
+        if (!cues.length) {
+          own.__sahraeFill = !!own.__sahraeCues;
+          // No file could be read: the player's own lines come back rather than none at all.
+          if (!own.__sahraeCues && ownFile === file && file.back >= 0) { var back = file.back; ownHide(); ownOn = -1; own.mode = 'disabled'; playerSubs(back); }
+          return;
+        }
+        putCues(own, cues);
+        if (ownFile === file) own.mode = 'showing';
+      });
+    }
+    // A player that tidies tracks away, or a new video element: the pick is put back.
+    setInterval(function () {
+      if (!ownFile) return;
+      var film = main(), on = false;
+      if (!film) return;
+      list(film.textTracks).forEach(function (t) { if (t.__sahraeOwn && t.__sahraeFile === ownFile.url) {
+        on = true;
+        if (t.mode !== 'showing') t.mode = 'showing';
+        // hls.js empties every track as its stream opens; and the Japanese list may come after the pick.
+        if (t.__sahraeCues && !(t.cues && t.cues.length)) putCues(t, t.__sahraeCues);
+        if (t.__sahraeCues && !t.__sahraeRuler && ENG.test(ownFile.label) && rulerFile()) load(t, ownFile, film);
+        else if (!t.__sahraeFill) load(t, ownFile, film);
+      } });
+      if (!on) ownShow(ownFile);
+    }, 2000);
+    /**
+     * English for anime. The player's own English file may be for another cut (VidFast's was
+     * the American TV one, two minutes shorter), so it is weighed with Sahrae's, its own first.
+     */
+    function fitted(label) {
+      var g = engIn(sahraeSubs), u = fileFor(label);
+      if (!ENG.test(label || '')) return null;
+      if (!g || !g.alts || !g.alts.length) return u && rulerFile() ? { label: 'English', url: 'fit:' + u, alts: [u] } : null;
+      return { label: 'English', url: 'fit:' + (u || '') + g.url, alts: (u && g.alts.indexOf(u) < 0 ? [u] : []).concat(g.alts) };
+    }
+    function setShift(tenths) {
+      shift = Math.max(-300, Math.min(300, tenths)) / 10;
+      var film = main() || vids()[0];
+      if (!film) return;
+      // Lines the player draws itself cannot be moved: the same file on Sahrae's own track can.
+      if (shift && !ownFile) {
+        var tr = nativeSubs(), on = tr.filter(function (t) { return t.mode !== 'disabled'; })[0], u = on && fileFor(on.label);
+        if (u && !jw()) { playerSubs(-1); ownShow({ label: on.label, url: u }); return; }
+      }
+      list(film.textTracks).forEach(function (t) { if (t.__sahraeOwn || t.mode === 'showing') shiftCues(t); });
+    }
+    function ownPick(id) {
+      var files = extraSubs();
+      ownHide();
+      ownOn = id >= 0 && files[id] ? id : -1;
+      if (ownOn >= 0) ownShow(fitted(files[id].label) || files[id]);
     }
     function setSubs(id) {
+      var no = ++pickNo;
       if (usingOwn) { ownPick(id); return; }
+      ownHide(); ownOn = -1;
+      if (id >= GAP) { playerSubs(-1); ownOn = id; ownShow(engIn(sahraeSubs)); return; }
+      var o = null, label = '';
+      try { o = read(); } catch (x) {}
+      (o && o.subs || []).forEach(function (s) { if (s.id === id) label = s.label; });
+      var fit = id >= 0 ? fitted(label) : null;
+      if (fit) { fit.back = id; playerSubs(-1); ownOn = id; ownShow(fit); return; }
+      playerSubs(id);
+      // Some players list tracks but undo a pick (VidLink): the same file then goes on Sahrae's own track.
+      if (id >= 0 && !jw() && fileFor(label)) setTimeout(function () {
+        if (no !== pickNo || ownFile) return;
+        var t = nativeSubs()[id];
+        if (t && t.mode === 'disabled') { ownOn = id; ownShow({ label: label, url: fileFor(label) }); }
+      }, 1500);
+    }
+    function playerSubs(id) {
       var p = jw();
       if (p && p.setCurrentCaptions) { p.setCurrentCaptions(id < 0 ? 0 : id); return; }
       var h = hlsNow();
@@ -425,6 +609,9 @@
         usingOwn = true;
         o.subs = extraSubs().map(function (f, i) { return { id: i, label: f.label }; });
         o.sOn = ownOn;
+      } else if (o.subs.length) {
+        if (gapFile(o.subs)) o.subs = o.subs.concat([{ id: GAP, label: 'English' }]);
+        if (ownFile) o.sOn = ownOn;
       }
       try { var mv = main(); o.real = mv && mv.videoHeight > 0 ? mv.videoHeight : 0; } catch (e) { o.real = 0; }
       // One size and nothing else is still said (`real`), so Sahrae can name it.
@@ -694,7 +881,9 @@
         if (d.sahrae === 'set-quality' && typeof d.id === 'number') { viewerPicked = d.id !== -1; try { setQuality(d.id); } catch (x) {} setTimeout(report, 400); }
         else if (d.sahrae === 'set-audio' && typeof d.id === 'number') { try { setAudio(d.id); } catch (x) {} setTimeout(report, 400); }
         else if (d.sahrae === 'set-subs' && typeof d.id === 'number') { try { setSubs(d.id); } catch (x) {} setTimeout(report, 400); }
+        else if (d.sahrae === 'sub-shift' && typeof d.id === 'number') { try { setShift(d.id); } catch (x) {} }
         else if (d.sahrae === 'sub-style' && typeof d.size === 'string') subStyle(d.size);
+        else if (d.sahrae === 'sub-text' && typeof d.url === 'string') gotText(d.url, d.text);
         else if (d.sahrae === 'sub-files') { takeSahraeSubs(d.list); setTimeout(report, 300); }
         else if (d.sahrae === 'seek' && typeof d.to === 'number') { seek(d.to); setTimeout(function () { clock(true); }, 300); }
         else if (d.sahrae === 'options?') { sent = ''; report(); }
@@ -702,7 +891,7 @@
         else if (d.sahrae === 'warm-yes') warm = true;
         else if (d.sahrae === 'boost' && typeof d.g === 'number') boost(d.g);
         else if (d.sahrae === 'sharpen' && typeof d.level === 'number') sharpen(d.level);
-      } else if (d.sahrae === 'frame-options' || d.sahrae === 'frame-clock' || d.sahrae === 'boost-state' || d.sahrae === 'sharpen-state' || d.sahrae === 'frame-touch') {
+      } else if (d.sahrae === 'frame-options' || d.sahrae === 'frame-clock' || d.sahrae === 'boost-state' || d.sahrae === 'sharpen-state' || d.sahrae === 'frame-touch' || d.sahrae === 'sub-text?') {
         up(d);
       } else if (d.sahrae === 'warm?' && warm && e.source) {
         try { e.source.postMessage({ sahrae: 'warm-yes' }, '*'); } catch (x) {}

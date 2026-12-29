@@ -6,14 +6,15 @@ import { trailerAllowed } from '../services/hoverPreviewCore';
 import { useEffect, useState, useRef, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { Capacitor } from '@capacitor/core';
-import { fetchMediaDetails, MediaDetails, getImageUrl, fetchSimilar, MediaItem, SeasonDetails, fetchSeasonDetails, certificationOf, comingOn } from '../services/tmdb';
+import { fetchMediaDetails, fetchSeasonGroup, MediaDetails, getImageUrl, fetchSimilar, MediaItem, SeasonDetails, fetchSeasonDetails, certificationOf, comingOn } from '../services/tmdb';
 import { useWatchProgress } from '../hooks/useWatchProgress';
 import { resumePoint, withStartAt, START_AT_SERVERS } from '../services/resume';
 import SkipButton, { tellClock } from './SkipButton';
 import TvTransport, { type TransportApi } from './ui/TvTransport';
 import { isAnime } from '../services/animeProviders';
 import { loadSegments, type Segment } from '../services/skipSegments';
-import { readTrackPrefs, saveTrackPrefs, trackFor, applyCueStyle, subsWanted, langCode, withSubs, type SubSize } from '../services/trackPrefs';
+import { fetchAnimeSubs } from '../services/animeSubs';
+import { readTrackPrefs, saveTrackPrefs, trackFor, applyCueStyle, subsWanted, langCode, withSubs, offers, readShift, saveShift, shiftLabel, SHIFTS, ANIME_SUB_SERVERS, type SubSize } from '../services/trackPrefs';
 import { useMyList } from '../hooks/useMyList';
 import { loadEq, saveEq, withPreset, PRESET_EXTRAS } from '../services/eq';
 import { haptics } from '../services/haptics';
@@ -33,7 +34,7 @@ import { canPlayClean, resolveFilmStream, relayUrl, cleanFirst, isCleanOn, setCl
 import { isTelevision, tvFocus, tvBackFirst } from '../tv/spatialNavigation';
 import TitleLogo from './ui/TitleLogo';
 import { TvServerStrip, useTvServerStrip } from './ui/TvServerStrip';
-import { NO_START_LIMIT_MS, COUNTDOWN_S, DWELL_MS, QUICK_ABANDON_MS, isPlaybackEvidence, markWorking, markDown, startServer, provenHere, speaks, workedHere } from '../services/serverHealth';
+import { NO_START_LIMIT_MS, COUNTDOWN_S, DWELL_MS, QUICK_ABANDON_MS, isPlaybackEvidence, markWorking, markDown, startServer, provenHere, speaks, workedHere, isRecentlyDown } from '../services/serverHealth';
 import { reportScreen } from '../services/remote';
 import { reportRoomNow } from '../services/room';
 import { useServerPool, fill as fillTemplate, label as poolLabel, type PoolServer, leadCount } from '../services/serverPool';
@@ -224,7 +225,10 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   // left: seconds to an automatic switch; null = only asking (a player that never reports its playback, on the website).
   const [countdown, setCountdown] = useState<{ from: string; to: string; left: number | null } | null>(null);
   const failedServersRef = useRef<string[]>([]);
-  const [switchNotice, setSwitchNotice] = useState<{ from: string; to: string } | null>(null);
+  const [switchNotice, setSwitchNotice] = useState<{ from: string; to: string; why?: 'subs' } | null>(null);
+  // Anime: started on a server known for English subtitles; and the ones tried for this episode.
+  const animeLeadRef = useRef<number | null>(null);
+  const subsTriedRef = useRef<{ key: string; ids: string[] }>({ key: '', ids: [] });
   // What other viewers saw play for this exact title (services/playProof.ts).
   const [crowd, setCrowd] = useState<CrowdChoice>(NO_CROWD);
   const crowdRef = useRef<{ choice: CrowdChoice; rows: ProofRow[] }>({ choice: NO_CROWD, rows: [] });
@@ -570,13 +574,23 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   // Sahrae's own subtitles for what is playing, for any server that offers none (apps).
   const imdb = details?.imdb_id || details?.external_ids?.imdb_id || null;
   const [ownSubs, setOwnSubs] = useState<SubFile[] | null>(null);
+  // Which episode that answer is for: "none" and "not asked yet" must not be mixed up.
+  const ownKey = `${imdb}:${selectedSeason}:${selectedEpisode}`;
+  const [ownFor, setOwnFor] = useState('');
+  const ownAsked = ownFor === ownKey;
   useEffect(() => {
     setOwnSubs(null);
     if (!isOpen || !isPlaying || !canFrameKick() || !currentMediaType) return;
     let live = true;
-    fetchSubFiles(subsUrl(imdb, currentMediaType as 'movie' | 'tv', selectedSeason, selectedEpisode), readTrackPrefs().subs)
-      .then((l) => { if (live) setOwnSubs(l.length ? l : null); });
+    setOwnFor('');
+    const id = currentMediaId;
+    // Anime is numbered and cut differently from copy to copy (services/animeSubs).
+    (currentMediaType === 'tv' && id && isAnime(details)
+      ? fetchAnimeSubs(imdb, details?.seasons || [], selectedSeason, selectedEpisode, () => fetchSeasonGroup(id), readTrackPrefs().subs)
+      : fetchSubFiles(subsUrl(imdb, currentMediaType as 'movie' | 'tv', selectedSeason, selectedEpisode), readTrackPrefs().subs))
+      .then((l) => { if (live) { setOwnSubs(l.length ? l : null); setOwnFor(ownKey); } });
     return () => { live = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, isPlaying, imdb, currentMediaType, selectedSeason, selectedEpisode]);
   const frameChoices = useFrameChoices(() => serverFrameRef.current?.querySelector('iframe'),
     isOpen && isPlaying && !playingTrailer ? `${selectedServer}-${selectedSeason}-${selectedEpisode}-${refreshKey}` : null, ownSubs);
@@ -718,13 +732,21 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   // the provider's own player shows as before.
   const [cleanOn, setCleanOnState] = useState<boolean>(() => isCleanOn());
   const [clean, setClean] = useState<{ state: 'off' | 'resolving' | 'ready' | 'failed'; url?: string; why?: string }>({ state: 'off' });
+  const animeEnglish = isAnime(details) && subsWanted(readTrackPrefs(), details?.original_language, null) === 'english';
+  // VidFast's page also has the Japanese lines, timed to its video, which the English is lined
+  // up against there (frame-options.js, `lay`): anime with English plays on its page.
+  const subsFirst = animeEnglish && SERVERS[selectedServer]?.id === ANIME_SUB_SERVERS[0] ? 'none' : !animeEnglish || (ownSubs || []).some((f) => f.label === 'English') ? 'ok' : ownAsked ? 'none' : 'asking';
   const cleanServer = SERVERS[selectedServer];
   const cleanSrc = cleanServer && currentMediaType && currentMediaId
     ? cleanServer.getUrl(currentMediaType, currentMediaId, selectedSeason, selectedEpisode) : '';
   useEffect(() => {
     if (!nativeShell || !canPlayClean() || !cleanOn || !isOpen || !isPlaying || playingTrailer || !cleanSrc || removedNow) { setClean({ state: 'off' }); return; }
     let live = true;
+    // The stream comes without the page's subtitles. Anime Sahrae has no English file for plays
+    // on the server's own page, which may have them (Black Clover from 1x103, 2026-12-29).
+    if (subsFirst === 'none') { setClean({ state: 'failed', why: 'subtitles are on the server\'s page' }); return; }
     setClean({ state: 'resolving' });
+    if (subsFirst === 'asking') return;
     resolveFilmStream(cleanSrc).then((r) => {
       if (!live) return;
       // Logged so a test run on a device can read why a server fell back.
@@ -732,7 +754,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
       setClean(r.m3u8 ? { state: 'ready', url: relayUrl(r.m3u8, r.referer) } : { state: 'failed', why: r.why });
     });
     return () => { live = false; };
-  }, [cleanSrc, cleanOn, isOpen, isPlaying, playingTrailer, refreshKey, removedNow]);
+  }, [cleanSrc, cleanOn, isOpen, isPlaying, playingTrailer, refreshKey, removedNow, subsFirst]);
 
   // Move on from a server that never started, so the viewer does not have to
   // diagnose it. The failed one is skipped for this title and remembered, and
@@ -985,7 +1007,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
       const uhd = localUhd(uhdKeys(currentMediaType as 'movie' | 'tv', currentMediaId, key), ids) || crowdUhd([...rows, ...seriesRows], ids)[0] || null;
       setUhdHere(uhd);
       // The viewer's own server for this title (where they left it) is kept too.
-      if (manualPickRef.current || resumeServerRef.current || heardRef.current || Date.now() - startedAt > CROWD_FOLLOW_MS) return;
+      if (manualPickRef.current || resumeServerRef.current || heardRef.current || animeLeadRef.current === currentMediaId || Date.now() - startedAt > CROWD_FOLLOW_MS) return;
       setSelectedServer((cur) => {
         // The server that has it in 4K starts it (owner, 2026-11-20), unless it failed here or on Data Saver.
         if (uhd && !dataSaverRef.current && !failedServersRef.current.includes(uhd)) return ids.indexOf(uhd);
@@ -1239,6 +1261,12 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   // The second to start from: only for the episode the title was left on.
   const startAtNow = resumeAt.at && (currentMediaType === 'movie' || (resumeAt.s === selectedSeason && resumeAt.e === selectedEpisode)) ? resumeAt.at : 0;
 
+  // The same second, for a server's player to be moved to if it did not open there (apps).
+  const startAtRef = useRef(0);
+  const startTriesRef = useRef(0);
+  const startSetRef = useRef(0);
+  useEffect(() => { startAtRef.current = startAtNow; startTriesRef.current = 0; startSetRef.current = 0; }, [startAtNow, selectedServer, refreshKey, isPlaying]);
+
   // The clock, as the player reports it: kept in memory as it ticks, written
   // to Continue watching every 30 s and whenever it pauses or closes.
   const notePosition = (position: number, duration: number, now = false) => {
@@ -1281,6 +1309,19 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
       if (!d || typeof d !== 'object' || d.sahrae !== 'frame-clock' || typeof d.t !== 'number') return;
       if (!fromFrame(iframeRef.current?.contentWindow, e.source)) return;
       const dur = typeof d.d === 'number' && d.d !== Infinity ? d.d : 0;
+      // A server that takes a start time but opened at the beginning (VidLink) is moved there, once.
+      const want = startAtRef.current;
+      if (want && dur > 60) {
+        // Asked again until it is there: a player still settling in may drop the first (at most 4 times).
+        const there = d.t >= want - 15 || want >= dur - 30 || ++startTriesRef.current > 4;
+        // Settled once it has held for 6 s: VidLink goes there and then back to the beginning,
+        // and the server just left may still get a word in.
+        if (there) {
+          if (!startSetRef.current) startSetRef.current = Date.now();
+          if (Date.now() - startSetRef.current > 6000 || startTriesRef.current > 4) startAtRef.current = 0;
+        }
+        else { startSetRef.current = 0; try { iframeRef.current?.contentWindow?.postMessage({ sahrae: 'seek', to: want }, '*'); } catch { /* frame gone */ } return; }
+      }
       notePositionRef.current(d.t, dur, d.paused === true);
       tellClock(d.t, dur, d.paused === true);
       // The picture's own clock is the surest word on paused or playing: a server's
@@ -1439,15 +1480,64 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
     const c = liveChoices;
     // A report of the picture's size alone has no sound or subtitles to set yet.
     if (!hasChoices(c) || appliedRef.current === streamKey) return;
-    appliedRef.current = streamKey;
     const prefs = readTrackPrefs();
     const aud = c.audio.length > 1 ? trackFor(c.audio, prefs.audio) : null;
     if (aud !== null && aud !== c.audioOn) c.pickAudio(aud);
     const playing = c.audio.find((x) => x.id === (aud ?? c.audioOn))?.label;
     const sub = trackFor(c.subs, subsWanted(prefs, details?.original_language, playing ? languageKey(playing) : null));
     if (sub !== null && sub !== c.subsOn) c.pickSubs(sub);
+    // A list often fills in stages (sound first, or Japanese before English): looked at again until it has the wanted one.
+    if (sub !== null || !subsWanted(prefs, details?.original_language, playing ? languageKey(playing) : null)) appliedRef.current = streamKey;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [liveChoices, streamKey]);
+  // Subtitles nudged on this title and server before are nudged again.
+  const shiftKey = `${currentMediaType}-${currentMediaId}-${SERVERS[selectedServer]?.id || ''}`;
+  const [subShift, setSubShift] = useState(0);
+  useEffect(() => { setSubShift(readShift(shiftKey)); }, [shiftKey]);
+  const subsShowing = !!liveChoices?.shiftSubs && liveChoices.subsOn !== -1;
+  useEffect(() => {
+    const by = readShift(shiftKey);
+    if (!subsShowing || !by) return;
+    const t = window.setTimeout(() => liveChoices?.shiftSubs?.(by), 2500);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subsShowing, shiftKey, streamKey]);
+  // Anime in Japanese starts on a server with English subtitles (owner, 2026-12-29), unless
+  // the viewer picked a server or left off on one. VidFast takes the language in its
+  // address, so this works on the website too.
+  useEffect(() => {
+    if (!isOpen) { animeLeadRef.current = null; return; }
+    if (!isPlaying || playingTrailer || !animeEnglish || !currentMediaId || animeLeadRef.current === currentMediaId) return;
+    if (manualPickRef.current || resumeServerRef.current || heardRef.current) return;
+    const at = SERVERS.findIndex((sv) => sv.id === ANIME_SUB_SERVERS[0]);
+    if (at < 0 || isRecentlyDown(ANIME_SUB_SERVERS[0]) || failedServersRef.current.includes(ANIME_SUB_SERVERS[0])) return;
+    animeLeadRef.current = currentMediaId;
+    setSelectedServer(at);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, isPlaying, playingTrailer, animeEnglish, currentMediaId]);
+  // Still none once the film plays and Sahrae's own list has been asked: on to the next one that may
+  // have them. Only the apps can see a server's list.
+  const noEnglishHere = animeEnglish && isPlaying && !playingTrailer && videoLoaded && ownAsked && canFrameKick() && !usingClean
+    && !offers(liveChoices?.subs || [], 'english') && !(ownSubs || []).some((f) => f.label === 'English');
+  useEffect(() => {
+    const key = `${currentMediaId}-${selectedSeason}-${selectedEpisode}`;
+    if (subsTriedRef.current.key !== key) subsTriedRef.current = { key, ids: [] };
+    if (!noEnglishHere) return;
+    const t = window.setTimeout(() => {
+      if (manualPickRef.current || !heardRef.current) return;
+      const here = SERVERS[selectedServer]?.id || '', tried = [...subsTriedRef.current.ids, here];
+      subsTriedRef.current.ids = tried;
+      const to = ANIME_SUB_SERVERS.find((id) => !tried.includes(id) && !failedServersRef.current.includes(id) && SERVERS.some((sv) => sv.id === id));
+      if (!to) return;
+      const idx = SERVERS.findIndex((sv) => sv.id === to);
+      const at = lastPosRef.current;
+      if (at && at.position > 5 && at.season === selectedSeason && at.episode === selectedEpisode) setResumeAt({ s: selectedSeason, e: selectedEpisode, at: Math.floor(at.position) });
+      setSwitchNotice({ from: SERVERS[selectedServer].name, to: SERVERS[idx].name, why: 'subs' });
+      setSelectedServer(idx);
+    }, 8000);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noEnglishHere, streamKey, paused]);
   useEffect(() => { applyCueStyle(subSize); }, [subSize]);
   const frameHasChoices = !!frameChoices;
   useEffect(() => {
@@ -1458,7 +1548,13 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
   if (!isOpen || !currentMediaId || !currentMediaType || !details) return null;
   const choices = liveChoices;
   // The viewer's pick is remembered for the next stream.
+  const nudgeSubs = (tenths: number) => {
+    setSubShift(tenths);
+    saveShift(shiftKey, tenths);
+    choices?.shiftSubs?.(tenths);
+  };
   const pickSubs = (c: PlayerChoices, id: number) => {
+    appliedRef.current = streamKey;
     c.pickSubs(id);
     const label = c.subs.find((x) => x.id === id)?.label;
     saveTrackPrefs({ subs: id >= 0 && label ? languageKey(label) : null, subsChosen: true });
@@ -1608,6 +1704,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                         onEnded={() => window.dispatchEvent(new Event(CLEAN_ENDED))}
                         onFail={(why) => { console.info('[sahrae-player]', JSON.stringify({ server: cleanServer?.id, playFailed: why })); setClean({ state: 'failed', why }); }}
                         onChoices={setCleanChoices}
+                        ownSubs={ownSubs}
                         boost={boost}
                         onBoost={setBoostOk}
                         sharpen={isTelevision() ? sharp : 0}
@@ -1786,7 +1883,7 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                         <div className="min-w-0 flex-1">
                           <h4 className="text-sm font-bold text-amber-300">Switched server</h4>
                           <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
-                            {switchNotice.from} didn't start, so you're now on {switchNotice.to}.
+                            {switchNotice.why === 'subs' ? `No English subtitles on ${switchNotice.from}, so you're now on ${switchNotice.to}.` : `${switchNotice.from} didn't start, so you're now on ${switchNotice.to}.`}
                           </p>
                         </div>
                       </div>
@@ -1838,6 +1935,8 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                   onSubs={(id) => choices && pickSubs(choices, id)}
                   onAudio={(id) => choices && pickAudio(choices, id)}
                   onSize={pickSize}
+                  subShift={subShift}
+                  onShift={choices?.shiftSubs ? nudgeSubs : undefined}
                   boost={trackReach ? { value: boost, ok: boostOk, onPick: setBoost } : undefined}
                   picture={trackReach ? { value: sharp, note: sharpNote, onPick: setSharp } : undefined}
                   qualityNote={trackReach ? qualityNote(choices) : undefined}
@@ -2031,6 +2130,17 @@ export default function PlayerModal({ isOpen, onClose, mediaId, mediaType, start
                                 </button>
                               ))}
                             </div>
+                            {choices.shiftSubs && choices.subsOn !== -1 && (<>
+                              <p className="text-xs font-bold uppercase tracking-wider text-zinc-400 mt-3 mb-2">Timing</p>
+                              <div className="flex flex-wrap gap-2">
+                                {SHIFTS.map((t) => (
+                                  <button key={t} onClick={() => nudgeSubs(t)} aria-pressed={subShift === t}
+                                    className={`h-9 px-3 rounded-full text-sm font-bold transition-colors ${subShift === t ? 'bg-white text-black' : 'bg-white/10 text-white hover:bg-white/20'}`}>
+                                    {shiftLabel(t)}
+                                  </button>
+                                ))}
+                              </div>
+                            </>)}
                           </div>
                         )}
                       </div>
