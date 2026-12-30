@@ -45,7 +45,7 @@ eq('then it rests above the horizon', sRest.y.toFixed(3), (hz + SUN_REST).toFixe
 eq('and stays alive while the app builds: still turning', sLater.spin > sRest.spin, true);
 eq('the stars fade as it rises', [s0.stars, sRest.stars], [1, 0.25]);
 const dive = sunState(4, 0.75, hz);
-eq('the dive: the sun fills the screen and turns to light in 0.75 s', [dive.r > 2, dive.white, dive.dune], [true, 1, 0]);
+eq('the ending: a slow step closer, no dive, no white burst (owner, 2026-12-30)', [dive.r > 0.2 && dive.r < 0.25, dive.white < 0.1, dive.dune], [true, true, 1]);
 eq('nothing is white before the dive', sunState(10, -1, hz).white, 0);
 
 console.log('\nthe surface, made once');

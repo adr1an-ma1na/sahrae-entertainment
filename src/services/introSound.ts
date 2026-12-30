@@ -162,7 +162,7 @@ function schedule(c: Ctx, t0: number): void {
   }
 }
 
-/** The dive into the sun: air rushing past, falling. Called as the camera dives. */
+/** The ending: a soft breath of air as the scene dissolves into the app. */
 export function diveSound(): void {
   const c = ctx;
   if (!c || !master || c.state !== 'running') return;
@@ -170,8 +170,8 @@ export function diveSound(): void {
     const t = c.currentTime + 0.01, len = 0.85;
     const s = c.createBufferSource(); s.buffer = noise(c, len + 0.1);
     const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 2.2;
-    bp.frequency.setValueAtTime(5200, t); ramp(bp.frequency, t + len, 420);
-    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); ramp(g.gain, t + 0.22, 0.32); ramp(g.gain, t + len, 0.0001);
+    bp.frequency.setValueAtTime(1800, t); ramp(bp.frequency, t + len, 380);
+    const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); ramp(g.gain, t + 0.3, 0.09); ramp(g.gain, t + len, 0.0001);
     const pan = c.createStereoPanner(); pan.pan.setValueAtTime(-0.5, t); ramp(pan.pan, t + len, 0.5, 'lin');
     s.connect(bp).connect(g).connect(pan).connect(master);
     s.start(t); s.stop(t + len + 0.1);

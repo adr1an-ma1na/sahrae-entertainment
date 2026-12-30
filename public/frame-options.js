@@ -35,6 +35,69 @@
     function up(m) { try { parent.postMessage(m, '*'); } catch (e) {} }
     function vids() { return [].slice.call(document.querySelectorAll('video')); }
 
+    // ── No adverts over the picture (owner, 2026-12-30: a "Confirm you're not a robot" QR
+    // code over Black Clover on VidFast, and the same during football) ──
+    // Their scripts come from throwaway addresses no blocklist can keep up with, but they all
+    // draw the same way: a frame with no address of its own, or a box above everything, pinned
+    // over the film from the very end of the page. Players never do. Taken out as it is added,
+    // before it is ever painted.
+    var AD_WORDS = /not a robot|scan (the|this) qr|qr.?code with your|(click|press|tap) .{0,3}allow|e-?captcha|allow notifications|you('ve| have) won|claim (your|now)|your (device|phone) (is|may be) infected|cash ?flow|18\+ only/i;
+    var TOPMOST = 2147480000;
+    function styleOf(n) { try { return getComputedStyle(n); } catch (e) { return null; } }
+    function sourceless(n) { var s = n.getAttribute('src'); return !s || !/^(https?:)?\/\/|^[/.]|^blob:/i.test(s); }
+    function holdsFilm(n) { return n.tagName === 'VIDEO' || !!(n.querySelector && n.querySelector('video')); }
+    function wordsIn(n) {
+      var s = '';
+      try { s += n.textContent || ''; } catch (e) {}
+      try { if (n.shadowRoot) s += ' ' + n.shadowRoot.textContent; } catch (e) {}
+      try { if (n.tagName === 'IFRAME' && n.contentDocument && n.contentDocument.body) s += ' ' + n.contentDocument.body.textContent; } catch (e) {}
+      return s.slice(0, 4000);
+    }
+    function isAdvert(n) {
+      if (!n || n.nodeType !== 1 || /^(SCRIPT|STYLE|LINK|META|HEAD|BODY|HTML|VIDEO|TRACK|SOURCE|NEXT-ROUTE-ANNOUNCER)$/.test(n.tagName) || holdsFilm(n)) return false;
+      var p = n.parentNode, loose = p === document.body || p === document.documentElement;
+      var st = styleOf(n); if (!st) return false;
+      var pinned = st.position === 'fixed' || st.position === 'absolute', z = +st.zIndex || 0;
+      if (n.tagName === 'IFRAME') {
+        if (!sourceless(n)) return loose && pinned && z >= TOPMOST;
+        if (loose && pinned && (z >= 9999 || st.position === 'fixed')) return true;
+        return AD_WORDS.test(wordsIn(n));
+      }
+      if (!loose) return false;
+      if (pinned && z >= TOPMOST) return true;
+      // An invisible sheet that turns the first press into a visit to the advertiser.
+      if (n.tagName === 'A' && pinned) { var r = n.getBoundingClientRect(); if (r.width > innerWidth * 0.5 && r.height > innerHeight * 0.5) return true; }
+      if (n.querySelector('iframe')) { var fr = n.querySelectorAll('iframe'); for (var i = 0; i < fr.length; i++) if (sourceless(fr[i]) && pinned && z >= 9999) return true; }
+      return pinned && AD_WORDS.test(wordsIn(n));
+    }
+    function takeOut(n) {
+      if (!isAdvert(n)) return;
+      try { if (window.__sahraeAdLog) window.__sahraeAdLog.push(n.outerHTML.slice(0, 160)); } catch (e) {}
+      try { n.remove(); } catch (e) {}
+    }
+    function sweepAds() {
+      try {
+        [document.documentElement, document.body].forEach(function (r) { if (r) [].slice.call(r.children).forEach(takeOut); });
+        [].slice.call(document.querySelectorAll('iframe')).forEach(takeOut);
+      } catch (e) {}
+    }
+    try {
+      new MutationObserver(function (l) {
+        for (var i = 0; i < l.length; i++) {
+          var m = l[i];
+          if (m.type === 'attributes') { if (m.target.tagName === 'IFRAME' || m.target.parentNode === document.body || m.target.parentNode === document.documentElement) takeOut(m.target); continue; }
+          for (var j = 0; j < m.addedNodes.length; j++) {
+            var n = m.addedNodes[j];
+            if (n.nodeType === 1 && (n.tagName === 'IFRAME' || m.target === document.body || m.target === document.documentElement)) takeOut(n);
+          }
+        }
+      }).observe(document, { childList: true, subtree: true, attributes: true, attributeFilter: ['style', 'class', 'src'] });
+      // What is written into a box after it is added (its words) is seen here.
+      setInterval(sweepAds, 700);
+    } catch (e) {}
+    // The other half of the "click Allow" trick: no player may ask to send notifications.
+    try { if (window.Notification) window.Notification.requestPermission = function (cb) { if (typeof cb === 'function') cb('denied'); return Promise.resolve('denied'); }; } catch (e) {}
+
     // ── hls.js, which most of these players are built on ──
     var instances = [];
     function watch(H) {
@@ -49,17 +112,13 @@
         };
       } catch (e) {}
     }
-    try {
-      if (window.Hls) watch(window.Hls);
-      else {
-        var held;
-        Object.defineProperty(window, 'Hls', {
-          configurable: true, enumerable: true,
-          get: function () { return held; },
-          set: function (v) { held = v; watch(v); },
-        });
-      }
-    } catch (e) {}
+    // Looked for, never put there: a player that asks `'Hls' in window` was told yes and handed
+    // nothing, so PPV's matches died with "error 104153" in the apps (2026-12-30). A player
+    // that starts between two looks is noted by its coreComponents, below.
+    var looks = 0, look = setInterval(function () {
+      try { if (window.Hls) watch(window.Hls); } catch (e) {}
+      if (++looks > 300 || (window.Hls && window.Hls.prototype && window.Hls.prototype.__sahraeSeen)) clearInterval(look);
+    }, 100);
 
     // VidCore and VidFast pack hls.js inside their own code, so window.Hls is never set
     // and their sizes (4K to 480p) could not be listed (owner, 2026-12-19: "that button is

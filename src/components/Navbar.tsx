@@ -132,7 +132,7 @@ export default function Navbar({ activeTab, setActiveTab, onPlay }: NavbarProps)
             </button>
             
             {isNotificationsOpen && (
-              <div className="absolute right-0 mt-4 w-80 md:w-96 glass rounded-xl shadow-2xl overflow-hidden z-50">
+              <div className="animate-in fade-in zoom-in-95 origin-top-right absolute right-0 mt-4 w-80 md:w-96 glass rounded-xl shadow-2xl overflow-hidden z-50">
                 <div className="p-4 border-b border-white/10 flex items-center justify-between bg-zinc-950/50">
                   <h3 className="font-bold text-white">Notifications</h3>
                   <div className="flex gap-2">

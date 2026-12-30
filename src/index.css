@@ -24,6 +24,7 @@
 @import "tailwindcss";
 
 @theme {
+  --default-transition-timing-function: cubic-bezier(.32, .72, 0, 1);
   --color-zinc-950: var(--zinc-950);
   --color-zinc-900: var(--zinc-900);
   --color-zinc-800: var(--zinc-800);
@@ -925,9 +926,8 @@
     --m3-md: 12px;
     --m3-lg: 16px;
     --m3-xl: 28px;
-    /* Material's standard easing; replaces the bespoke "premium" curve so
-       motion matches the rest of the system. */
-    --ease-premium: cubic-bezier(0.2, 0, 0, 1);
+    /* The curve of Apple's sheets (owner, 2026-12-30: motion "like Apple's"); springs: --spring. */
+    --ease-premium: cubic-bezier(0.32, 0.72, 0, 1);
     --radius-card: var(--m3-md);
   }
 
@@ -1365,13 +1365,58 @@ html.tv-mode [data-tv-noring] button:focus { box-shadow: 0 0 0 3px rgb(255 255 2
 /* Room under the sign-in form for the privacy card while it is up (phones). */
 @media (max-width: 767px) { html.consent-open .signin-page { padding-bottom: 9rem; } }
 
+/* ── Motion (owner, 2026-12-30: "replicate how Apple does theirs ... more premium") ──
+   Things move as if they had weight: springs, not timed slides. --spring gives a little and
+   settles (what you press, what lands); --spring-smooth settles without passing its mark
+   (pages, sheets). Old web views without linear() get the nearest curve. */
+:root { --spring: cubic-bezier(.3, 1.25, .4, 1); --spring-smooth: cubic-bezier(.32, .72, 0, 1); }
+@supports (animation-timing-function: linear(0, 1)) {
+  :root {
+    --spring: linear(0, 0.0368, 0.126, 0.2423, 0.3678, 0.4905, 0.6031, 0.7015, 0.7842, 0.8514, 0.904, 0.944, 0.9731, 0.9933, 1.0066, 1.0146, 1.0186, 1.0199, 1.0194, 1.0177, 1.0154, 1.0129, 1.0105, 1.0082, 1.0062, 1.0045, 1.0031, 1.002, 1);
+    --spring-smooth: linear(0, 0.0418, 0.1362, 0.2511, 0.3681, 0.4774, 0.5743, 0.6575, 0.727, 0.7843, 0.8307, 0.8678, 0.8974, 0.9207, 0.9389, 0.9531, 0.9641, 0.9726, 0.9792, 0.9842, 0.988, 0.9909, 0.9931, 0.9948, 0.9961, 0.9971, 0.9978, 0.9984, 1);
+  }
+}
+/* Windows, sheets, menus and messages arriving. 58 places asked for this by name and nothing
+   answered, so they snapped onto the screen. Only the start is given: each settles into its own
+   look, and carries no transform once there (fixed things inside stay anchored to the screen). */
+@keyframes arrive { from { opacity: var(--in-o, 1); transform: translate3d(var(--in-x, 0), var(--in-y, 0), 0) scale(var(--in-s, 1)); } }
+@keyframes arrive-fade { from { opacity: 0; } }
+.animate-in { animation: arrive .5s var(--spring-smooth) backwards; }
+.animate-in > * { --in-o: 1; --in-s: 1; --in-x: 0; --in-y: 0; }
+.animate-in.fade-in { --in-o: 0; }
+.animate-in.zoom-in, .animate-in.zoom-in-95 { --in-s: .94; }
+.animate-in.zoom-in { --in-s: .6; animation-timing-function: var(--spring); }
+.animate-in.slide-in-from-bottom-2 { --in-y: 10px; } .animate-in.slide-in-from-bottom-4 { --in-y: 22px; } .animate-in.slide-in-from-bottom-8 { --in-y: 40px; }
+.animate-in.slide-in-from-top-2 { --in-y: -10px; } .animate-in.slide-in-from-right-2 { --in-x: 12px; }
+/* A dim layer behind a window only fades. */
+.animate-in.fixed.inset-0:not([class*="slide-in"]):not([class*="zoom-in"]) { animation: arrive-fade .3s ease-out backwards; }
+/* On a phone a sheet rises from below the screen's edge. */
+@media (max-width: 639px) { .animate-in.slide-in-from-bottom-4.rounded-t-3xl { --in-y: 100%; } }
+/* Pressed: it gives under the finger at once, and springs back. */
+@media (hover: none), (pointer: fine) {
+  :where(button, [role="button"], a.btn, .poster-card):where(:not(.fixed):not(.absolute):not(:disabled):not([data-no-press])) { transition: scale .45s var(--spring); }
+  :where(button, [role="button"]):where(:not(.fixed):not(.absolute):not(:disabled):not([data-no-press])):active { scale: .96; transition-duration: .1s; }
+}
+.transition-colors { transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, scale; }
+/* The phone's tab bar: one pill that glides to the tab you choose. */
+.tab-pill { position: absolute; top: .5rem; left: 0; height: 2rem; display: flex; justify-content: center; pointer-events: none; transition: transform .5s var(--spring); }
+html.tv-mode .animate-in { animation-duration: .3s; }
+html.low-gfx .animate-in { animation: arrive-fade .14s ease-out backwards; }
+html.low-gfx .tab-pill { transition: none; }
+@media (prefers-reduced-motion: reduce) {
+  .animate-in, .animate-in.zoom-in { animation: arrive-fade .15s ease-out backwards; }
+  .tab-pill, :where(button, [role="button"]) { transition: none; }
+  :where(button, [role="button"]):active { scale: none; }
+}
+
 /* A section appearing. No transform: see App.tsx. */
 /* 3D (owner, 2026-11-17): the new section swings in from behind. The fill is
    `backwards` only, so once it has arrived the page carries no transform and a
    fixed overlay inside it (the Sports player) is anchored to the screen again;
    the transform lasts the half second of the swing. */
-@keyframes tab-in { from { opacity: 0; transform: perspective(1400px) translate3d(2.5%, 0, -220px) rotateY(9deg); } to { opacity: 1; transform: none; } }
-.tab-in { animation: tab-in 0.55s cubic-bezier(.22, 1, .36, 1) backwards; transform-origin: 0% 40%; }
+/* 2026-12-30 (owner: motion "like Apple's"): no swing any more. It comes forward a touch and settles. */
+@keyframes tab-in { from { opacity: 0; transform: translate3d(0, 10px, 0) scale(.988); } }
+.tab-in { animation: tab-in 0.5s var(--spring-smooth) backwards; transform-origin: 50% 30vh; }
 @media (prefers-reduced-motion: reduce) { .tab-in { animation: none; } }
 /* A TV: a shorter swing with depth only (a turned page is a lot to redraw); weak phones: the fade. */
 @keyframes tab-in-tv { from { opacity: 0; transform: perspective(1400px) translate3d(0, 0, -160px); } to { opacity: 1; transform: none; } }
@@ -1390,11 +1435,11 @@ html.low-gfx .tab-in { animation: tab-fade 0.14s ease-out backwards; }
   content: ''; position: absolute; inset: 0; border-radius: inherit; z-index: -1; transform-origin: 50% 0;
   background: linear-gradient(180deg, var(--logo-hi) 0%, var(--gold-300) 34%, var(--gold-500) 62%, color-mix(in srgb, var(--gold-500) 68%, var(--logo-deep)) 100%);
   box-shadow: inset 0 1px 0 rgba(255,255,255,.55), 0 3px 0 color-mix(in srgb, var(--gold-500) 45%, #000), 0 10px 22px -10px rgb(var(--acc-rgb) / .7);
-  animation: nav-slab .55s cubic-bezier(.22, 1, .36, 1);
+  animation: nav-slab .5s var(--spring);
 }
-.nav-on > svg { animation: nav-icon .7s cubic-bezier(.22, 1, .36, 1); }
-@keyframes nav-slab { from { opacity: 0; transform: rotateX(-82deg) translateY(-25%); } 55% { opacity: 1; } to { opacity: 1; transform: none; } }
-@keyframes nav-icon { from { transform: perspective(200px) rotateY(-180deg) scale(.8); } to { transform: perspective(200px) rotateY(0) scale(1); } }
+.nav-on > svg { animation: nav-icon .5s var(--spring); }
+@keyframes nav-slab { from { opacity: 0; transform: scale(.92); } }
+@keyframes nav-icon { from { transform: scale(.82); } }
 @media (prefers-reduced-motion: reduce) { .nav-on::before, .nav-on > svg { animation: none; } }
 
 /* ── The sidebar's artwork: a wall of hieroglyphics (ui/SideArt.tsx, ui/Glyphs.tsx;
@@ -1853,36 +1898,38 @@ a:focus-visible {
 .hz-word { position: relative; margin: 0; font-family: var(--font-ui, 'Outfit'), system-ui, sans-serif; font-weight: 900; line-height: 1; white-space: nowrap;
   font-size: clamp(3rem, calc(10 * var(--s)), 11rem); letter-spacing: -0.05em; text-indent: 0;
   background: linear-gradient(180deg, var(--logo-1) 0%, var(--logo-2) 55%, var(--logo-3) 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent;
-  opacity: 0; transform: translateY(.06em) scale(1.14); will-change: transform, opacity;
-  animation: hz-land 1s cubic-bezier(.16, 1, .3, 1) 1.25s forwards; }
+  opacity: 0; transform: scale(1.05); will-change: transform, opacity;
+  animation: hz-land 1.5s cubic-bezier(.22, .8, .2, 1) 1.25s forwards; }
+/* The name comes into focus (owner, 2026-12-30: "like Apple's"): a still, already blurred copy
+   gives way to the sharp one. Only its opacity changes; the blur is drawn once. */
+.hz-soft { position: absolute; inset: 0; -webkit-text-fill-color: var(--logo-1); color: var(--logo-1); filter: blur(calc(1.1 * var(--s))); will-change: opacity; animation: hz-focus 1.1s cubic-bezier(.3, 0, .3, 1) 1.3s forwards; }
 /* A phone held upright: the sun and its light sized by the screen's width, the name further below. */
 @media (orientation: portrait) {
   .hz-word { font-size: 18vw; }
   .hz-halo { width: 120vw; height: 120vw; bottom: -60vw; margin-left: -60vw; }
   .hz-title { top: calc(var(--hz) + 9vw); gap: 3vw; }
-  .hz-rule { width: 50vw; }
   .hz-sub { font-size: 2.6vw; }
   .hz-hello { font-size: 4vw; }
 }
 /* The sweep of light: a narrow soft-edged window travels across the name over
    a still, brighter copy that moves back by as much, so the light passes over
    still letters. Both move together (same timing), nothing is redrawn. */
-.hz-sheenwin { position: absolute; top: 0; bottom: 0; left: 0; width: 18%; overflow: hidden; pointer-events: none; transform: translateX(-100%); will-change: transform;
+.hz-sheenwin { position: absolute; top: 0; bottom: 0; left: 0; width: 40%; overflow: hidden; pointer-events: none; transform: translateX(-100%); will-change: transform;
   -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 45%, #000 55%, transparent 100%); mask-image: linear-gradient(90deg, transparent 0%, #000 45%, #000 55%, transparent 100%);
-  animation: hz-win .95s cubic-bezier(.45, 0, .25, 1) 1.9s forwards; }
-.hz-sheen { position: absolute; top: 0; left: 0; width: 555.56%; white-space: nowrap; letter-spacing: inherit; transform: translateX(18%); will-change: transform;
+  animation: hz-win 1.45s cubic-bezier(.4, 0, .2, 1) 1.45s forwards; }
+.hz-sheen { position: absolute; top: 0; left: 0; width: 250%; white-space: nowrap; letter-spacing: inherit; transform: translateX(40%); will-change: transform;
   background: linear-gradient(180deg, #fff 0%, color-mix(in srgb, var(--logo-hi) 55%, #fff) 60%, var(--logo-hi) 100%); -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent; opacity: .92;
-  animation: hz-unwin .95s cubic-bezier(.45, 0, .25, 1) 1.9s forwards; }
-.hz-rule { width: calc(26 * var(--s)); height: 1px; transform: scaleX(0); will-change: transform; background: linear-gradient(90deg, transparent, rgb(var(--acc-rgb) / .7), transparent);
-  animation: hz-rule 1s cubic-bezier(.22, 1, .36, 1) 1.7s forwards; }
+  animation: hz-unwin 1.45s cubic-bezier(.4, 0, .2, 1) 1.45s forwards; }
 .hz-sub { font-family: var(--font-ui, 'Outfit'), system-ui, sans-serif; text-transform: uppercase; font-size: max(.62rem, calc(1.15 * var(--s)));
-  font-weight: 600; letter-spacing: .7em; text-indent: .7em; color: var(--zinc-400); opacity: 0; transform: translateY(40%); will-change: transform, opacity;
-  animation: hz-rise .9s cubic-bezier(.22, 1, .36, 1) 1.85s forwards; }
+  font-weight: 500; letter-spacing: .52em; text-indent: .52em; color: var(--zinc-400); opacity: 0; transform: translateY(30%); will-change: transform, opacity;
+  animation: hz-rise 1.1s cubic-bezier(.22, .8, .2, 1) 1.7s forwards; }
 /* The welcome, by name (SplashIntro welcomeLine). */
 .hz-hello { margin: calc(.3 * var(--s)) 0 0; font-family: var(--font-ui, 'Outfit'), system-ui, sans-serif; font-weight: 400; font-size: max(.95rem, calc(1.7 * var(--s))); letter-spacing: .01em;
-  color: var(--zinc-200); opacity: 0; transform: translateY(35%); will-change: transform, opacity; animation: hz-rise .9s cubic-bezier(.22, 1, .36, 1) 2.05s forwards; }
+  color: var(--zinc-200); opacity: 0; transform: translateY(35%); will-change: transform, opacity; animation: hz-rise 1s cubic-bezier(.22, .8, .2, 1) 1.9s forwards; }
 .hz-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(120% 95% at 50% 55%, transparent 55%, rgba(0, 0, 0, .55) 100%); }
 [data-mode="light"] .hz-vignette { background: radial-gradient(120% 95% at 50% 55%, transparent 60%, color-mix(in srgb, var(--zinc-600) 30%, transparent) 100%); }
+/* 2026-12-30 (owner: "like Apple's"): no dive or burst any more. The camera eases a little
+   closer, the name lets go, and the scene dissolves into the app. Before that: */
 /* The ending (owner, 2026-11-17: "like Netflix"): the camera dives into the sun,
    the name flies past, light bursts from the sun's point and the app shows
    through as the scene clears. A burst growing and a scene fading: both run
@@ -1890,29 +1937,29 @@ a:focus-visible {
 .hz-flash { position: absolute; left: 50%; top: var(--hz); width: calc(12 * var(--s)); height: calc(12 * var(--s)); margin: calc(-6 * var(--s)) 0 0 calc(-6 * var(--s)); border-radius: 50%; pointer-events: none;
   background: radial-gradient(circle, color-mix(in srgb, var(--logo-hi) 40%, #fff) 0%, rgb(var(--acc-rgb) / .75) 30%, rgb(var(--acc2-rgb) / .3) 55%, transparent 72%);
   opacity: 0; transform: scale(0); will-change: transform, opacity; }
-.hz-out { animation: hz-clear .85s cubic-bezier(.6, 0, .4, 1) forwards; }
-.hz-out .hz-scene { animation: hz-dive .85s cubic-bezier(.7, 0, .3, 1) forwards; }
-.hz-out .hz-title { animation: hz-fly .7s cubic-bezier(.55, 0, .6, .2) forwards; }
+.hz-out { animation: hz-clear .85s cubic-bezier(.45, 0, .2, 1) forwards; }
+.hz-out .hz-scene { animation: hz-dive .85s cubic-bezier(.45, 0, .2, 1) forwards; }
+.hz-out .hz-title { animation: hz-fly .5s cubic-bezier(.4, 0, .4, 1) forwards; }
 .hz-out .hz-flash { animation: hz-burst .85s cubic-bezier(.5, 0, .3, 1) forwards; }
-@keyframes hz-clear { 0%, 35% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
-@keyframes hz-dive { from { transform: scale(1.03); } to { transform: scale(3.4); } }
-@keyframes hz-fly { to { transform: scale(2.6); opacity: 0; } }
-@keyframes hz-burst { 0% { opacity: 0; transform: scale(.2); } 40% { opacity: 1; } 100% { opacity: 0; transform: scale(28); } }
+@keyframes hz-clear { 0%, 12% { opacity: 1; } 100% { opacity: 0; visibility: hidden; } }
+@keyframes hz-dive { from { transform: scale(1.03); } to { transform: scale(1.14); } }
+@keyframes hz-fly { to { transform: scale(1.04); opacity: 0; } }
+@keyframes hz-burst { 0% { opacity: 0; transform: scale(.2); } 40% { opacity: .3; } 100% { opacity: 0; transform: scale(9); } }
 
 @keyframes hz-push { from { transform: scale(1); } to { transform: scale(1.03); } }
 @keyframes hz-starsout { to { opacity: 0; } }
-@keyframes hz-spark { 0% { transform: scale(0); } 45% { transform: scale(1.4); } 100% { transform: scale(.6); } }
+@keyframes hz-spark { 0% { transform: scale(0); } 60% { transform: scale(.8); } 100% { transform: scale(.5); } }
 @keyframes hz-draw { to { transform: scaleX(1); } }
 @keyframes hz-bloom { 30% { opacity: 1; } to { opacity: .7; transform: scaleX(1); } }
-@keyframes hz-streak { 30% { opacity: .9; transform: scaleX(1); } to { opacity: .25; transform: scaleX(1.3); } }
+@keyframes hz-streak { 30% { opacity: .35; transform: scaleX(1); } to { opacity: .12; transform: scaleX(1.3); } }
 @keyframes hz-dawn { to { opacity: 1; transform: scaleY(1); } }
 @keyframes hz-spill { to { opacity: 1; transform: scaleX(1); } }
 @keyframes hz-halo { to { opacity: 1; transform: translateY(0); } }
 @keyframes hz-sun { to { transform: translateY(-68%); } }
-@keyframes hz-land { 0% { opacity: 0; transform: translateY(.06em) scale(1.14); } 35% { opacity: 1; } 100% { opacity: 1; transform: none; } }
-@keyframes hz-win { to { transform: translateX(556%); } }
+@keyframes hz-land { 0% { opacity: 0; transform: scale(1.05); } 45% { opacity: 1; } 100% { opacity: 1; transform: none; } }
+@keyframes hz-focus { to { opacity: 0; } }
+@keyframes hz-win { to { transform: translateX(250%); } }
 @keyframes hz-unwin { to { transform: translateX(-100%); } }
-@keyframes hz-rule { to { transform: scaleX(1); } }
 @keyframes hz-rise { to { opacity: 1; transform: none; } }
 @keyframes hz-out { to { opacity: 0; transform: scale(1.03); visibility: hidden; } }
 @keyframes hz-fadein { from { opacity: 0; } to { opacity: 1; } }
@@ -1936,6 +1983,10 @@ a:focus-visible {
 .hz-sun3d { background: var(--zinc-950); }
 .hz-sun3d .hz-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
 .hz-sun3d .hz-scene { background: none; }
+/* Out of sight until the scene begins: the first launch measures the graphics chip with the sun
+   filling the screen, which showed as a white flash (2026-12-30). */
+.hz-sun3d .hz-canvas { transition: opacity .4s ease; }
+.hz-sun3d:not(.hz-go) .hz-canvas { opacity: 0; }
 /* While a slow device prepares the sun: the first light on the horizon, never a dead black screen.
    It lies behind the sun's canvas, which covers it with its first frame. */
 .hz-sun3d:not(.hz-go)::before { content: ''; position: absolute; left: -20%; right: -20%; top: calc(var(--hz) - 22vmin); height: 44vmin; opacity: 0; pointer-events: none;

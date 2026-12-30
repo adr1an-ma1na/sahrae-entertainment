@@ -27,7 +27,8 @@ export default function BottomTabBar({ activeTab, setActiveTab }: { activeTab: s
     <nav aria-label="Sahrae" className="phone-tabs frieze-host md:hidden fixed bottom-0 left-0 right-0 z-[90] glass border-t border-white/10 pb-[env(safe-area-inset-bottom)]">
       {/* The sidebar's hieroglyphs, as a frieze along the bar (owner, 2026-11-19). */}
       <GlyphFrieze litX={litX} />
-      <div className="flex items-stretch">
+      <div className="relative flex items-stretch">
+        {lit >= 0 && <span className="tab-pill" aria-hidden style={{ width: `${100 / PHONE_TABS.length}%`, transform: `translateX(${lit * 100}%)` }}><span className="w-16 h-8 rounded-full bg-amber-700" /></span>}
         {PHONE_TABS.map((x) => {
           const Icon = ICONS[x.id];
           const active = on === x.id;
@@ -35,8 +36,8 @@ export default function BottomTabBar({ activeTab, setActiveTab }: { activeTab: s
           return (
             <button key={x.id} onClick={() => { haptics.tap(); setActiveTab(tabTarget(x.id, activeTab, last.current)); }}
               aria-current={active ? 'page' : undefined} tabIndex={0} data-tv-focusable
-              className={`flex-1 min-w-0 flex flex-col items-center gap-1 pt-2 pb-1.5 transition-colors ${active ? 'text-zinc-100' : 'text-zinc-400'}`}>
-              <span className={`flex items-center justify-center w-16 h-8 rounded-full transition-all duration-200 ${active ? 'bg-amber-700 text-amber-100 scale-100' : 'scale-95'}`}>
+              className={`relative flex-1 min-w-0 flex flex-col items-center gap-1 pt-2 pb-1.5 transition-colors ${active ? 'text-zinc-100' : 'text-zinc-400'}`}>
+              <span className={`flex items-center justify-center w-16 h-8 rounded-full transition-colors duration-200 ${active ? 'text-amber-100' : ''}`}>
                 {avatar
                   ? <img src={avatar} alt="" className={`w-6 h-6 rounded-full object-cover ${active ? 'ring-2 ring-amber-200' : 'opacity-85'}`} />
                   : <Icon className="w-[22px] h-[22px]" strokeWidth={active ? 2.4 : 2} />}

@@ -986,7 +986,7 @@ export default function App() {
       <div className="aurora-bg isolate min-h-screen text-zinc-50 font-sans selection:bg-amber-500/30 transition-colors duration-300">
         {synced
           ? <SplashIntro onShown={() => setIntroShown(true)} name={activeProfile.name} profileId={activeProfile.id} />
-          : <div className="fixed inset-0 z-[200]" style={{ background: '#050302' }} aria-hidden />}
+          : <div className="fixed inset-0 z-[200] bg-zinc-950" aria-hidden />}
         <RemotePanel />
         <WatchParty />
         <PartyHost />
@@ -1013,8 +1013,8 @@ export default function App() {
           />
 
           <main className="pb-28 md:pb-0">
-            {/* The new section draws at once and swings in from depth (index.css
-                .tab-in, 2026-11-17). Its transform lasts only the swing (fill:
+            {/* The new section draws at once and settles forward (index.css
+                .tab-in, 2026-12-30). Its transform lasts only the arrival (fill:
                 backwards), so fixed overlays inside it (the Sports player) are
                 anchored to the screen once it has arrived. */}
             {screens().map(([tab, made]) => (

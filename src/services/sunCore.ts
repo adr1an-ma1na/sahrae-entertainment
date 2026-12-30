@@ -81,7 +81,7 @@ export function horizonY(w: number, h: number): number {
 const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
 const seg = (t: number, a: number, b: number) => clamp01((t - a) / (b - a));
 const easeOut = (x: number) => 1 - (1 - x) ** 3;
-const easeIn = (x: number) => x * x * x;
+const easeInOut = (x: number) => x * x * (3 - 2 * x);
 const mix = (a: number, b: number, k: number) => a + (b - a) * k;
 
 /** The scene's times, in seconds (introSound HIT = 1.25 s, when SAHRAE lands). */
@@ -104,8 +104,8 @@ export interface SunState {
  * Arrival: the sun rises from behind the dunes (nearly up when the name lands
  * at 1.25 s, at rest by 1.9 s) while the stars fade. Then it holds, alive: it
  * keeps turning and its surface keeps moving for as long as the app needs to
- * build the home page. The dive: the camera falls into the sun, which fills
- * the screen and turns to light as the app comes in.
+ * build the home page. The ending: the camera steps a little closer while the
+ * scene dissolves into the app.
  */
 export function sunState(t: number, o: number, hzY: number): SunState {
   const rise = easeOut(seg(t, SUN_TIMES.riseFrom, SUN_TIMES.riseTo));
@@ -113,11 +113,13 @@ export function sunState(t: number, o: number, hzY: number): SunState {
   let r = mix(0.17, 0.19, seg(t, 0, 3));
   const zoom = Math.min(1.06, 1 + 0.03 * seg(t, 0, 3.15) + 0.004 * Math.max(0, t - 3.15));
   let corona = seg(t, 0.3, 1.4), stars = 1 - 0.75 * seg(t, 0.6, 2.2);
-  let dune = 1, drop = 0, white = 0, x = 0;
+  const x = 0, dune = 1;
+  let drop = 0, white = 0;
   if (o >= 0) {
-    const dv = easeIn(seg(o, 0, SUN_TIMES.dive));
-    x = 0; y = mix(y, 0, dv); r = mix(r, 2.8, dv);
-    drop = dv * 0.6; dune = 1 - seg(o, 0.05, 0.45); white = seg(o, 0.4, SUN_TIMES.dive);
+    // A slow step closer (owner, 2026-12-30: "like Apple's"), while the page dissolves over it.
+    const dv = easeInOut(seg(o, 0, SUN_TIMES.dive));
+    y += 0.03 * dv; r *= 1 + 0.16 * dv;
+    drop = dv * 0.05; white = 0.06 * dv;
     corona = Math.max(corona, dv); stars *= 1 - dv;
   }
   return { x, y, r, corona, stars, spin: 0.6 + t * 0.22, dune, drop, white, zoom };
@@ -263,13 +265,14 @@ void main(){
   float ang = atan(d.y, d.x);
   if (h < 3.0) {
     float str = N(vec2(ang / TAU * 3.0, h * 0.35 - uT * 0.03)).g;
-    col += uGlow * (exp(-h * 7.5) * 1.15 + exp(-h * 2.1) * 0.34 * (0.45 + str)) * uCorona;
+    col += uGlow * (exp(-h * 7.5) * 1.15 + exp(-h * 2.1) * 0.36 * (0.72 + 0.45 * str)) * uCorona;
   }
   col += uGlow2 * 0.1 * exp(-L * 1.3) * uCorona;
 #ifndef LITE
   if (L > r && h < 0.2) {
-    float pr = N(vec2(ang / TAU * 8.0, h * 1.6 - uT * 0.05)).b;
-    col += mix(uGlow2, uSunLo, 0.5) * smoothstep(0.6, 0.8, pr) * (1.0 - h / 0.2) * 1.3 * uCorona;
+    // A thin, uneven glow at the edge. (Cut-out flames read as clip-art, 2026-12-30.)
+    float pr = N(vec2(ang / TAU * 8.0, h * 0.5 - uT * 0.03)).b;
+    col += mix(uGlow2, uSunLo, 0.5) * smoothstep(0.1, 1.0, pr) * exp(-h * 24.0) * (1.0 - h / 0.2) * 0.9 * uCorona;
   }
 #endif
   if (L < r * 1.01) {
@@ -282,16 +285,19 @@ void main(){
     float lat = n.y;
     float big = N(vec2(lon * 2.0, lat * 0.6 + 0.5)).b;
     float med = N(vec2(lon * 4.0 + uT * 0.006, lat * 1.3)).g;
-    float gran = N(vec2(lon * 16.0, lat * 5.0 + uT * 0.015)).r;
+    float gran = N(vec2(lon * 16.0, lat * 8.0 + uT * 0.015)).r;
 #ifndef LITE
-    gran = gran * 0.65 + N(vec2(lon * 32.0 - uT * 0.02, lat * 10.0)).r * 0.35;
+    gran = gran * 0.65 + N(vec2(lon * 32.0 - uT * 0.02, lat * 16.0)).r * 0.35;
 #endif
-    float f = clamp(big * 0.8 + med * 0.4 + gran * 0.5 - 0.25, 0.0, 1.45);
+    // Fine grain over broad, faint light: a surface, not clouds.
+    float f = clamp(0.55 + (big - 0.5) * 0.42 + (med - 0.5) * 0.3 + (gran - 0.5) * 0.5, 0.0, 1.2);
     float fc = clamp(f, 0.0, 1.0);
-    vec3 s = mix(mix(uSunLo, uSunMid, clamp(fc * 2.0, 0.0, 1.0)), uSunHi, clamp(fc * 2.0 - 1.0, 0.0, 1.0)) + mix(uSunHi, vec3(1.0), 0.7) * f * f * f * 0.55;
+    vec3 s = mix(mix(uSunLo, uSunMid, clamp(fc * 2.0, 0.0, 1.0)), uSunHi, clamp(fc * 2.0 - 1.0, 0.0, 1.0)) + mix(uSunHi, vec3(1.0), 0.7) * f * f * f * 0.22;
     float mu = z / r;
-    vec3 disc = s * (0.34 + 0.66 * pow(mu, 0.55)) * 2.3;
-    disc.gb *= 0.9 + 0.1 * mu;
+    // A white-gold heart, deepening to the theme's own gold at the edge, as a low sun does.
+    // Squared, so the colour survives the softening below instead of washing out like a moon.
+    float k = pow(mu, 0.75);
+    vec3 disc = mix(uSunLo * uSunLo * uSunLo * 1.6, s * s * s * 1.9, 0.1 + 0.9 * k) + mix(uSunHi, vec3(1.0), 0.3) * k * k * k * 0.4;
     col = mix(col, disc, 1.0 - smoothstep(r * 0.993, r, L));
   }
   // The theme's sky, warmed toward its glow round the horizon.

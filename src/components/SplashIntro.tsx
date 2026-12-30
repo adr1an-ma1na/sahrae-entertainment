@@ -10,7 +10,11 @@ import { duneClip, startSoftSun } from '../services/softSun';
  * desert dawn and its sun kept). Darkness and the last stars; a spark on the
  * horizon opens into a line of gold; the sky warms from the horizon up while
  * the sun crests behind it with a long light streak; then SAHRAE lands in
- * gold over a thin rule and ENTERTAINMENT, and the viewer is welcomed.
+ * gold over ENTERTAINMENT, and the viewer is welcomed.
+ *
+ * Quieter (owner, 2026-12-30: "replicate how Apple does theirs"): the name comes into
+ * focus rather than dropping in, one soft light passes over it, and the ending is a
+ * slow step closer that dissolves into the app, not a dive and a burst.
  *
  * Every moving part is its own layer, moved by transform or opacity only, so
  * the graphics chip does the work (one SVG with moving shapes stuttered on a
@@ -330,8 +334,7 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
           <div className="hz-plane" style={at(140)}>
             <div className="hz-title">
               {/* The sweep of light: a window moving over a still, brighter copy of the name. */}
-              <h1 className="hz-word">{WORD}{!plain && <span className="hz-sheenwin"><span className="hz-sheen">{WORD}</span></span>}</h1>
-              <div className="hz-rule" />
+              <h1 className="hz-word">{WORD}{!plain && <span className="hz-soft">{WORD}</span>}{!plain && <span className="hz-sheenwin"><span className="hz-sheen">{WORD}</span></span>}</h1>
               <span className="hz-sub">Entertainment</span>
               {hello && <p className="hz-hello">{hello}</p>}
             </div>
@@ -339,7 +342,7 @@ export default function SplashIntro({ onShown, name, profileId }: { onShown?: ()
         </div>
       </div>
       <div className="hz-vignette" />
-      {/* The ending: light bursting from the sun, opening onto the app. */}
+      {/* The ending: a breath of light from the sun as the scene dissolves. */}
       <div className="hz-flash" />
     </div>
   );
