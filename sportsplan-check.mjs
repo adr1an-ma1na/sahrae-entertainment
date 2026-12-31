@@ -52,5 +52,7 @@ eq('a waiting feed says when its picture is in', helper.includes("up({ sahrae: '
 eq('nothing loads by itself on mobile data', view.includes("isTelevision() || line === 'wifi' || line === 'ethernet'"), true);
 eq('out of sight it cannot be reached or counted', view.includes("'aria-hidden': true, inert: true") && view.includes('if (!pre) noteSportsWatch(m);'), true);
 eq('a refresh does not blank the list', view.includes('if (!readStaleCache()) setLoading(true);'), true);
+eq('a feed out of sight is asked to play', /iframe\[name="sahrae-warm"\]'\) \|\| \[\]\) if \(!readyRef[^\n]+tellFrame\(f, 'play'\)/.test(view), true);
+eq('an event the source still lists as on is kept', view.includes("if (m.live && m.id.startsWith('ppv-')) return true;"), true);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

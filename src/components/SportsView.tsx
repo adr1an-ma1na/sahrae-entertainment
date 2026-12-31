@@ -1196,6 +1196,10 @@ export default function SportsView() {
       if (!m.date) return true;          // no time → keep (always-on / unknown)
       if (m.date > now) return true;     // upcoming
       
+      // PPV gives each event its own end time, and `live` follows it: a long night of
+      // fights is still on after the usual four hours.
+      if (m.live && m.id.startsWith('ppv-')) return true;
+
       const dur = SPORT_DURATION_MS[m.category] ?? 3 * HR;
       // If typical duration has elapsed, definitely ended
       if (now - m.date > dur) return false;
@@ -1480,6 +1484,14 @@ export default function SportsView() {
   useEffect(() => {
     setReady((r) => { const keep = new Set([...r].filter((id) => { const u = playingRef.current?.sources.find((s) => s.id === id)?.url; return !!u && (u === warmUrl || u === activeUrl); })); return keep.size === r.size ? r : keep; });
   }, [warmUrl, activeUrl]);
+  // A feed out of sight is asked to play like the one on screen (the helper keeps it silent and
+  // holds its first picture). Without it some players never started: 17 s of waiting for nothing.
+  useEffect(() => {
+    if (!warmUrl && !pre) return;
+    const nudge = () => { for (const f of sportFrameRef.current?.querySelectorAll<HTMLIFrameElement>('iframe[name="sahrae-warm"]') || []) if (!readyRef.current.has(f.dataset.feed || '')) tellFrame(f, 'play'); };
+    const timers = [700, 1500, 2500, 4000, 6000, 9000, 13000].map((ms) => window.setTimeout(nudge, ms));
+    return () => timers.forEach((x) => window.clearTimeout(x));
+  }, [warmUrl, pre, activeUrl]);
   const warmServer = (i: number) => {
     window.clearTimeout(stripWarmTimer.current);
     stripWarmTimer.current = window.setTimeout(() => { if (canWarm()) setWarmUrl(warmable(i)); }, 120);
