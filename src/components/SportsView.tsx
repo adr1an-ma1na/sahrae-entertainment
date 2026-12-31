@@ -1,21 +1,21 @@
 import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { noteSportsWatch, takePendingMatch, MATCH_PENDING } from '../services/notify';
-import { Trophy, Play, X, Maximize, Loader2, Radio, Tv, Clapperboard, Search, ShieldCheck, AlertCircle, ExternalLink, AlertTriangle, MousePointer2, Shield } from 'lucide-react';
+import { Play, X, Maximize, Minimize, Radio, Tv, Clapperboard, Search, ShieldCheck, AlertCircle, ExternalLink, MousePointer2, Shield } from 'lucide-react';
 import type HlsT from 'hls.js';
 import { useHls } from '../services/hlsLoader';
 import { Capacitor } from '@capacitor/core';
 import { haptics } from '../services/haptics';
 import { playerSandbox, isShieldOn } from '../services/adShield';
 import {
-  DEFAULT_CONFIG, markFailure, needsCheck, nextStream, rankFeeds,
+  DEFAULT_CONFIG, markFailure, needsCheck, rankFeeds,
   type FailureReason, type Stream,
 } from '../services/sportsStreams';
 import { buildStreams, validateStream, metrics } from '../services/streamValidation';
-import { loadSportsFeed, sourcesById, fetchStreamsFor, type Feed, type FeedEvent } from '../services/sportsFeed';
+import { loadSportsFeed, readStaleCache, sourcesById, fetchStreamsFor, type Feed, type FeedEvent } from '../services/sportsFeed';
 import { hostOf } from '../services/sportsStreams';
 import { suppressPopups } from '../services/popupGuard';
 import { lockLandscape, unlockOrientation } from '../services/fullscreen';
-import { tapCenterOf, canTap, canFrameKick, tellFrame, isFramePlaying, isFrameStalled } from '../services/nativeTap';
+import { tapCenterOf, canTap, canFrameKick, tellFrame, isFramePlaying, isFrameStalled, isFrameReady } from '../services/nativeTap';
 import { TvServerStrip, useTvServerStrip } from './ui/TvServerStrip';
 import { useFrameChoices } from '../hooks/useFrameChoices';
 import { fetchProof, reportPlay } from '../services/playProof';
@@ -27,6 +27,8 @@ import TvPointer from './TvPointer';
 import { isTelevision, tvFocus } from '../tv/spatialNavigation';
 import { competitionOf, isTeamSport, knownBadge, findBadge } from '../services/sportBadges';
 import { readAudioFormat, bestAudioTrack, upscaleDecision, bestHeight, type AudioFormat } from '../services/streamQuality.ts';
+import SportsFeeds, { MatchCover } from './SportsFeeds';
+import { orderFeeds, groupFeeds, nextFeed, isLowData, describeFeed, siteMarks, markSite, rivalWins, whenOf, RIVAL_AFTER_MS } from '../services/sportsPlan';
 import { gpuReport } from '../services/gpu.ts';
 import { attachUpscaler } from '../services/upscaler.ts';
 
@@ -140,6 +142,10 @@ function fallbackChannels(sport: string): Channel[] {
   return out;
 }
 
+/** Cards a section shows before "Show all". */
+const SECTION_CARDS = 12;
+/** A match loaded before it is opened waits this long for the press. */
+const PRE_HOLD_MS = 45_000;
 /** How long the titles stay on a full-screen match on a TV, and after an arrow press brings them back. */
 const TV_TITLES_MS = 500;
 const TV_TITLES_BACK_MS = 3500;
@@ -599,24 +605,31 @@ interface Playing {
   failed: Set<string>;
   /** Every source was asked and none had a stream for this match. */
   noFeeds?: boolean;
+  /** Loading out of sight because it is likely to be opened: not on screen, silent, nothing counts it as watched. */
+  pre?: boolean;
+  /** The match itself, for its crests and artwork. */
+  event?: FeedEvent;
   /** Kick-off (ms) for a match that has not started: the header shows it instead of "Live". */
   startsAt?: number;
 }
 
 export default function SportsView() {
   const [tab, setTab] = useState<'events' | 'channels'>('events');
-  const [feed, setFeed] = useState<Feed | null>(null);
-  const [loading, setLoading] = useState(true);
+  // The last schedule at once, while the new one loads.
+  const [feed, setFeed] = useState<Feed | null>(() => readStaleCache());
+  const [loading, setLoading] = useState(() => !readStaleCache());
   const [error, setError] = useState(false);
 
   const [sport, setSport] = useState('all');
   const [search, setSearch] = useState('');
-  const [playing, setPlaying] = useState<Playing | null>(null);
+  /** The match in the player, on screen or loading out of sight (`pre`). */
+  const [held, setPlaying] = useState<Playing | null>(null);
+  const playing = held && !held.pre ? held : null;
   // Mirror of `playing` for callbacks that must read current state WITHOUT
   // doing so inside a setState updater (React may run those more than once,
   // which duplicates network probes).
   const playingRef = useRef<Playing | null>(null);
-  playingRef.current = playing;
+  playingRef.current = held;
   const playerRef = useRef<HTMLDivElement>(null);
   const [isSandboxed, setIsSandboxed] = useState(false);
   const [showAdNotice, setShowAdNotice] = useState(false);
@@ -675,6 +688,9 @@ export default function SportsView() {
       return;
     }
 
+    // The website only: the app blocks pop-ups itself, so there is no advert tab to close, and
+    // a touch on the player brought this over the match.
+    if (Capacitor.isNativePlatform()) return;
     const handleBlur = () => {
       setTimeout(() => {
         if (document.activeElement instanceof HTMLIFrameElement) {
@@ -698,11 +714,12 @@ export default function SportsView() {
    * last-known-good behaviour all live in that module now.
    */
   const load = useCallback(async () => {
-    setLoading(true);
+    // Quietly when there is already a schedule: the list went blank every three minutes.
+    if (!readStaleCache()) setLoading(true);
     setError(false);
     const data = await loadSportsFeed();
     if (data.events.length) setFeed(data);
-    else setError(true);
+    else if (!readStaleCache()) setError(true);
     setLoading(false);
   }, []);
 
@@ -874,11 +891,19 @@ export default function SportsView() {
     });
   }, []);
 
-  const openEvent = (m: FeedEvent, initialServerIdx?: number) => {
+  const openEvent = (m: FeedEvent, initialServerIdx?: number, pre = false) => {
+    const now = playingRef.current;
+    // Already loading out of sight: only show it.
+    if (now?.pre && !pre && now.event?.id === m.id && now.sources.length) {
+      noteSportsWatch(m);
+      playingRef.current = { ...now, pre: false };
+      setPlaying((p) => (p ? { ...p, pre: false } : p));
+      return;
+    }
     const tokens = eventTokens(m);
     // How Sahrae learns the teams and sports to tell this viewer about (services/notify.ts).
-    noteSportsWatch(m);
-    
+    if (!pre) noteSportsWatch(m);
+
     // ONLY the embeds the feed actually published.
     //
     // This used to pad the list with URLs invented from the event id
@@ -888,7 +913,7 @@ export default function SportsView() {
     // "the event says it starts at 8 but nothing plays" complaint: the app was
     // manufacturing links it had no reason to believe in. If there are no
     // embeds, we say so instead ("No stream for this match yet").
-    const rawEmbeds = m.embeds && m.embeds.length > 0 ? orderByProof([...m.embeds], hostOf, feedProofRef.current) : [];
+    const rawEmbeds = m.embeds && m.embeds.length > 0 ? orderFeeds(orderByProof([...m.embeds], hostOf, feedProofRef.current).map((url) => ({ url, label: m.feeds?.find((f) => f.url === url)?.label })), (f) => hostOf(f.url), siteMarks(), Date.now()).map((f) => f.url) : [];
 
     // When the API can give us the real per-stream list, do NOT also seed a
     // server from the feed's constructed URL. That placeholder is what showed up
@@ -906,7 +931,7 @@ export default function SportsView() {
     );
 
     const idx = initialServerIdx !== undefined && initialServerIdx < sources.length ? initialServerIdx : 0;
-    const opened = { title: matchTitle(m), tokens, sources, idx, failed: new Set<string>(), noFeeds: sources.length === 0 && !(sourcesById.get(m.id)?.length), startsAt: !eventIsLive(m) && m.date > Date.now() ? m.date : undefined };
+    const opened: Playing = { pre, event: m, title: matchTitle(m), tokens, sources, idx, failed: new Set<string>(), noFeeds: sources.length === 0 && !(sourcesById.get(m.id)?.length), startsAt: !eventIsLive(m) && m.date > Date.now() ? m.date : undefined };
     // checkStream reads the ref: point it at this match now, or the checks below
     // find nothing and the player waits on "Getting the stream ready" for ever.
     playingRef.current = opened;
@@ -1074,7 +1099,10 @@ export default function SportsView() {
       failed.add(current.id);
 
       metrics.failovers++;
-      const next = nextStream(sources, current.id, failed, now);
+      markSite(current.source, false);
+      // One that is loaded and waiting goes before one that would start cold.
+      const waiting = sources.find((s) => s.id !== current.id && !failed.has(s.id) && readyRef.current.has(s.id));
+      const next = waiting || nextFeed(sources, current.id, failed, now);
       if (!next) {
         // Every feed has failed once. Sitting on a dead one is the worst answer
         // mid-match: go round again from the one that failed longest ago, since
@@ -1240,33 +1268,40 @@ export default function SportsView() {
     [activeEvents],
   );
 
-  // Organised into shelves: Live Now first (grouped internally by sport), then grouped by sport.
+  // By when: on now, about to start, then the days (owner, 2026-12-30: better organised).
+  // The sport is what the tabs above are for.
   const eventGroups = useMemo(() => {
-    const order = ['football', 'basketball', 'fight', 'motor-sports', 'tennis', 'cricket', 'american-football', 'baseball', 'hockey', 'golf', 'rugby'];
-    const live = visible.filter((m) => eventIsLive(m));
-    const groups: { title: string; live?: boolean; events: FeedEvent[] }[] = [];
-    const channels247 = visible.filter(isChannelEvent);
-    if (sport === 'all') {
-      const liveMatches = live.filter((m) => !isChannelEvent(m));
-      if (liveMatches.length) groups.push({ title: 'Live Now', live: true, events: liveMatches });
-      const byCat = new Map<string, FeedEvent[]>();
-      for (const m of visible) {
-        if (eventIsLive(m) || isChannelEvent(m)) continue;
-        if (!byCat.has(m.category)) byCat.set(m.category, []);
-        byCat.get(m.category)!.push(m);
-      }
-      const cats = Array.from(byCat.keys()).sort((a, b) => (order.indexOf(a) < 0 ? 99 : order.indexOf(a)) - (order.indexOf(b) < 0 ? 99 : order.indexOf(b)));
-      for (const c of cats) groups.push({ title: SPORT_LABELS[c] || c, events: byCat.get(c)! });
-      if (channels247.length) groups.push({ title: '24/7 sports channels', live: true, events: channels247 });
-    } else if (sport === 'live') {
-      groups.push({ title: 'Live Now', live: true, events: visible });
-    } else {
-      if (live.length) groups.push({ title: 'Live Now', live: true, events: live });
-      const rest = visible.filter((m) => !eventIsLive(m));
-      if (rest.length) groups.push({ title: 'Upcoming', events: rest });
+    const now = Date.now();
+    const titles: Record<string, string> = { live: 'Live now', soon: 'Starting soon', today: 'Today', tomorrow: 'Tomorrow', later: 'Coming up' };
+    const by = new Map<string, FeedEvent[]>();
+    for (const m of visible) {
+      if (isChannelEvent(m)) continue;
+      const k = whenOf(m.date, eventIsLive(m), now);
+      by.set(k, [...(by.get(k) || []), m]);
     }
+    const groups: { key: string; title: string; live?: boolean; events: FeedEvent[] }[] = [];
+    for (const k of ['live', 'soon', 'today', 'tomorrow', 'later']) {
+      const list = by.get(k);
+      if (!list) continue;
+      if (k !== 'live') list.sort((a, b) => a.date - b.date || Number(!!b.popular) - Number(!!a.popular));
+      groups.push({ key: k, title: titles[k], live: k === 'live', events: list });
+    }
+    const always = visible.filter(isChannelEvent);
+    if (always.length) groups.push({ key: 'channels', title: '24/7 sports channels', live: true, events: always });
     return groups;
-  }, [visible, sport]);
+  }, [visible]);
+  /** Sections opened out past their first cards. */
+  const [opened, setOpened] = useState<Set<string>>(() => new Set());
+  const countOf = useMemo(() => {
+    const n: Record<string, number> = {};
+    for (const m of activeEvents) {
+      if (!showAllFixtures && !(m.embeds?.length)) continue;
+      n.all = (n.all || 0) + 1;
+      n[m.category] = (n[m.category] || 0) + 1;
+      if (eventIsLive(m) && !isChannelEvent(m)) n.live = (n.live || 0) + 1;
+    }
+    return n;
+  }, [activeEvents, showAllFixtures]);
 
   // The spotlight: the most-watched live match with a feed, else the next big one.
   const featured = useMemo(() => {
@@ -1283,7 +1318,7 @@ export default function SportsView() {
     const live = eventIsLive(m);
     const rgb = accentOf(m.category);
     return (
-      <section key={'spot-' + m.id} onClick={() => openEvent(m)} onKeyDown={(e) => { if (e.key === 'Enter') openEvent(m); }}
+      <section key={'spot-' + m.id} {...likely(m)} onClick={() => openEvent(m)} onKeyDown={(e) => { if (e.key === 'Enter') openEvent(m); }}
         tabIndex={0} data-tv-focusable data-tv-initial role="button" aria-label={`Watch ${matchTitle(m)}`}
         className="dark spot group relative mb-10 overflow-hidden rounded-[28px] border border-white/10 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 min-h-[300px] md:min-h-[380px] isolate">
         {m.poster && <img src={m.poster} alt="" decoding="async" className="spot-poster absolute inset-0 -z-20 w-full h-full object-cover scale-105 opacity-45 group-hover:scale-110 transition-transform duration-[1200ms] ease-out" />}
@@ -1300,8 +1335,7 @@ export default function SportsView() {
               <span className="px-2.5 py-1 rounded-full bg-white/10 backdrop-blur text-white text-[11px] font-bold tabular">{formatEventDateTime(m.date)}</span>
             )}
             <span className="px-2.5 py-1 rounded-full text-[11px] font-bold uppercase tracking-[0.14em] text-white/90 bg-black/30 backdrop-blur border border-white/10">{competitionOf(m)?.name || m.league || SPORT_LABELS[m.category] || m.category}</span>
-            <span className="ml-auto hidden sm:inline text-[10px] font-semibold uppercase tracking-[0.22em] text-white/45">Featured match</span>
-          </div>
+                      </div>
 
           {home?.name && away?.name && isTeamSport(m.category) ? (
             <div className="flex items-center justify-center gap-4 md:gap-14 py-4">
@@ -1333,7 +1367,7 @@ export default function SportsView() {
             <span className="inline-flex items-center justify-center gap-2 px-6 py-3 rounded-full font-bold text-sm text-amber-950 bg-gradient-to-b from-amber-300 to-amber-500 shadow-[0_10px_30px_-8px_rgb(var(--acc-rgb)/0.7)] group-hover:from-amber-200 group-hover:to-amber-400 transition-colors self-start">
               <Play className="w-4 h-4 fill-current" /> {live ? 'Watch live' : 'Open match'}
             </span>
-            <span className="text-xs text-white/55">{(m.embeds?.length || 0) > 1 ? `${m.embeds!.length} feeds · ` : ''}HD where offered · switches feed by itself if one drops</span>
+            <span className="text-xs text-white/60">{(() => { const n = (m.feeds || []).filter((f) => !isLowData(f)).length || m.embeds?.length || 0; return n > 1 ? `${n} feeds, the sharpest first` : ''; })()}</span>
           </div>
         </div>
       </section>
@@ -1346,7 +1380,7 @@ export default function SportsView() {
     const hasFeed = (m.embeds?.length || 0) > 0;
     const rgb = accentOf(m.category);
     return (
-      <div key={m.id} onClick={() => openEvent(m)} onKeyDown={(e) => { if (e.key === 'Enter') openEvent(m); }} tabIndex={0} data-tv-focusable role="button" aria-label={matchTitle(m)}
+      <div key={m.id} {...likely(m)} onClick={() => openEvent(m)} onKeyDown={(e) => { if (e.key === 'Enter') openEvent(m); }} tabIndex={0} data-tv-focusable role="button" aria-label={matchTitle(m)}
         className="group relative overflow-hidden rounded-2xl p-4 md:p-5 cursor-pointer flex flex-col gap-4 h-full bg-gradient-to-b from-white/[0.06] to-white/[0.015] border border-white/[0.07] hover:border-amber-400/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_18px_40px_-18px_rgba(0,0,0,0.9)]">
         <div aria-hidden className="pointer-events-none absolute -top-16 -right-16 w-40 h-40 rounded-full opacity-0 group-hover:opacity-100 transition-opacity duration-500" style={{ background: `radial-gradient(circle, rgba(${rgb},0.22), transparent 70%)` }} />
         <div className="flex items-center justify-between gap-2">
@@ -1397,7 +1431,8 @@ export default function SportsView() {
     );
   };
 
-  const activeSrc = playing ? playing.sources[playing.idx] : undefined;
+  const activeSrc = held ? held.sources[held.idx] : undefined;
+  const pre = !!held?.pre;
   const activeUrl = activeSrc?.url;
   const isEmbedUrl = activeUrl ? (!activeUrl.includes('.m3u8') && activeSrc?.kind === 'server') : false;
 
@@ -1424,6 +1459,27 @@ export default function SportsView() {
     return p && s?.url && s.kind === 'server' && !s.url.includes('.m3u8') && s.status !== 'offline' && s.url !== p.sources[p.idx]?.url ? s.url : null;
   };
   const stripWarmTimer = useRef(0);
+  /** Feeds with their first picture in, waiting out of sight. */
+  const [ready, setReady] = useState<Set<string>>(() => new Set());
+  const readyRef = useRef(ready);
+  readyRef.current = ready;
+  /** The chosen feed's picture is moving. */
+  const [showing, setShowing] = useState(false);
+  const [slow, setSlow] = useState(false);
+  /** Measured picture sizes, by address: what a feed really sends, not what its site says. */
+  const [heights, setHeights] = useState<Record<string, number>>({});
+  const idOfFrame = (e: MessageEvent): string | null => {
+    for (const f of sportFrameRef.current?.querySelectorAll<HTMLIFrameElement>('iframe') || []) if (isFrameReady(e, f)) return f.dataset.feed || null;
+    return null;
+  };
+  useEffect(() => {
+    const onReady = (e: MessageEvent) => { const id = idOfFrame(e); if (id) setReady((r) => (r.has(id) ? r : new Set(r).add(id))); };
+    window.addEventListener('message', onReady);
+    return () => window.removeEventListener('message', onReady);
+  }, []);
+  useEffect(() => {
+    setReady((r) => { const keep = new Set([...r].filter((id) => { const u = playingRef.current?.sources.find((s) => s.id === id)?.url; return !!u && (u === warmUrl || u === activeUrl); })); return keep.size === r.size ? r : keep; });
+  }, [warmUrl, activeUrl]);
   const warmServer = (i: number) => {
     window.clearTimeout(stripWarmTimer.current);
     stripWarmTimer.current = window.setTimeout(() => { if (canWarm()) setWarmUrl(warmable(i)); }, 120);
@@ -1458,14 +1514,22 @@ export default function SportsView() {
 
   useEffect(() => {
     setSportPointer(false);
+    setShowing(false);
+    setSlow(false);
     setWarmUrl((w) => (!activeUrl || w === activeUrl ? null : w));
     if (!activeUrl || !isEmbedUrl) return;
     const frame = sportPicture;
+    const startedAt = Date.now();
+    if (pre) {
+      // Out of sight: a feed with no picture by now gives way before anyone taps.
+      const t = window.setTimeout(() => { const s = playingRef.current?.sources[playingRef.current.idx]; if (playingRef.current?.pre && s && !readyRef.current.has(s.id)) failoverFrom('PLAYBACK_STALL', false); }, NO_PICTURE_AFTER_DROP_MS);
+      return () => window.clearTimeout(t);
+    }
     // Already waiting out of sight: sound on, and on with the match.
     tellFrame(frame(), 'wake');
     // The website cannot see inside the feed's page: it goes full screen once
     // the page has loaded (the iframe's onLoad, below), or after 6 s if that was missed.
-    if (!canTap()) { const t = window.setTimeout(() => goFullRef.current(), 6000); return () => clearTimeout(t); }
+    if (!canTap()) { const t = window.setTimeout(() => { setShowing(true); goFullRef.current(); }, 6000); return () => clearTimeout(t); }
     const pointerOut = () => document.documentElement.classList.contains('tv-pointer');
     let playing = false;
     let warmNext = 0;
@@ -1490,11 +1554,15 @@ export default function SportsView() {
         if (isFrameStalled(e, frame())) { giveWay(); return; }
         if (isFramePlaying(e, frame()) && !playing) {
           playing = true;
+          setShowing(true);
+          markSite(hostOf(activeUrl), true);
           goFullRef.current();
           afterDrop.current = false;
           lastResorts.current = 0;
           heldUp = window.setTimeout(() => { const host = feedServerId(hostOf(activeUrl)); if (host.length > 1) reportPlay(FEED_PROOF_KEY, host, true); }, HELD_UP_MS);
-          if (!isTelevision() && !isLiteDevice() && canWarm()) warmNext = window.setTimeout(() => {
+          // A TV or a weak phone puts the second one away: one player at a time.
+          if (isTelevision() || isLiteDevice()) setWarmUrl(null);
+          else if (canWarm()) warmNext = window.setTimeout(() => {
             const p = playingRef.current;
             if (!p) return;
             for (let n = 1; n < p.sources.length; n++) {
@@ -1505,6 +1573,28 @@ export default function SportsView() {
         }
       };
       window.addEventListener('message', onMsg);
+      // Two feeds at once: when the first has shown nothing in a moment, the next best loads
+      // out of sight, and whichever has a picture is what you see (24 s to a picture before,
+      // 18 of them waiting for a feed that never came; 2026-12-30).
+      let rival: Stream | null = null;
+      const race = window.setInterval(() => {
+        const p = playingRef.current;
+        if (playing || !p || p.startsAt || pointerOut()) { if (playing) window.clearInterval(race); return; }
+        const waited = Date.now() - startedAt;
+        if (!rival && waited >= RIVAL_AFTER_MS) {
+          setSlow(true);
+          if (!canWarm()) return;
+          const cur = p.sources[p.idx];
+          const n = cur && nextFeed(p.sources, cur.id, p.failed, Date.now());
+          if (n?.url && n.kind === 'server' && !n.url.includes('.m3u8') && !p.failed.has(n.id)) { rival = n; setWarmUrl(n.url); }
+        }
+        if (rival && rivalWins(waited, playing, readyRef.current.has(rival.id), isLowData(rival))) {
+          window.clearInterval(race);
+          markSite(hostOf(activeUrl), false);
+          const idx = p.sources.findIndex((s) => s.id === rival!.id);
+          if (idx >= 0) { playingRef.current = { ...p, idx }; setPlaying((q) => (q ? { ...q, idx } : q)); }
+        }
+      }, 250);
       const timers = [
         ...[0, 250, 700, 1500, 5000, 9000].map((ms) => setTimeout(() => { if (!playing) tellFrame(frame(), 'play'); }, ms)),
         setTimeout(() => { const el = sportFrameRef.current; if (!playing && el && !pointerOut()) tapCenterOf(el, isTelevision() ? el : null); }, 15000),
@@ -1512,7 +1602,7 @@ export default function SportsView() {
           // With somewhere else to go, a feed gets 18 s to show a picture, not 30.
           : (playingRef.current?.sources.length || 0) > 1 ? NO_PICTURE_WITH_OTHERS_MS : NO_PICTURE_MS),
       ];
-      return () => { window.removeEventListener('message', onMsg); timers.forEach(clearTimeout); window.clearTimeout(warmNext); window.clearTimeout(heldUp); };
+      return () => { window.removeEventListener('message', onMsg); window.clearInterval(race); timers.forEach(clearTimeout); window.clearTimeout(warmNext); window.clearTimeout(heldUp); };
     }
     // An older WebView, no helper: taps, while the app has seen no video.
     // ('sahrae:embed-media' also fires for a player that only preloads, so
@@ -1526,7 +1616,7 @@ export default function SportsView() {
     }, ms));
     timers.push(setTimeout(() => goFullRef.current(), 4500));
     return () => { window.removeEventListener('sahrae:embed-media', onStream); timers.forEach(clearTimeout); };
-  }, [activeUrl, isEmbedUrl, feedReload]);
+  }, [activeUrl, isEmbedUrl, feedReload, pre]);
 
   // A TV: Up at the top of the picture brings the servers.
   const strip = useTvServerStrip(!!playing && !!activeUrl && isTelevision(), sportFrameRef);
@@ -1539,8 +1629,16 @@ export default function SportsView() {
 
   // Every feed's address is looked up and connected to as soon as the match
   // opens: a slow first connection is most of a cold switch on a mobile line.
-  const feedOrigins = (playing?.sources || []).flatMap((s) => {
-    try { return s.url && s.kind === 'server' ? [new URL(s.url).origin] : []; } catch { return []; }
+  useEffect(() => {
+    const h = sportChoices?.real;
+    if (h && activeUrl) setHeights((m) => (m[activeUrl] === h ? m : { ...m, [activeUrl]: h }));
+  }, [sportChoices?.real, activeUrl]);
+  // Only what is still in the page can be waiting.
+  useEffect(() => { if (!held) setReady(new Set()); }, [!held]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Before one is opened, the sites of what is on now.
+  const feedOrigins = (held ? held.sources.map((s) => (s.kind === 'server' ? s.url || s.embed : undefined)) : visible.filter((m) => eventIsLive(m)).slice(0, 12).map((m) => m.embeds?.[0])).flatMap((u) => {
+    try { return u ? [new URL(u).origin] : []; } catch { return []; }
   }).filter((o, i, all) => all.indexOf(o) === i).slice(0, 8).join(' ');
   useEffect(() => {
     if (!feedOrigins) return;
@@ -1555,6 +1653,52 @@ export default function SportsView() {
     return () => links.forEach((l) => l.remove());
   }, [feedOrigins]);
 
+  const groups = groupFeeds(held?.sources || [], activeSrc?.id, heights);
+  // The TV strip: full pictures, then small ones; the ones that are down only if nothing else is left.
+  const offered = [...groups.main, ...groups.low].length ? [...groups.main, ...groups.low] : groups.down;
+  const leagueOf = (m: FeedEvent) => competitionOf(m)?.name || (m.league && !isChannelEvent(m) ? m.league : SPORT_LABELS[m.category] || m.category);
+  const others = (held && !pre ? activeEvents : [])
+    .filter((m) => m.id !== held?.event?.id && eventIsLive(m) && !isChannelEvent(m) && (m.embeds?.length || 0) > 0)
+    .sort((a, b) => Number(b.category === held?.event?.category) - Number(a.category === held?.event?.category) || Number(!!b.popular) - Number(!!a.popular))
+    .slice(0, 6)
+    .map((m) => ({ id: m.id, title: matchTitle(m), detail: leagueOf(m), open: () => openEvent(m) }));
+  const coverCrests = (m: FeedEvent) => (m.teams?.home?.name && m.teams?.away?.name && isTeamSport(m.category) ? (
+    <div className="flex items-center gap-6 md:gap-10">
+      {[m.teams.home, m.teams.away].map((t, i) => <TeamLogo key={i} name={t.name!} category={m.category} color={t.color} src={t.badge ? badge(t.badge) : undefined} size="w-14 h-14 md:w-24 md:h-24" spot={!!m.poster} />)}
+    </div>
+  ) : <CompetitionMark event={m} size="w-16 h-16 md:w-24 md:h-24" />);
+
+  // A match that is likely to be opened starts loading before the press: the one the
+  // remote or the mouse rests on, and on Wi-Fi the featured one. Silent and held on its
+  // first picture. The apps only (the website cannot keep a feed quiet), never on Data
+  // Saver, and never by itself on mobile data, which people pay for.
+  const preTimer = useRef(0);
+  const preEnd = useRef(0);
+  const dropPre = () => { if (playingRef.current?.pre) { playingRef.current = null; setPlaying((p) => (p?.pre ? null : p)); } };
+  const preOpen = (m: FeedEvent, ms: number) => {
+    window.clearTimeout(preTimer.current);
+    if (!canWarm() || !eventIsLive(m) || !(m.embeds?.length)) return;
+    preTimer.current = window.setTimeout(() => {
+      const now = playingRef.current;
+      if (document.hidden || (now && !now.pre) || now?.event?.id === m.id) return;
+      openEventRef.current(m, undefined, true);
+      window.clearTimeout(preEnd.current);
+      preEnd.current = window.setTimeout(dropPre, PRE_HOLD_MS);
+    }, ms);
+  };
+  const preOpenRef = useRef(preOpen);
+  preOpenRef.current = preOpen;
+  useEffect(() => () => { window.clearTimeout(preTimer.current); window.clearTimeout(preEnd.current); }, []);
+  const featuredId = featured?.id;
+  useEffect(() => {
+    if (!featured || tab !== 'events' || held || isLiteDevice()) return;
+    const line = (navigator as unknown as { connection?: { type?: string } }).connection?.type;
+    if (isTelevision() || line === 'wifi' || line === 'ethernet') preOpenRef.current(featured, 1500);
+    return () => window.clearTimeout(preTimer.current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [featuredId, tab]);
+  const likely = (m: FeedEvent) => ({ onFocus: () => { if (isTelevision()) preOpen(m, 700); }, onMouseEnter: () => { if (!isTelevision()) preOpen(m, 250); } });
+
   useEffect(() => {
     document.documentElement.classList.toggle('sports-open', !!playing);
     return () => document.documentElement.classList.remove('sports-open');
@@ -1566,33 +1710,39 @@ export default function SportsView() {
       <div aria-hidden className="pointer-events-none absolute -top-10 left-0 right-0 h-64 -z-10 opacity-70"
         style={{ background: 'radial-gradient(60% 70% at 12% 0%, rgb(var(--acc-rgb)/0.20), transparent 70%), radial-gradient(50% 60% at 85% 8%, rgba(244,63,94,0.16), transparent 72%)', filter: 'blur(8px)' }} />
       {/* Player */}
-      {playing && (
-        <div role="dialog" data-tv-layer className="sports-dialog fixed inset-0 z-[100] bg-black flex flex-col items-center justify-start md:justify-center p-0 md:p-10 overflow-y-auto">
+      {held && (
+        // Loading out of sight, the same player: opening the match only has to show it (moving a frame reloads it).
+        <div {...(pre ? { 'aria-hidden': true, inert: true } : { role: 'dialog', 'aria-label': held.title, 'data-tv-layer': true })}
+          className={pre ? 'fixed inset-0 -z-10 opacity-0 pointer-events-none overflow-hidden' : 'sports-dialog dark fixed inset-0 z-[100] bg-zinc-950 overflow-y-auto'}>
           {/* Title and controls sit ABOVE the picture on a phone: laid over a
               375px-wide video they collided with each other and hid the
               match. Over the picture only on larger screens and full screen. */}
-          <div className="md:hidden w-full flex items-center gap-2 px-3 pt-[calc(env(safe-area-inset-top)+0.75rem)] pb-2">
-            <button onClick={() => setPlaying(null)} tabIndex={0} data-tv-focusable aria-label="Close" className="w-10 h-10 rounded-full bg-white/10 text-white flex items-center justify-center shrink-0"><X className="w-5 h-5" /></button>
+          <div className="sports-player mx-auto w-full max-w-[1560px] lg:px-8 lg:pt-6">
+          <div className="w-full flex items-center gap-3 px-3 lg:px-0 pt-[calc(env(safe-area-inset-top)+0.75rem)] lg:pt-0 pb-3">
+            <button onClick={() => setPlaying(null)} tabIndex={0} data-tv-focusable data-tv-close aria-label="Close" className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 transition-colors"><X className="w-5 h-5" /></button>
             <div className="min-w-0 flex-1">
-              {playing.startsAt
-                ? <p className="text-[11px] font-bold uppercase tracking-wider text-amber-400">{kickOffLabel(playing.startsAt)}</p>
-                : <p className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-red-400"><span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" /> Live</p>}
-              <h3 className="text-white font-bold text-sm truncate">{playing.title}</h3>
+              <h3 className="text-white font-display font-bold text-base lg:text-xl truncate leading-tight">{held.title}</h3>
+              <p className="flex items-center gap-2 text-xs lg:text-sm text-zinc-400 truncate">
+                {held.startsAt
+                  ? <span className="font-semibold text-amber-400">{kickOffLabel(held.startsAt)}</span>
+                  : <span className="flex items-center gap-1.5 font-semibold text-red-400"><span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />Live</span>}
+                {held.event && <span className="truncate">{leagueOf(held.event)}</span>}
+              </p>
             </div>
-            <button onClick={toggleFullScreen} tabIndex={0} aria-label="Full screen" className="w-10 h-10 rounded-full bg-white/10 text-white flex items-center justify-center shrink-0"><Maximize className="w-5 h-5" /></button>
+            <button onClick={toggleFullScreen} tabIndex={0} data-tv-focusable aria-label="Full screen" className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 text-white flex items-center justify-center shrink-0 transition-colors"><Maximize className="w-5 h-5" /></button>
           </div>
-          <div className="w-full max-w-5xl flex flex-col gap-3 px-3 md:px-0 pb-6">
+          <div className="grid gap-5 lg:gap-6 lg:grid-cols-[minmax(0,1fr)_21rem] items-start">
             {/* Full screen, the picture is a window of its own (QA, 2026-12-10): the remote stays
                 in it, instead of reaching the feed chips hidden underneath. */}
             <div ref={playerRef} {...(isFull ? { role: 'dialog', 'aria-label': 'The match', 'data-tv-layer': true } : {})} className={isFull
               ? 'fixed inset-0 z-[400] bg-black overflow-hidden'
-              : 'w-full aspect-video bg-black rounded-xl shadow-2xl overflow-hidden relative border border-white/10'}>
-              <div ref={chromeBarRef} className={`absolute top-0 left-0 right-0 p-3 md:p-4 bg-gradient-to-b from-black/80 to-transparent z-10 justify-between items-center transition-opacity duration-300 ${isFull ? 'flex' : 'hidden md:flex'} ${chromeHidden ? 'opacity-0 pointer-events-none' : ''} ${strip.open ? 'invisible' : ''}`}>
+              : 'w-full aspect-video bg-black md:rounded-3xl overflow-hidden md:ring-1 md:ring-white/10 sticky top-0 z-10 lg:relative lg:top-auto'}>
+              <div ref={chromeBarRef} className={`absolute top-0 left-0 right-0 p-3 md:p-4 bg-gradient-to-b from-black/80 to-transparent z-10 justify-between items-center transition-opacity duration-300 ${isFull ? 'flex' : 'hidden'} ${chromeHidden ? 'opacity-0 pointer-events-none' : ''} ${strip.open ? 'invisible' : ''}`}>
                 <div className="flex items-center gap-3 min-w-0">
-                  {playing.startsAt
-                    ? <div className="bg-amber-500 text-amber-950 px-2.5 py-1 rounded-sm shrink-0 text-xs font-bold uppercase tracking-wider">{kickOffLabel(playing.startsAt)}</div>
+                  {held.startsAt
+                    ? <div className="bg-amber-500 text-amber-950 px-2.5 py-1 rounded-sm shrink-0 text-xs font-bold uppercase tracking-wider">{kickOffLabel(held.startsAt)}</div>
                     : <div className="flex items-center gap-1.5 bg-red-500 text-white px-2.5 py-1 rounded-sm shrink-0"><div className="w-1.5 h-1.5 rounded-full bg-white animate-pulse" /><span className="text-xs font-bold uppercase tracking-wider">Live</span></div>}
-                  <h3 className="text-white font-bold text-sm md:text-lg drop-shadow-md truncate">{playing.title}</h3>
+                  <h3 className="text-white font-bold text-sm md:text-lg drop-shadow-md truncate">{held.title}</h3>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   {/* TV: a pointer for the feed's own controls (quality, volume), which a remote cannot reach. */}
@@ -1600,18 +1750,19 @@ export default function SportsView() {
                     <button onClick={() => setSportPointer(true)} tabIndex={0} data-tv-focusable aria-label="Use the pointer on the player"
                       className="h-10 px-3 rounded-full bg-black/50 hover:bg-white/20 text-white text-sm font-semibold flex items-center gap-1.5 border border-white/10"><MousePointer2 className="w-4 h-4" /> Pointer</button>
                   )}
-                  <button onClick={toggleFullScreen} tabIndex={0} data-tv-focusable className="w-10 h-10 rounded-full bg-black/50 hover:bg-white/20 text-white flex items-center justify-center border border-white/10"><Maximize className="w-5 h-5" /></button>
-                  <button onClick={() => setPlaying(null)} tabIndex={0} data-tv-focusable data-tv-close className="w-10 h-10 rounded-full bg-red-500/80 hover:bg-red-500 text-white flex items-center justify-center"><X className="w-5 h-5" /></button>
+                  <button onClick={toggleFullScreen} tabIndex={0} data-tv-focusable aria-label="Leave full screen" className="w-10 h-10 rounded-full bg-black/50 hover:bg-white/20 text-white flex items-center justify-center border border-white/10"><Minimize className="w-5 h-5" /></button>
+                  <button onClick={() => setPlaying(null)} tabIndex={0} data-tv-focusable aria-label="Close" className="w-10 h-10 rounded-full bg-black/50 hover:bg-white/20 border border-white/10 text-white flex items-center justify-center"><X className="w-5 h-5" /></button>
                 </div>
               </div>
               {strip.open && (
                 <TvServerStrip
-                  servers={playing.sources.map((s) => ({ id: s.id, label: s.label, detail: s.quality || undefined, down: s.status === 'offline' }))}
-                  active={playing.idx}
+                  servers={offered.map((s) => { const d = describeFeed(s.label, held.sources.indexOf(s) + 1, heights[s.url || '']); return { id: s.id, label: d.name, detail: [d.quality, d.language].filter(Boolean).join(' ') || undefined, down: s.status === 'offline' }; })}
+                  active={offered.findIndex((s) => s.id === activeSrc?.id)}
+                  others={others}
                   choices={sportChoices}
-                  onFocusServer={warmServer}
+                  onFocusServer={(i) => warmServer(held.sources.indexOf(offered[i]))}
                   onDone={strip.close}
-                  onPick={(i) => { selectSource(i); strip.close(); }}>
+                  onPick={(i) => { selectSource(held.sources.indexOf(offered[i])); strip.close(); }}>
                   {isEmbedUrl && canTap() && (
                     <button type="button" onClick={() => { strip.close(); setSportPointer(true); }} tabIndex={0} data-tv-focusable
                       className="shrink-0 h-12 px-5 rounded-full text-base font-bold flex items-center gap-2 bg-white/15 text-white"><MousePointer2 className="w-4 h-4" /> Pointer</button>
@@ -1640,19 +1791,20 @@ export default function SportsView() {
                   } : {})}>
                   {/* In list order, so the frames never change places: moving an
                       iframe reloads it. The waiting one becomes the picture in place. */}
-                  {playing.sources.filter((s, i, all) => (s.url === activeUrl || s.url === warmUrl) && all.findIndex((x) => x.url === s.url) === i).map((s) => { const on = s.url === activeUrl; return (
+                  {held.sources.filter((s, i, all) => (s.url === activeUrl || s.url === warmUrl) && all.findIndex((x) => x.url === s.url) === i).map((s) => { const on = s.url === activeUrl; return (
                   <iframe
                     // Re-mount when the shield flips: sandbox only applies at
                     // frame creation, so toggling has to rebuild the iframe.
                     key={`sports-${shieldOn ? 'shield' : 'open'}-${s.url}-${on ? feedReload : 0}`}
                     src={s.url}
-                    name={on ? undefined : 'sahrae-warm'}
+                    name={on && !pre ? undefined : 'sahrae-warm'}
                     data-on={on || undefined}
+                    data-feed={s.id}
                     tabIndex={on && !isTelevision() ? undefined : -1}
                     aria-hidden={on ? undefined : true}
                     // The website: full screen once the feed's page has loaded. (A
                     // listener added after rendering missed a page that loaded fast.)
-                    onLoad={() => { if (on && !canTap()) window.setTimeout(() => goFullRef.current(), 1200); }}
+                    onLoad={() => { if (on && !canTap()) window.setTimeout(() => { setShowing(true); goFullRef.current(); }, 1200); }}
                     className={`absolute inset-0 w-full h-full border-0 bg-black ${on ? 'z-[1]' : 'opacity-0 pointer-events-none'}`}
                     allow="autoplay; encrypted-media; fullscreen"
                     allowFullScreen
@@ -1666,6 +1818,10 @@ export default function SportsView() {
                     // already, without breaking any provider.
                     sandbox={activeSrc?.kind === 'server' ? undefined : playerSandbox(shieldOn, activeUrl)}
                   />); })}
+                  {!showing && !pre && !held.startsAt && !sportPointer && (
+                    <MatchCover poster={held.event?.poster} crests={held.event ? coverCrests(held.event) : undefined} title={held.title}
+                      line={slow ? 'Finding the feed that starts first' : 'Starting the picture'} />
+                  )}
                   {sportPointer && <TvPointer area={sportFrameRef.current} onExit={() => setSportPointer(false)} />}
                   {isSandboxed && (
                     <div className="absolute top-0 left-0 w-full z-40 bg-amber-500/95 text-amber-950 text-xs md:text-sm font-bold px-4 py-3 flex flex-col md:flex-row items-center justify-center gap-3 md:gap-4 text-center backdrop-blur shadow-2xl border-b border-amber-400/30 animate-in slide-in-from-top-2">
@@ -1679,7 +1835,7 @@ export default function SportsView() {
                 </div>
               ) : (
                 <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-center px-6">
-                  {!activeSrc && playing.noFeeds ? (
+                  {!activeSrc && held.noFeeds ? (
                     <>
                       <Radio className="w-9 h-9 text-zinc-500" />
                       <p className="text-white font-semibold">No stream for this match yet</p>
@@ -1688,15 +1844,10 @@ export default function SportsView() {
                   ) : activeSrc?.status === 'offline' ? (
                     <>
                       <Radio className="w-9 h-9 text-zinc-500" />
-                      <p className="text-white font-semibold">This server isn't responding</p>
-                      <p className="text-zinc-400 text-sm">Pick another server below.</p>
+                      <p className="text-white font-semibold">This feed isn't responding</p>
+                      <p className="text-zinc-400 text-sm">Pick another feed.</p>
                     </>
-                  ) : (
-                    <>
-                      <Loader2 className="w-9 h-9 animate-spin text-amber-500" />
-                      <p className="text-white font-medium">Loading {activeSrc?.label || 'stream'}…</p>
-                    </>
-                  )}
+                  ) : <MatchCover poster={held.event?.poster} crests={held.event ? coverCrests(held.event) : undefined} title={held.title} line="Starting the picture" />}
                 </div>
               )}
 
@@ -1721,159 +1872,29 @@ export default function SportsView() {
                 </div>
               )}
 
-              {showServerDeadNotice && (
-                <div className="absolute bottom-4 left-4 z-50 max-w-sm bg-zinc-950/95 border border-red-500/30 text-white rounded-xl p-4 shadow-2xl backdrop-blur-md animate-in fade-in slide-in-from-bottom-4 duration-300">
-                  <div className="flex items-start gap-3">
-                    <div className="p-1.5 rounded-lg bg-red-500/15 text-red-400">
-                      <AlertTriangle className="w-5 h-5 animate-pulse" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between">
-                        <h4 className="text-sm font-bold text-red-400">Moved to the next server</h4>
-                        <button onClick={() => setShowServerDeadNotice(false)} className="text-zinc-400 hover:text-white transition-colors ml-2">
-                          <X className="w-4 h-4" />
-                        </button>
-                      </div>
-                      <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
-                        That feed stopped or would not start, so Sahrae switched for you.
-                      </p>
-                    </div>
-                  </div>
-                </div>
+              {showServerDeadNotice && showing && (
+                <p role="status" className="absolute bottom-4 left-1/2 -translate-x-1/2 z-50 whitespace-nowrap rounded-full bg-zinc-950/85 px-4 py-2 text-sm font-semibold text-white ring-1 ring-white/10 animate-in fade-in slide-in-from-bottom-4">Switched to another feed</p>
               )}
             </div>
 
-            {/* ── Now playing ───────────────────────────────────────────────
-                Replaces a permanent amber "Seeing an error?" banner that
-                shouted at everyone even when playback was perfect. This states
-                what is actually playing and how healthy it is, and only turns
-                into a call to action when something is genuinely wrong. */}
-            {activeSrc && (() => {
-              const bad = activeSrc.status === 'offline' || activeSrc.status === 'degraded';
-              return (
-                <div className={`rounded-xl p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs shadow-lg border ${
-                  bad ? 'bg-zinc-900/90 border-amber-500/30' : 'bg-zinc-900/70 border-white/10'
-                }`}>
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className={`p-1.5 rounded-lg shrink-0 ${
-                      bad ? 'bg-amber-500/20 text-amber-400'
-                      : activeSrc.status === 'working' ? 'bg-emerald-500/15 text-emerald-400'
-                      : 'bg-white/5 text-zinc-400'
-                    }`}>
-                      {activeSrc.status === 'checking'
-                        ? <Loader2 className="w-4 h-4 animate-spin" />
-                        : bad ? <AlertCircle className="w-4 h-4" /> : <Radio className="w-4 h-4" />}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-zinc-200 font-semibold truncate">
-                        {activeSrc.label}
-                      </p>
-                      <p className="text-[11px] text-zinc-500">
-                        {activeSrc.status === 'working' && `Stream checked${activeSrc.quality ? ` · ${activeSrc.quality}` : ''} · playing`}
-                        {activeSrc.status === 'degraded' && 'This feed is slow. Try another one below'}
-                        {activeSrc.status === 'unverified' && `Live${activeSrc.quality ? ` · ${activeSrc.quality}` : ''} · if it does not start, try another feed`}
-                        {activeSrc.status === 'offline' && 'This feed is not responding. Pick another below'}
-                        {activeSrc.status === 'checking' && 'Getting the stream ready…'}
-                        {activeSrc.status === 'unknown' && 'Getting the stream ready…'}
-                      </p>
-                    </div>
-                  </div>
-                  {activeSrc.kind === 'server' && (
-                    <button
-                      onClick={reportCurrentSportsServerDead}
-                      className={`font-bold px-3.5 py-1.5 rounded-lg shadow-md text-xs flex items-center gap-1.5 shrink-0 transition-transform active:scale-95 whitespace-nowrap ${
-                        bad ? 'bg-amber-500 hover:bg-amber-400 text-amber-950'
-                            : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-300 border border-white/10'
-                      }`}
-                    >
-                      <AlertTriangle className="w-3.5 h-3.5" />
-                      <span>{bad ? 'Switch feed' : 'Not playing?'}</span>
-                    </button>
-                  )}
-                </div>
-              );
-            })()}
-
-            {/* ── Sources, grouped ──────────────────────────────────────────
-                Match feeds and always-on channels are two different things and
-                were previously one undifferentiated row distinguished only by a
-                📺 in the label. Splitting them makes the choice obvious: the
-                match itself, or a channel that is guaranteed to play. Within
-                each group the engine's ranking order is preserved, so the
-                healthiest sits first. */}
-            {(() => {
-              const groups: { key: string; title: string; hint: string; items: { s: Stream; i: number }[] }[] = [
-                {
-                  key: 'match',
-                  title: 'Feeds',
-                  hint: 'This match',
-                  items: playing.sources.map((s, i) => ({ s, i })).filter((x) => x.s.kind === 'server'),
-                },
-                {
-                  key: 'channel',
-                  title: 'Sports channels',
-                  hint: 'Always on',
-                  items: playing.sources.map((s, i) => ({ s, i })).filter((x) => x.s.kind === 'channel'),
-                },
-              ].filter((g) => g.items.length > 0);
-
-              return groups.map((g) => (
-                <div key={g.key} className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold text-zinc-400 uppercase tracking-wider mr-1 flex items-baseline gap-1.5">
-                    {g.title}
-                    <span className="text-[10px] font-medium normal-case tracking-normal text-zinc-600">{g.hint}</span>
-                  </span>
-                  {g.items.map(({ s, i }) => {
-                const activeBtn = i === playing.idx;
-                // Status shown as measured, never assumed (§11/§15/§23):
-                // green = validated working, amber = degraded, grey dot =
-                // reachable but unverifiable here, ↻ = failed and re-checkable.
-                const dot =
-                  s.status === 'working' ? 'bg-emerald-400'
-                  : s.status === 'degraded' ? 'bg-amber-400'
-                  : s.status === 'unverified' ? 'bg-zinc-400'
-                  : null;
-                return (
-                  <button key={s.id} onClick={() => selectSource(i)} tabIndex={0} data-tv-focusable
-                    title={
-                      s.status === 'working' ? `Verified · ${s.healthScore}/100${s.latencyMs ? ` · ${s.latencyMs}ms` : ''}`
-                      : s.status === 'degraded' ? 'Reachable but slow or unstable'
-                      : s.status === 'unverified' ? 'Cannot be verified in a browser, but may still play'
-                      : s.status === 'offline' ? `Failed${s.lastFailure ? ` (${s.lastFailure.reason})` : ''}. Tap to re-check`
-                      : 'Not checked yet'
-                    }
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors flex items-center gap-1.5 ${
-                      activeBtn ? 'bg-amber-500 text-amber-950 border-amber-500'
-                      : s.status === 'offline' ? 'bg-zinc-900/60 text-zinc-500 border-white/5 hover:bg-zinc-800'
-                      : 'bg-zinc-800/80 text-zinc-300 border-white/10 hover:bg-zinc-700'}`}>
-                    {s.status === 'checking' && <Loader2 className="w-3 h-3 animate-spin" />}
-                    {dot && !activeBtn && <span className={`w-1.5 h-1.5 rounded-full ${dot}`} />}
-                    {s.label}
-                    {/* Quality is only ever shown when it was read from the
-                        manifest — never inferred from a label (§11). */}
-                    {s.quality && <span className="opacity-70 font-normal">{s.quality}</span>}
-                    {s.status === 'offline' && <span className="opacity-70">↻</span>}
-                  </button>
-                );
-                  })}
-                </div>
-              ));
-            })()}
-            <p className="text-[11px] text-zinc-500 flex items-center gap-2">
-              <Radio className="w-3.5 h-3.5 shrink-0" />
-              If the picture freezes, tap another feed. Sahrae also moves you on by itself when one drops.
-            </p>
+            {!pre && (
+              <div className="px-3 lg:px-0 min-w-0">
+                <SportsFeeds groups={groups} activeId={activeSrc?.id} showing={showing} ready={ready} heights={heights} order={held.sources.map((s) => s.id)}
+                  choices={sportChoices} others={others} canSee={canFrameKick()}
+                  onPick={(id) => selectSource(held.sources.findIndex((s) => s.id === id))} onTrouble={reportCurrentSportsServerDead} />
+              </div>
+            )}
+          </div>
           </div>
         </div>
       )}
 
       {/* Header + tabs */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 mb-8">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-5">
         <div>
-          <p className="text-[11px] font-bold uppercase tracking-[0.28em] text-amber-400/90 mb-1.5 flex items-center gap-2"><Trophy className="w-3.5 h-3.5" /> Sahrae Sport</p>
           <h2 className="text-4xl md:text-5xl font-display font-black text-white leading-[1.02] tracking-tight">Live Sports</h2>
           <p className="mt-2 text-sm text-zinc-400 flex items-center gap-3">
-            {liveCount > 0 && <span className="flex items-center gap-1.5 text-red-300 font-semibold"><span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />{liveCount} live now</span>}
+            {liveCount > 0 && <span className="flex items-center gap-1.5 text-red-500 font-semibold"><span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />{liveCount} live now</span>}
             {!loading && <span>{visible.length} matches with a feed</span>}
           </p>
         </div>
@@ -1938,24 +1959,26 @@ export default function SportsView() {
         </div>
       ) : (
         <>
-          {featured && !search && renderSpotlight(featured)}
-          <div className="flex flex-col md:flex-row md:items-center gap-3 mb-6">
-            <div className="relative md:w-80 shrink-0">
+          <div className="flex flex-col-reverse md:flex-row md:items-center gap-3 mb-6">
+            <div className="relative md:order-2 md:w-72 shrink-0">
               <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-500" />
               <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search teams or matches"
                 className="w-full bg-white/[0.04] ring-1 ring-white/10 rounded-full pl-10 pr-4 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:outline-none focus:ring-amber-400/60" />
             </div>
-            <div className="flex overflow-x-auto gap-2 pb-1 scrollbar-hide">
-              {filters.map((f) => (
+            <div className="flex-1 min-w-0 flex overflow-x-auto gap-2 -mx-4 px-4 md:mx-0 md:px-0 py-1 scrollbar-hide">
+              {filters.filter((f) => f === 'all' || f === sport || countOf[f] > 0).map((f) => (
                 <button key={f} onClick={() => setSport(f)} tabIndex={0} data-tv-focusable
-                  className={`px-4 py-2 rounded-full text-xs font-bold whitespace-nowrap transition-all flex items-center gap-2 ring-1 ${sport === f ? 'bg-white text-zinc-950 ring-white shadow-[0_6px_18px_-8px_rgba(255,255,255,0.6)]' : 'bg-white/[0.03] text-zinc-300 ring-white/10 hover:ring-white/25 hover:text-white'}`}>
+                  className={`px-4 py-2.5 rounded-full text-sm font-semibold whitespace-nowrap transition-colors flex items-center gap-2 ring-1 ${sport === f ? 'bg-white text-zinc-950 ring-white shadow-[0_6px_18px_-8px_rgba(255,255,255,0.6)]' : 'bg-white/[0.03] text-zinc-300 ring-white/10 hover:ring-white/25 hover:text-white'}`}>
                   {f === 'live' ? <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
                     : f !== 'all' && <span className="w-1.5 h-1.5 rounded-full" style={{ background: `rgb(${accentOf(f)})` }} />}
                   {f === 'all' ? 'All sports' : f === 'live' ? 'Live now' : SPORT_LABELS[f] || f}
+                  {f !== 'all' && countOf[f] > 0 && <span className="tabular font-semibold opacity-60">{countOf[f]}</span>}
                 </button>
               ))}
             </div>
           </div>
+
+          {featured && !search && renderSpotlight(featured)}
 
           {/* Honest account of what is on screen and what is being held back. */}
           {withoutStreams > 0 && (
@@ -1984,7 +2007,7 @@ export default function SportsView() {
           ) : (
             <div className="space-y-10">
               {eventGroups.map((g) => (
-                <section key={g.title}>
+                <section key={g.key}>
                   <div className="flex items-center gap-3 mb-4">
                     {g.live && <span className="w-2 h-2 rounded-full bg-red-500 animate-pulse shadow-[0_0_12px_rgba(239,68,68,0.8)]" />}
                     <h3 className="text-xl font-display font-black tracking-tight text-white">{g.title}</h3>
@@ -1992,8 +2015,12 @@ export default function SportsView() {
                     <span aria-hidden className="flex-1 h-px bg-gradient-to-r from-white/10 to-transparent" />
                   </div>
                   <div className="tv-grid grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3 md:gap-4">
-                    {g.events.map(renderEvent)}
+                    {(opened.has(g.key) ? g.events : g.events.slice(0, SECTION_CARDS)).map(renderEvent)}
                   </div>
+                  {g.events.length > SECTION_CARDS && !opened.has(g.key) && (
+                    <button onClick={() => { haptics.tap(); setOpened((o) => new Set(o).add(g.key)); }} tabIndex={0} data-tv-focusable
+                      className="mt-4 rounded-full px-5 py-2.5 text-sm font-semibold text-white bg-white/[0.07] hover:bg-white/[0.13] transition-colors">Show all {g.events.length}</button>
+                  )}
                 </section>
               ))}
             </div>

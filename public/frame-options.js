@@ -720,6 +720,8 @@
       v.muted = true;
       v.__sahraeHeld = true;
       try { v.pause(); } catch (x) {}
+      // Its first picture is here: a second feed racing the first can win now (SportsView).
+      up({ sahrae: 'warm-ready' });
     }, true);
     // ── Sound from the start ──
     function voice(v) {
@@ -733,9 +735,18 @@
     document.addEventListener('playing', function (e) { if (e.target && e.target.tagName === 'VIDEO') voice(e.target); }, true);
     document.addEventListener('durationchange', function (e) { var v = e.target; if (v && v.tagName === 'VIDEO' && !v.paused) voice(v); }, true);
 
+    // The app's own helper may have said it plays once already, while it waited: said again
+    // when the picture moves on screen.
+    var woke = false;
+    document.addEventListener('timeupdate', function (e) {
+      if (!woke || !e.target || e.target.tagName !== 'VIDEO') return;
+      woke = false;
+      up({ sahrae: 'frame-playing' });
+    }, true);
     function wake() {
       if (!warm) return;
       warm = false;
+      woke = true;
       vids().forEach(function (v) {
         v.__sahraeHeld = false;
         v.muted = false;
@@ -950,7 +961,7 @@
         else if (d.sahrae === 'warm-yes') warm = true;
         else if (d.sahrae === 'boost' && typeof d.g === 'number') boost(d.g);
         else if (d.sahrae === 'sharpen' && typeof d.level === 'number') sharpen(d.level);
-      } else if (d.sahrae === 'frame-options' || d.sahrae === 'frame-clock' || d.sahrae === 'boost-state' || d.sahrae === 'sharpen-state' || d.sahrae === 'frame-touch' || d.sahrae === 'sub-text?') {
+      } else if (d.sahrae === 'frame-options' || d.sahrae === 'frame-clock' || d.sahrae === 'boost-state' || d.sahrae === 'sharpen-state' || d.sahrae === 'frame-touch' || d.sahrae === 'sub-text?' || d.sahrae === 'warm-ready') {
         up(d);
       } else if (d.sahrae === 'warm?' && warm && e.source) {
         try { e.source.postMessage({ sahrae: 'warm-yes' }, '*'); } catch (x) {}

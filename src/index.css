@@ -3044,3 +3044,11 @@ html.tv-mode .side-np-kicker { font-size: 0.95rem; }
 @media (max-width: 767px) { .spot:has(.no-crest) .spot-crest { height: 10.5rem; }
   .spot:has(.no-crest) .spot-poster { inset: 3.6rem 0 auto; height: auto; aspect-ratio: 16 / 9; transform: none; -webkit-mask-image: linear-gradient(transparent, #000 18%, #000 78%, transparent); mask-image: linear-gradient(transparent, #000 18%, #000 78%, transparent); }
   .sauti header h1.lux-title { font-size: 1.85rem; } }
+
+/* Live Sports: the line under a match while its picture starts (SportsFeeds.MatchCover). */
+.sports-load { animation: sports-load 1.5s cubic-bezier(.65, 0, .35, 1) infinite; }
+@keyframes sports-load { from { transform: translateX(-110%); } to { transform: translateX(320%); } }
+@media (prefers-reduced-motion: reduce) { .sports-load { animation: none; width: 100%; opacity: .5; } }
+/* A side with no crest: the match artwork, not a grey shield. */
+.match-cover:has(.no-crest) .match-cover-crests { visibility: hidden; }
+.match-cover:has(.no-crest) .match-cover-art { opacity: .7; }

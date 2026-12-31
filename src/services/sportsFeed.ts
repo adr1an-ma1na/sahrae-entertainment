@@ -150,7 +150,7 @@ function writeCache(feed: Feed) {
 }
 
 /** Last known good feed, ignoring TTL — so a failed refresh never blanks the screen. */
-function readStaleCache(): Feed | null {
+export function readStaleCache(): Feed | null {
   try {
     const raw = localStorage.getItem(CACHE_KEY);
     if (!raw) return null;

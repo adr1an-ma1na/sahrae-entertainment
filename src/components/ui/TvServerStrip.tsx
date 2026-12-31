@@ -101,7 +101,7 @@ function ChoiceRow({ title, icon, items, on, onPick, onDone, min = 2 }: { title:
   );
 }
 
-export function TvServerStrip({ servers, active, onPick, onFocusServer, onDone, choices, original, subSize, onSubs, onAudio, onSize, subShift = 0, onShift, boost, picture, qualityNote, subsNote, children }: {
+export function TvServerStrip({ servers, active, onPick, onFocusServer, onDone, choices, original, subSize, onSubs, onAudio, onSize, subShift = 0, onShift, boost, picture, qualityNote, subsNote, others, children }: {
   servers: StripServer[];
   /** Index in `servers` of the one playing. */
   active: number;
@@ -136,6 +136,8 @@ export function TvServerStrip({ servers, active, onPick, onFocusServer, onDone, 
   qualityNote?: string;
   /** Said in the Subtitles row when the server lists none (Sahrae reaches the player but found none). */
   subsNote?: string;
+  /** Live Sports: the other matches on now, to change match without leaving the picture. */
+  others?: { id: string; title: string; open: () => void }[];
   /** Anything else offered on the strip, after the servers. */
   children?: ReactNode;
 }) {
@@ -161,6 +163,14 @@ export function TvServerStrip({ servers, active, onPick, onFocusServer, onDone, 
         {children}
       </div>
       </div>
+      {others && others.length > 0 && (
+        <div data-strip-row className="mt-2">
+          <p className="flex items-center gap-2 mb-1 text-xs font-bold uppercase tracking-[0.2em] text-zinc-300">Also on now</p>
+          <div className="flex items-center gap-3 overflow-x-auto scrollbar-hide py-2 px-1">
+            {others.map((o) => <button key={o.id} type="button" onClick={() => { onDone?.(); o.open(); }} tabIndex={0} data-tv-focusable className={`${chip} bg-white/15 text-white`}><span className="w-2 h-2 rounded-full bg-red-500" />{o.title}</button>)}
+          </div>
+        </div>
+      )}
       {choices && <ChoiceRow title={choices.real ? `Quality · now ${honestQuality(choices).label}` : "Quality"} icon={<Gauge className="w-4 h-4" />} items={choices.quality} on={choices.qualityOn} onPick={choices.pickQuality} onDone={onDone} />}
       {qualityNote && !(choices && choices.quality.length > 1) && (
         <div className="mt-2">

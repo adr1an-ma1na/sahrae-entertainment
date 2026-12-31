@@ -57,6 +57,12 @@ export function isFrameStalled(e: MessageEvent, frame: HTMLIFrameElement | null 
   return !!frame && e.source === frame.contentWindow && !!d && typeof d === 'object' && d.sahrae === 'frame-stalled';
 }
 
+/** True when the feed in `frame`, waiting out of sight, has its first picture (public/frame-options.js). */
+export function isFrameReady(e: MessageEvent, frame: HTMLIFrameElement | null | undefined): boolean {
+  const d = e.data as { sahrae?: unknown } | null;
+  return !!frame && e.source === frame.contentWindow && !!d && typeof d === 'object' && d.sahrae === 'warm-ready';
+}
+
 export function isFramePlaying(e: MessageEvent, frame: HTMLIFrameElement | null | undefined): boolean {
   const d = e.data as { sahrae?: unknown } | null;
   return !!frame && e.source === frame.contentWindow && !!d && typeof d === 'object' && d.sahrae === 'frame-playing';
