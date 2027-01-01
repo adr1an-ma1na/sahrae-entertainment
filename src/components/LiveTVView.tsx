@@ -7,6 +7,7 @@ import { X, Maximize, Search, Heart, Loader2, WifiOff, Play, Captions } from 'lu
 import { isDataSaver } from '../services/dataSaver';
 import { lockLandscape, unlockOrientation } from '../services/fullscreen';
 import { isTelevision, setTvKeyGate } from '../tv/spatialNavigation';
+import { fillsInPage } from '../tv/tvViewport';
 import { Capacitor } from '@capacitor/core';
 import Illustration from './ui/Illustration';
 import { LiveMeta, LuxChapter, RailHeader } from './ui/Lux';
@@ -483,7 +484,7 @@ export default function LiveTVView() {
     if (!channelOpen) { setMaxed(false); return; }
     const el = playerRef.current;
     let fallback = 0;
-    if (el?.requestFullscreen) {
+    if (el?.requestFullscreen && !fillsInPage()) {
       el.requestFullscreen().then(lockLandscape, () => setMaxed(true));
       fallback = window.setTimeout(() => { if (!document.fullscreenElement) setMaxed(true); }, 1500);
     } else setMaxed(true);
@@ -605,7 +606,7 @@ export default function LiveTVView() {
       setMaxed(false);
       if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
       unlockOrientation();
-    } else if (playerRef.current?.requestFullscreen) playerRef.current.requestFullscreen().then(lockLandscape, () => setMaxed(true));
+    } else if (playerRef.current?.requestFullscreen && !fillsInPage()) playerRef.current.requestFullscreen().then(lockLandscape, () => setMaxed(true));
     else setMaxed(true);
   };
 

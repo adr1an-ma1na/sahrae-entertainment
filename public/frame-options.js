@@ -26,6 +26,20 @@
  * and holds on its first picture until {sahrae:'wake'}.
  */
 (function () {
+  // Android draws a big grey play symbol on any video with no picture yet (2027-01-01): a clear
+  // one of ours instead, so a loading picture is simply dark. Every page, YouTube's too.
+  try {
+    var CLEAR = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+    var clear = function (v) { if (v && v.tagName === 'VIDEO' && !v.getAttribute('poster')) v.setAttribute('poster', CLEAR); };
+    ['loadstart', 'emptied'].forEach(function (t) { document.addEventListener(t, function (e) { clear(e.target); }, true); });
+    new MutationObserver(function (l) {
+      for (var i = 0; i < l.length; i++) for (var j = 0, a = l[i].addedNodes; j < a.length; j++) {
+        if (a[j].nodeType !== 1) continue;
+        clear(a[j]);
+        if (a[j].firstElementChild) [].forEach.call(a[j].getElementsByTagName('video'), clear);
+      }
+    }).observe(document, { childList: true, subtree: true });
+  } catch (e) {}
   try {
     if (window === window.top) return;
     if (/(^|[.])youtube(-nocookie)?[.]com$/.test(location.hostname)) return;
@@ -34,6 +48,45 @@
 
     function up(m) { try { parent.postMessage(m, '*'); } catch (e) {} }
     function vids() { return [].slice.call(document.querySelectorAll('video')); }
+
+    // ── No pop-ups, from any window a page can reach (2027-01-01) ──
+    // A feed waits for a real press, then borrows `open` from a blank frame it has just made,
+    // where nothing had been shut: the advert came up in the phone's browser over the match.
+    // No player needs a second window, so there is none to open, here or in a frame made here.
+    function shut(w) {
+      var none = function () { return null; };
+      try { if (w.__sahraeShut) return; Object.defineProperty(w, '__sahraeShut', { value: true }); } catch (e) { return; }
+      try { Object.defineProperty(w, 'open', { value: none, writable: false, configurable: false }); } catch (e) { try { w.open = none; } catch (x) {} }
+      try { Object.defineProperty(w.Window.prototype, 'open', { value: none, writable: false, configurable: false }); } catch (e) {}
+      function leaves(n) { return /^_(blank|top|parent)$/i.test(n.target || '') || !n.isConnected; }
+      try {
+        var click = w.HTMLElement.prototype.click;
+        w.HTMLElement.prototype.click = function () { if (this.tagName === 'A' && leaves(this)) return; return click.apply(this, arguments); };
+        var submit = w.HTMLFormElement.prototype.submit;
+        w.HTMLFormElement.prototype.submit = function () { if (leaves(this)) return; return submit.apply(this, arguments); };
+      } catch (e) {}
+      try {
+        w.document.addEventListener('click', function (e) {
+          var a = e.target && e.target.closest && e.target.closest('a[target]');
+          if (a && leaves(a)) e.preventDefault();
+        }, true);
+      } catch (e) {}
+    }
+    shut(window);
+    ['contentWindow', 'contentDocument'].forEach(function (k) {
+      try {
+        var d = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, k);
+        Object.defineProperty(HTMLIFrameElement.prototype, k, {
+          configurable: true, enumerable: d.enumerable,
+          get: function () {
+            var v = d.get.call(this);
+            // Another site's frame refuses to be touched, and has its own copy of this.
+            try { var w = k === 'contentWindow' ? v : v && v.defaultView; if (w && w.document) shut(w); } catch (e) {}
+            return v;
+          },
+        });
+      } catch (e) {}
+    });
 
     // ── No adverts over the picture (owner, 2026-12-30: a "Confirm you're not a robot" QR
     // code over Black Clover on VidFast, and the same during football) ──

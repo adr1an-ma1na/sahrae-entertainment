@@ -54,5 +54,7 @@ eq('out of sight it cannot be reached or counted', view.includes("'aria-hidden':
 eq('a refresh does not blank the list', view.includes('if (!readStaleCache()) setLoading(true);'), true);
 eq('a feed out of sight is asked to play', /iframe\[name="sahrae-warm"\]'\) \|\| \[\]\) if \(!readyRef[^\n]+tellFrame\(f, 'play'\)/.test(view), true);
 eq('an event the source still lists as on is kept', view.includes("if (m.live && m.id.startsWith('ppv-')) return true;"), true);
+const live = readFileSync('src/components/LiveTVView.tsx', 'utf8');
+eq('the TV app never asks for the full screen that doubles every size', [view.split('!fillsInPage() && (el?.requestFullscreen').length - 1, live.split('requestFullscreen && !fillsInPage()').length - 1], [2, 2]);
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);

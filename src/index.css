@@ -3052,3 +3052,7 @@ html.tv-mode .side-np-kicker { font-size: 0.95rem; }
 /* A side with no crest: the match artwork, not a grey shield. */
 .match-cover:has(.no-crest) .match-cover-crests { visibility: hidden; }
 .match-cover:has(.no-crest) .match-cover-art { opacity: .7; }
+
+/* ... with the names under it, not across its logos. */
+.match-cover:has(.no-crest) { align-items: end; padding-bottom: 6%; }
+.match-cover:has(.no-crest) .match-cover-crests { display: none; }

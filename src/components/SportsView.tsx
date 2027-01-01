@@ -25,6 +25,7 @@ import { isDataSaver } from '../services/dataSaver';
 import { isLiteDevice } from '../services/deviceTier';
 import TvPointer from './TvPointer';
 import { isTelevision, tvFocus } from '../tv/spatialNavigation';
+import { fillsInPage } from '../tv/tvViewport';
 import { competitionOf, isTeamSport, knownBadge, findBadge } from '../services/sportBadges';
 import { readAudioFormat, bestAudioTrack, upscaleDecision, bestHeight, type AudioFormat } from '../services/streamQuality.ts';
 import SportsFeeds, { MatchCover } from './SportsFeeds';
@@ -797,7 +798,7 @@ export default function SportsView() {
       unlockOrientation();
       return;
     }
-    const req = el?.requestFullscreen || el?.webkitRequestFullscreen;
+    const req = !fillsInPage() && (el?.requestFullscreen || el?.webkitRequestFullscreen);
     if (!req) { setMaxed(true); return; }
     try {
       const p = req.call(el);
@@ -1511,7 +1512,7 @@ export default function SportsView() {
     const doc = document as any;
     if (doc.fullscreenElement || doc.webkitFullscreenElement) return;
     const el = playerRef.current as any;
-    const req = el?.requestFullscreen || el?.webkitRequestFullscreen;
+    const req = !fillsInPage() && (el?.requestFullscreen || el?.webkitRequestFullscreen);
     if (!req) { setMaxed(true); return; }
     try {
       const p = req.call(el);

@@ -45,6 +45,10 @@ eq('no player may ask to send notifications', fo.includes("cb('denied')"), true)
 eq('never puts a window.Hls of its own: PPV\'s matches died of it (error 104153)', /defineProperty\(window, 'Hls'/.test(fo), false);
 eq('players that pack hls.js away are still noted', fo.includes("defineProperty(Object.prototype, 'coreComponents'"), true);
 
+eq('no pop-up, not even from a blank frame made for it', fo.includes('shut(window);') && fo.includes("['contentWindow', 'contentDocument']") && fo.includes("Object.defineProperty(w, 'open', { value: none, writable: false, configurable: false })"), true);
+
+eq('no grey play symbol while a picture loads, YouTube included', fo.indexOf("v.setAttribute('poster', CLEAR)") > 0 && fo.indexOf("v.setAttribute('poster', CLEAR)") < fo.indexOf('window === window.top'), true);
+
 console.log('\nmotion (owner, 2026-12-30: "like Apple\'s")');
 eq('windows and sheets really arrive (58 asked by name and nothing answered)', css.includes('.animate-in { animation: arrive .5s var(--spring-smooth) backwards; }'), true);
 eq('weak phones and less motion get a plain fade', css.includes('html.low-gfx .animate-in { animation: arrive-fade') && /prefers-reduced-motion: reduce\) \{\n  \.animate-in/.test(css), true);

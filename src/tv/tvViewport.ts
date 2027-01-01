@@ -27,6 +27,13 @@ export const isTvBuild = (): boolean => {
   try { return (import.meta.env?.VITE_TARGET as string) === 'tv'; } catch { return false; }
 };
 
+/**
+ * The TV app fills the screen inside its own page, never through the browser's full screen:
+ * there Android drops the 1920 px canvas for the 960 the TV reports, and every button over
+ * the picture comes out twice its size (Live Sports and Live TV; owner, 2027-01-01).
+ */
+export const fillsInPage = (): boolean => isTvBuild();
+
 /** The chosen size in percent, or the standard 100. */
 export function tvZoom(): number {
   try {
